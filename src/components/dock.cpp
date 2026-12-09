@@ -14,14 +14,14 @@ std::unique_ptr<ui::View> createDockPreview()
     dock->setMargins({12, 12, 12, 12});
     dock->setSpacing(10);
 
-    auto* title = dock->addChild<ui::Label>("Nord Shell");
+    auto* title = dock->addChild<ui::Label>("Nord");
     title->setWeight(600);
     title->setTextAlignment(
         ui::Label::TextAlignment::Center);
 
     dock->addStretch();
 
-    auto* close = dock->addChild<ui::Button>("Close preview");
+    auto* close = dock->addChild<ui::Button>("Close");
 
     close->setLayoutHints({
         .fillWidth = true
