@@ -1,3 +1,6 @@
+#include "ui/animation.h"
+#include <cmath>
+#include <chrono>
 #include "components/dock.h"
 
 #include <algorithm>
@@ -8,6 +11,7 @@
 #include <string_view>
 
 #include "ui/application.h"
+#include "ui/keys.h"
 #include "ui/theme.h"
 #include "ui/trusted_connection.h"
 #include "ui/window.h"
@@ -67,14 +71,53 @@ int main(int argc, char** argv)
         return 1;
     }
 
+
+
     window.setTitle("Nord Dock");
+    window.setUserResizable(false);
+    window.setCastsShadow(false);
+
+    window.setBackgroundColor(ColorRecipe(
+        [](const ColorProvider&) {
+            return Color::rgb(0x000000).withAlpha(0.0);
+        }
+    ));
+
+    auto content =
+        std::make_unique<nord::shell::DockView>();
+
+    auto* dock = content.get();
+
+    window.setContentView(std::move(content));
+
     constexpr double dockWidth = 96.0;
 
-    const auto resizeDock = [&] {
+    double progress = 0.0;
+    double animationStart = 0.0;
+    double animationTarget = 0.0;
+
+    int bufferWidth = -1;
+    int bufferHeight = -1;
+
+    int sentWidth = -1;
+    int sentHeight = -1;
+    int sentReservation = -1;
+    bool sentExpanded = false;
+
+    bool acquiredFocus = false;
+
+    unsigned int animationFrames = 0;
+
+    Animation transition(&window);
+
+    transition.setEasing(
+        Animation::Easing::InOutCubic);
+
+    const auto updateGeometry = [&]() -> bool {
         const auto screens = app.screens();
 
         if (screens.empty())
-            return;
+            return false;
 
         auto screen = std::find_if(
             screens.begin(), screens.end(),
@@ -85,42 +128,203 @@ int main(int argc, char** argv)
         if (screen == screens.end())
             screen = screens.begin();
 
-        const double height = screen->geometry.height;
+        const double screenWidth =
+            screen->geometry.width;
 
-        if (height <= 0)
-            return;
+        const double height =
+            screen->geometry.height;
 
-        window.resize({dockWidth, height});
+        if (screenWidth <= 0 || height <= 0)
+            return false;
 
-        window.setBackgroundBlur(
-            {0, 0, dockWidth, height}, 14);
+        const int reservation = int(std::lround(
+            std::min(dockWidth, screenWidth)));
+
+        const int fullWidth = int(std::lround(
+            std::min(screenWidth,
+                std::clamp(
+                    screenWidth * 0.70,
+                    480.0,
+                    1120.0))));
+
+        const int logicalHeight =
+            int(std::lround(height));
+
+        // The buffer is always the expanded size.
+        // No per-frame EGL surface resizing.
+        if (fullWidth != bufferWidth
+            || logicalHeight != bufferHeight) {
+
+            window.resize({
+                double(fullWidth),
+                double(logicalHeight)
+            });
+
+            bufferWidth = fullWidth;
+            bufferHeight = logicalHeight;
+        }
+
+        dock->setGridExtent(
+            double(fullWidth - reservation));
+
+        const int visibleWidth = int(std::lround(
+            reservation
+            + (fullWidth - reservation) * progress));
+
+        const bool expanded =
+            dock->expanded() || progress > 0.0;
+
+        dock->setRevealWidth(double(visibleWidth));
+
+        if (visibleWidth != sentWidth
+            || logicalHeight != sentHeight
+            || reservation != sentReservation
+            || expanded != sentExpanded) {
+
+            if (!window.setDockLayout(
+                    reservation,
+                    visibleWidth,
+                    expanded))
+                return false;
+
+            window.setBackgroundBlur({
+                0, 0,
+                double(visibleWidth),
+                double(logicalHeight)
+            }, 14);
+
+            sentWidth = visibleWidth;
+            sentHeight = logicalHeight;
+            sentReservation = reservation;
+            sentExpanded = expanded;
+        }
+
+        return true;
     };
 
-    resizeDock();
+    transition.onUpdate = [&](double value) {
+        ++animationFrames;
+
+        progress = std::clamp(
+            animationStart
+                + (animationTarget - animationStart)
+                    * value,
+            0.0, 1.0);
+
+        updateGeometry();
+    };
+
+    transition.onFinished = [&] {
+        progress = animationTarget;
+        updateGeometry();
+
+        if (!dock->expanded())
+            dock->finishCollapse();
+
+        std::printf(
+            "Dock animation completed: %u frames\n",
+            animationFrames);
+
+        std::fflush(stdout);
+    };
+
+    dock->onExpansionChanged = [&](bool expanded) {
+        transition.stop();
+
+        animationFrames = 0;
+        animationStart = progress;
+        animationTarget = expanded ? 1.0 : 0.0;
+
+        acquiredFocus =
+            expanded && window.isActive();
+
+        if (Theme::current().reduceMotion) {
+            std::puts("Dock: reduced motion enabled");
+
+            progress = animationTarget;
+            updateGeometry();
+
+            if (expanded)
+                window.activateDesktop();
+            else
+                dock->finishCollapse();
+
+            return;
+        }
+
+        const double remaining =
+            std::abs(animationTarget - animationStart);
+
+        if (remaining < 0.001) {
+            progress = animationTarget;
+            updateGeometry();
+
+            if (!expanded)
+                dock->finishCollapse();
+
+            return;
+        }
+
+        updateGeometry();
+
+        if (expanded)
+            window.activateDesktop();
+
+        // Deliberately visible initial timings.
+        const double duration =
+            expanded ? 350.0 : 250.0;
+
+        transition.setDuration(
+            std::chrono::milliseconds(
+                int(std::max(
+                    60.0,
+                    duration * remaining))));
+
+        std::printf(
+            "Dock animation started: %s\n",
+            expanded ? "expand" : "collapse");
+
+        std::fflush(stdout);
+
+        transition.start();
+    };
 
     auto displaySubscription =
-        app.screensChanged.connect(resizeDock);
-    window.setUserResizable(false);
+        app.screensChanged.connect([&] {
+            updateGeometry();
+        });
 
-    window.setBackgroundColor(ColorRecipe(
-        [](const ColorProvider&) {
-            const auto& theme = Theme::current();
-
-            return theme.background.withAlpha(
-                theme.reduceTransparency ? 1.0 : 0.65
-            );
+    window.onActiveChanged = [&] {
+        if (!dock->expanded()) {
+            acquiredFocus = false;
+            return;
         }
-    ));
 
-    window.setBackgroundBlur({0, 0, 160, 360}, 14);
+        if (window.isActive()) {
+            acquiredFocus = true;
+        } else if (acquiredFocus) {
+            acquiredFocus = false;
+            dock->setExpanded(false);
+        }
+    };
 
-    window.setContentView(
-        nord::shell::createDockPreview()
-    );
+    window.addShortcut(
+        NoModifier,
+        key::Escape,
+        [&] {
+            dock->setExpanded(false);
+        });
+
+    if (!updateGeometry()) {
+        std::fprintf(stderr,
+            "Expandable trusted Dock unavailable\n");
+        return 1;
+    }
 
     window.show();
 
-    std::puts("PASS: Trusted Nord Dock requested");
+    std::puts("PASS: Fixed-buffer animated Dock ready");
+    std::fflush(stdout);
 
     return app.run();
 }

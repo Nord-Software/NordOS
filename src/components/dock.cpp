@@ -1,5 +1,6 @@
 #include "components/dock.h"
 #include "components/dock_item.h"
+#include "components/application_grid.h"
 
 #include "ui/application.h"
 #include "ui/button.h"
@@ -7,28 +8,29 @@
 
 namespace nord::shell {
 
-decltype(createDockPreview()) createDockPreview()
+DockView::DockView()
 {
     using namespace ui;
 
-    auto column = std::make_unique<Column>();
+    setClipsChildren(true);
 
-    column->setMargins(Margins::all(10));
-    column->setSpacing(5);
+    m_rail = addChild<Column>();
+
+    m_rail->setMargins(Margins::all(10));
+    m_rail->setSpacing(5);
 
     auto addItem = [&](const char* name,
                        DockGlyph glyph,
                        Color accent,
                        DockState state) {
-        auto* item = column->addChild<DockItem>(
+        auto* item = m_rail->addChild<DockItem>(
             name, glyph, accent, state);
 
         item->setLayoutHints({
             .alignment = Alignment::Center
         });
 
-        // Development preview only:
-        // cycle material states independently.
+        // Retain the existing visual state preview.
         item->onClicked = [item] {
             switch (item->state()) {
             case DockState::Closed:
@@ -46,11 +48,17 @@ decltype(createDockPreview()) createDockPreview()
         return item;
     };
 
-    addItem(
-        "Nord Launcher",
+    m_launcher = addItem(
+        "Applications",
         DockGlyph::Mountain,
         Color::rgb(0x77B8DB),
         DockState::Closed);
+
+    m_launcher->setToolTip("Show applications");
+
+    m_launcher->onClicked = [this] {
+        setExpanded(!m_expanded);
+    };
 
     addItem(
         "Nord Browser",
@@ -70,7 +78,7 @@ decltype(createDockPreview()) createDockPreview()
         Color::rgb(0x79AEED),
         DockState::Focused);
 
-    column->addStretch();
+    m_rail->addStretch();
 
     addItem(
         "Nord Spaces",
@@ -78,7 +86,8 @@ decltype(createDockPreview()) createDockPreview()
         Color::rgb(0xA9A1E0),
         DockState::Closed);
 
-    auto* close = column->addChild<Button>("Close");
+    auto* close =
+        m_rail->addChild<Button>("Close");
 
     close->setLayoutHints({
         .fillWidth = true
@@ -88,7 +97,117 @@ decltype(createDockPreview()) createDockPreview()
         Application::instance()->quit();
     };
 
-    return column;
+    // The grid lives inside the same retained view tree.
+
+    m_gridClip = addChild<View>();
+    m_gridClip->setClipsChildren(true);
+
+    m_grid = m_gridClip->addChild<ApplicationGrid>();
+    m_grid->setVisible(false);
+
+    m_grid->onSelected = [this] {
+        setExpanded(false);
+    };
 }
 
-} // namespace nord::shell
+void DockView::setExpanded(bool expanded)
+{
+    if (m_expanded == expanded)
+        return;
+
+    m_expanded = expanded;
+
+    m_launcher->setState(
+        expanded
+            ? DockState::Focused
+            : DockState::Closed);
+
+    m_launcher->setToolTip(
+        expanded
+            ? "Hide applications"
+            : "Show applications");
+
+    if (expanded) {
+        m_grid->setVisible(true);
+        m_grid->resetSearch();
+    }
+
+    requestLayout();
+    requestPaint();
+
+    if (onExpansionChanged)
+        onExpansionChanged(expanded);
+
+    if (expanded)
+        m_grid->focusSearch();
+}
+
+void DockView::setGridExtent(double width)
+{
+    width = std::max(0.0, width);
+
+    if (m_gridExtent == width)
+        return;
+
+    m_gridExtent = width;
+    requestLayout();
+}
+
+void DockView::setRevealWidth(double width)
+{
+    if (m_revealWidth == width)
+        return;
+
+    m_revealWidth = width;
+
+    requestLayout();
+    requestPaint();
+}
+
+void DockView::finishCollapse()
+{
+    if (m_expanded)
+        return;
+
+    m_grid->setVisible(false);
+    m_grid->resetSearch();
+
+    requestLayout();
+    requestPaint();
+}
+
+void DockView::paint(ui::Painter& painter)
+{
+    const auto& theme = ui::Theme::current();
+
+    painter.fillRect(
+        {0, 0, m_revealWidth, localRect().height},
+        theme.background.withAlpha(
+            theme.reduceTransparency ? 1.0 : 0.65));
+}
+
+void DockView::layout()
+{
+    const auto bounds = localRect();
+
+    const double railWidth =
+        std::min(96.0, bounds.width);
+
+    m_rail->setGeometry({
+        0, 0, railWidth, bounds.height
+    });
+
+    m_gridClip->setGeometry({
+        railWidth, 0,
+        std::max(0.0, m_revealWidth - railWidth),
+        bounds.height
+    });
+
+    m_grid->setGeometry({
+        0, 0,
+        m_gridExtent,
+        bounds.height
+    });
+}
+
+}
