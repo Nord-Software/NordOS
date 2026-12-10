@@ -49,12 +49,12 @@ DockView::DockView()
     };
 
     m_launcher = addItem(
-        "Applications",
+        "Dashboard",
         DockGlyph::Mountain,
         Color::rgb(0x77B8DB),
         DockState::Closed);
 
-    m_launcher->setToolTip("Show applications");
+    m_launcher->setToolTip("Show Dashboard");
 
     m_launcher->onClicked = [this] {
         setExpanded(!m_expanded);
@@ -124,8 +124,8 @@ void DockView::setExpanded(bool expanded)
 
     m_launcher->setToolTip(
         expanded
-            ? "Hide applications"
-            : "Show applications");
+            ? "Hide Dashboard"
+            : "Show Dashboard");
 
     if (expanded) {
         m_grid->setVisible(true);
