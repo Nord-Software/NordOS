@@ -1,0 +1,133 @@
+#!/bin/sh
+
+set -eu
+
+test "$(hostname)" = nordos
+test "$(id -u)" -eq 0
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+if systemctl is-active --quiet nord-isolated-session.service; then
+    systemctl stop nord-isolated-session.service
+fi
+
+if systemctl is-active --quiet nord-wayland-session.service; then
+    systemctl stop nord-wayland-session.service
+fi
+
+if ! grep -q '^nord-compositor:' /etc/group; then
+    addgroup -S nord-compositor
+fi
+
+if ! id nord-compositor >/dev/null 2>&1; then
+    adduser -S -D -H \
+        -h /var/lib/nord-compositor \
+        -s /usr/sbin/nologin \
+        -G nord-compositor \
+        nord-compositor
+fi
+
+python3 -I - <<'PY'
+import ctypes
+import grp
+import os
+import pwd
+import stat
+import tempfile
+from pathlib import Path
+
+account = pwd.getpwnam("nord-compositor")
+group = grp.getgrnam("nord-compositor")
+desktop = pwd.getpwnam("nordtest")
+
+assert account.pw_uid not in (0, desktop.pw_uid)
+assert account.pw_gid == group.gr_gid
+assert group.gr_gid not in os.getgrouplist(
+    desktop.pw_name, desktop.pw_gid
+)
+
+home = Path("/var/lib/nord-compositor")
+
+home.mkdir(mode=0o700, exist_ok=True)
+info = home.lstat()
+
+assert stat.S_ISDIR(info.st_mode)
+assert info.st_uid in (0, account.pw_uid)
+
+os.chown(home, account.pw_uid, account.pw_gid)
+os.chmod(home, 0o700)
+
+# Update the registered home without depending on shadow-utils.
+
+if account.pw_dir != str(home):
+    libc = ctypes.CDLL(None)
+
+    if libc.lckpwdf() != 0:
+        raise RuntimeError("Cannot lock account database")
+
+    temporary = None
+
+    try:
+        path = Path("/etc/passwd")
+        info = path.lstat()
+
+        assert stat.S_ISREG(info.st_mode)
+        assert info.st_uid == 0
+        assert not (info.st_mode & 0o022)
+
+        rows = path.read_text().splitlines()
+        changed = 0
+
+        for index, row in enumerate(rows):
+            fields = row.split(":")
+
+            if fields[0] == account.pw_name:
+                assert len(fields) == 7
+                assert int(fields[2]) == account.pw_uid
+
+                fields[5] = str(home)
+                rows[index] = ":".join(fields)
+                changed += 1
+
+        assert changed == 1
+
+        fd, temporary = tempfile.mkstemp(
+            prefix=".nord-passwd-",
+            dir="/etc",
+        )
+
+        with os.fdopen(fd, "w") as output:
+            os.fchown(output.fileno(), info.st_uid, info.st_gid)
+            os.fchmod(output.fileno(), stat.S_IMODE(info.st_mode))
+            output.write("\n".join(rows) + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+
+        os.replace(temporary, path)
+        temporary = None
+
+    finally:
+        if temporary is not None:
+            os.unlink(temporary)
+
+        libc.ulckpwdf()
+
+assert pwd.getpwnam(account.pw_name).pw_dir == str(home)
+
+print("PASS: Private compositor home established")
+PY
+
+install -d -m755 /etc/systemd/system/seatd.service.d
+
+install -m644 -o root -g root \
+    "$HERE/seatd-authority.conf" \
+    /etc/systemd/system/seatd.service.d/10-nord-authority.conf
+
+install -m755 -o root -g root \
+    "$HERE/nord-isolated-session.py" \
+    /usr/libexec/nord-isolated-session.py
+
+systemctl daemon-reload
+systemctl restart seatd.service
+
+echo "===== ISOLATED SESSION INSTALLED ====="
