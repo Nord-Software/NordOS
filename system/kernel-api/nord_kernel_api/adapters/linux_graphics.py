@@ -1,11 +1,61 @@
 """Linux graphical session capability."""
 
 import os
-import stat
+import pwd
 import re
+import stat
 
 from pathlib import Path
 from ..api import KernelAPIError
+
+
+def _isolated_display(runtime, display):
+    """Accept only the public socket created by the isolated session launcher."""
+    uid = os.geteuid()
+    gid = os.getegid()
+    if (
+        uid == 0 or gid == 0
+        or runtime != Path("/run/user") / str(uid)
+        or not re.fullmatch(
+            rf"/run/nord-isolated-{uid}-[A-Za-z0-9_-]+/runtime/wayland-0",
+            display
+        )
+    ):
+        raise KernelAPIError("Invalid isolated session display.")
+
+    try:
+        authority = pwd.getpwnam("nord-compositor").pw_uid
+    except KeyError as error:
+        raise KernelAPIError("Compositor identity unavailable.") from error
+
+    endpoint = Path(display)
+    # Check parents before traversing them. The launcher binds the desktop UID
+    # in a root-owned directory name and grants its group search access only.
+    root = endpoint.parent.parent.lstat()
+    if (
+        authority in (0, uid)
+        or not stat.S_ISDIR(root.st_mode) or root.st_uid != 0
+        or stat.S_IMODE(root.st_mode) != 0o711
+    ):
+        raise KernelAPIError("Invalid isolated session authority.")
+
+    directory = endpoint.parent.lstat()
+    if (
+        not stat.S_ISDIR(directory.st_mode)
+        or directory.st_uid != authority or directory.st_gid != gid
+        or stat.S_IMODE(directory.st_mode) != 0o710
+    ):
+        raise KernelAPIError("Invalid compositor runtime directory.")
+
+    info = endpoint.lstat()
+    if (
+        not stat.S_ISSOCK(info.st_mode)
+        or info.st_uid != authority or info.st_gid != gid
+        or stat.S_IMODE(info.st_mode) != 0o660
+    ):
+        raise KernelAPIError("Invalid isolated display socket.")
+
+    return endpoint
 
 
 def wayland_endpoint():
@@ -20,7 +70,6 @@ def wayland_endpoint():
         or not Path(runtime).is_absolute()
         or not display
         or display in (".", "..")
-        or "/" in display
         or any(ord(c) < 32 for c in display)
     ):
         raise KernelAPIError(
@@ -40,6 +89,9 @@ def wayland_endpoint():
             raise KernelAPIError(
                 "Graphical session directory is not private."
             )
+
+        if "/" in display:
+            return _isolated_display(runtime, display)
 
         endpoint = runtime / display
         information = endpoint.lstat()

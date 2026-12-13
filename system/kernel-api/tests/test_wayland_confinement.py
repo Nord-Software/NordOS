@@ -1,16 +1,91 @@
 import os
 import socket
+import stat
 import tempfile
 import unittest
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from nord_kernel_api import KernelAPI, KernelAPIError
 
 from nord_kernel_api.adapters.linux_graphics import (
+    graphical_arguments,
     wayland_endpoint,
 )
+
+
+class IsolatedDisplayTest(unittest.TestCase):
+
+    def setUp(self):
+        self.runtime = Path("/run/user/1000")
+        self.session = Path("/run/nord-isolated-1000-test_01")
+        self.display = self.session / "runtime/wayland-0"
+        self.entries = {
+            self.runtime: (stat.S_IFDIR | 0o700, 1000, 1001),
+            self.session: (stat.S_IFDIR | 0o711, 0, 0),
+            self.display.parent: (stat.S_IFDIR | 0o710, 107, 1001),
+            self.display: (stat.S_IFSOCK | 0o660, 107, 1001),
+        }
+
+        def lookup(path):
+            mode, uid, gid = self.entries[path]
+            return SimpleNamespace(st_mode=mode, st_uid=uid, st_gid=gid)
+
+        self.enterContext(patch.dict(os.environ, {
+            "XDG_RUNTIME_DIR": str(self.runtime),
+            "WAYLAND_DISPLAY": str(self.display),
+        }))
+        self.enterContext(patch("os.geteuid", return_value=1000))
+        self.enterContext(patch("os.getegid", return_value=1001))
+        self.authority = self.enterContext(patch(
+            "pwd.getpwnam", return_value=SimpleNamespace(pw_uid=107)
+        ))
+        self.enterContext(patch.object(Path, "lstat", lookup))
+
+    def test_only_the_public_display_is_bound(self):
+        arguments = graphical_arguments()
+        self.authority.assert_called_once_with("nord-compositor")
+        i = arguments.index("--ro-bind")
+        self.assertEqual(arguments[i + 1:i + 3], [
+            str(self.display), "/run/nord-wayland/wayland-0"
+        ])
+        self.assertEqual(arguments.count("--ro-bind"), 1)
+        self.assertNotIn(str(self.display.parent), arguments)
+
+    def test_wrong_account_or_private_socket_is_rejected(self):
+        for display in (
+            str(self.display).replace("-1000-", "-1002-"),
+            str(self.display) + "-execution.control",
+            str(self.display.parent / "../runtime/wayland-0"),
+            "/tmp/test-display",
+        ):
+            with self.subTest(display=display), patch.dict(
+                os.environ, {"WAYLAND_DISPLAY": display}
+            ), self.assertRaises(KernelAPIError):
+                wayland_endpoint()
+
+    def test_each_component_must_match_the_launchers_ownership_and_mode(self):
+        for path, (mode, uid, gid) in self.entries.items():
+            cases = [(mode, uid + 1, gid), (stat.S_IFLNK | 0o777, uid, gid),
+                     (mode | 0o002, uid, gid)]
+            if path in (self.display.parent, self.display):
+                cases.append((mode, uid, gid + 1))
+            for entry in cases:
+                with self.subTest(path=path, entry=entry), patch.dict(
+                    self.entries, {path: entry}
+                ), self.assertRaises(KernelAPIError):
+                    wayland_endpoint()
+
+    def test_missing_or_shared_compositor_identity_is_rejected(self):
+        for uid in (0, 1000):
+            self.authority.return_value = SimpleNamespace(pw_uid=uid)
+            with self.assertRaises(KernelAPIError):
+                wayland_endpoint()
+        self.authority.side_effect = KeyError()
+        with self.assertRaises(KernelAPIError):
+            wayland_endpoint()
 
 
 class WaylandConfinementTest(unittest.TestCase):

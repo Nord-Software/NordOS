@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
 import argparse
+import grp
 import hashlib
 import os
 import pwd
+import re
 import secrets
 import select
 import shutil
@@ -27,26 +29,54 @@ GALLERY = (
 )
 
 parser = argparse.ArgumentParser(description="NordOS isolated development session")
-parser.add_argument(
+startup = parser.add_mutually_exclusive_group()
+startup.add_argument("--no-gallery", action="store_true",
+                     help="Launch the desktop without the Toolkit Gallery")
+startup.add_argument("--launch-application", metavar="ID",
+                     help="Start a registered application through the User API in place of the gallery")
+parser.add_argument("--desktop-user", default="nordtest",
+                    help="Account selected by the development session authority")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument(
+    "--review-installations", action="store_true",
+    help="Review pending Heimdall requests for this session using PAM",
+)
+mode.add_argument(
     "--broker-preview", action="store_true",
     help="Test Install and Publish decisions using dummy input only",
 )
 options = parser.parse_args()
+if options.launch_application is not None and not re.fullmatch(
+    r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", options.launch_application
+):
+    parser.error("Expected a registered application ID.")
 
 if os.geteuid() != 0:
     raise SystemExit("The isolated launcher requires system authority.")
 
-desktop = pwd.getpwnam("nordtest")
+desktop = pwd.getpwnam(options.desktop_user)
 authority = pwd.getpwnam("nord-compositor")
 
 if (
-    0 in (desktop.pw_uid, authority.pw_uid)
+    0 in (desktop.pw_uid, desktop.pw_gid, authority.pw_uid, authority.pw_gid)
+    or desktop.pw_dir != f"/UserSpace/Home/{desktop.pw_name}"
     or authority.pw_uid == desktop.pw_uid
     or authority.pw_gid == desktop.pw_gid
 ):
     raise SystemExit("Invalid isolated session accounts.")
 
+desktop_groups = []
+if options.review_installations:
+    request_group = grp.getgrnam("nord-app-request").gr_gid
+    groups = os.getgrouplist(desktop.pw_name, desktop.pw_gid)
+    if request_group not in groups:
+        raise SystemExit("This desktop cannot submit installation requests.")
+    if grp.getgrnam("nord-admin").gr_gid not in groups:
+        raise SystemExit("This desktop cannot authorize installations.")
+    desktop_groups.append(request_group)
+
 processes = []
+
 
 def session_account(shell):
     # The launcher created this child and has not reaped it. Never select a
@@ -91,6 +121,7 @@ def launch(command, account, environment, groups=(), **options):
     processes.append(process)
     return process
 
+
 def start_bus(account, environment, groups):
     process = launch(
         [
@@ -116,6 +147,7 @@ def start_bus(account, environment, groups):
         raise RuntimeError("Session bus unavailable")
 
     environment["DBUS_SESSION_BUS_ADDRESS"] = address
+
 
 def account_environment(account, home, runtime, config):
     return {
@@ -169,7 +201,7 @@ print("PASS: Protected seat authority ready", flush=True)
 
 broker = endpoint = None
 base = Path(tempfile.mkdtemp(
-    prefix="nord-isolated-",
+    prefix=f"nord-isolated-{desktop.pw_uid}-",
     dir="/run",
 ))
 
@@ -267,14 +299,15 @@ try:
         try:
             arguments = []
             inherited = [ready.fileno(), server.fileno()]
-            if options.broker_preview:
+            if options.broker_preview or options.review_installations:
                 broker, endpoint = socket.socketpair(
                     socket.AF_UNIX, socket.SOCK_SEQPACKET
                 )
-                arguments = [
-                    "--authorization-preview",
-                    "--authorization-broker-fd", str(endpoint.fileno()),
-                ]
+                if options.broker_preview:
+                    arguments = ["--authorization-preview", "--authorization-broker-fd"]
+                else:
+                    arguments = ["--protected-authorization-fd"]
+                arguments.append(str(endpoint.fileno()))
                 inherited.append(endpoint.fileno())
 
             compositor = launch(
@@ -357,6 +390,7 @@ try:
                 [SHELL, str(client.fileno())],
                 desktop,
                 desktop_env,
+                desktop_groups,
                 pass_fds=(client.fileno(),),
             )
 
@@ -364,11 +398,16 @@ try:
             server.close()
             client.close()
 
-        gallery = launch(
-            [GALLERY],
-            desktop,
-            desktop_env,
-        )
+        if options.launch_application:
+            # Only the User API resolves the pointer and chooses an executable.
+            # The app receives neither the shell connection nor the review channel.
+            application = launch(
+                ["/usr/bin/nord-user-api", "launch", options.launch_application],
+                desktop,
+                desktop_env,
+            )
+        elif not options.no_gallery:
+            gallery = launch([GALLERY], desktop, desktop_env)
 
         print(
             f"Compositor PID={compositor.pid} "
@@ -382,11 +421,10 @@ try:
             flush=True,
         )
 
-        print(
-            f"Gallery PID={gallery.pid} "
-            f"UID={desktop.pw_uid}",
-            flush=True,
-        )
+        if options.launch_application:
+            print(f"User API PID={application.pid} UID={desktop.pw_uid}", flush=True)
+        elif not options.no_gallery:
+            print(f"Gallery PID={gallery.pid} UID={desktop.pw_uid}", flush=True)
 
         print(
             "===== ISOLATED SESSION STARTED =====",
@@ -396,6 +434,29 @@ try:
         if options.broker_preview:
             preview(broker, shell)
             broker.close()
+
+        if options.review_installations:
+            account = session_account(shell)
+            reviewer = subprocess.Popen(
+                [
+                    "/usr/bin/heimdall", "review-session-installations",
+                    str(account.pw_uid), str(broker.fileno()),
+                ],
+                pass_fds=(broker.fileno(),),
+                cwd="/",
+                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
+                stdin=subprocess.DEVNULL,
+            )
+            processes.append(reviewer)
+            broker.close()
+            # A replacement desktop must start a fresh private channel.
+            while compositor.poll() is None:
+                if shell.poll() is not None:
+                    raise RuntimeError("Protected session ended")
+                if reviewer is not None and reviewer.poll() is not None:
+                    print("Installation review unavailable", flush=True)
+                    reviewer = None
+                time.sleep(0.2)
 
         raise SystemExit(compositor.wait())
 
