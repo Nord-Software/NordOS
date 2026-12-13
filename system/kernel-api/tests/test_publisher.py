@@ -206,6 +206,39 @@ class NativePublisherTest(unittest.TestCase):
                 owner=os.getuid()
             )
 
+    def test_publication_syncs_final_files_before_rename(self):
+        synced = []
+        fsync, rename = os.fsync, os.rename
+
+        def record_sync(fd):
+            fsync(fd)
+            synced.append(os.fstat(fd).st_ino)
+
+        def check_rename(payload, destination):
+            paths = [payload, *payload.rglob("*")]
+            for path in paths:
+                self.assertIn(path.stat().st_ino, synced)
+                if path != payload:
+                    self.assertLess(
+                        synced.index(path.stat().st_ino),
+                        synced.index(path.parent.stat().st_ino)
+                    )
+            self.assertNotIn(self.applications.stat().st_ino, synced)
+            rename(payload, destination)
+
+        with patch("os.fsync", side_effect=record_sync), \
+                patch("os.rename", side_effect=check_rename) as move:
+            self.publish()
+        move.assert_called_once()
+        self.assertIn(self.applications.stat().st_ino, synced)
+
+    def test_flush_failure_cannot_expose_an_incomplete_bundle(self):
+        with patch("os.fsync", side_effect=OSError("disk error")):
+            with self.assertRaises(OSError):
+                self.publish()
+        self.assertEqual([], list(self.applications.iterdir()))
+        self.assertTrue(self.snapshot.is_dir())
+
     def test_authorized_publication(self):
         payload = self.publish()
 

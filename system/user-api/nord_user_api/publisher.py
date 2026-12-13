@@ -26,6 +26,33 @@ PREFIX = "published-"
 MAX_RECEIPT = 16 * 1024 ** 2
 
 
+def sync_path(path, *, directory=False):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    flags |= os.O_DIRECTORY if directory else os.O_NONBLOCK
+    descriptor = os.open(path, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def sync_directory(directory):
+    sync_path(directory, directory=True)
+
+
+def sync_publication(payload, records):
+    """Persist the final copy, including regenerated metadata, before rename."""
+    # Only use paths from our own inventory of the verified private copy.
+    # Inventory visits parents first, so reverse order flushes children first.
+    sync_path(payload / RECEIPT)
+    for entry in reversed(records):
+        sync_path(
+            payload / entry["path"],
+            directory=entry["type"] == "directory"
+        )
+    sync_directory(payload)
+
+
 def digest(record):
     content = json.dumps(
         record,
@@ -406,6 +433,7 @@ def publish_snapshot(quarantine, applications,
         path.chmod(0o444)
 
         verify_published(payload, owner)
+        sync_publication(payload, records)
 
         # The destination is protected from unprivileged writers.
         # The administrative service must serialize publications.
@@ -415,6 +443,8 @@ def publish_snapshot(quarantine, applications,
             )
 
         os.rename(payload, destination)
+        sync_directory(applications)
+        sync_directory(working)
 
         return destination
 

@@ -16,6 +16,7 @@ from pathlib import Path
 from .api import UserAPI
 from .notifications import notify_catalog
 from .backends import BackendError
+from .publisher import sync_directory
 from .runtime import private_directory
 
 
@@ -80,6 +81,7 @@ def atomic_write(path, content, mode=0o644):
             os.fsync(stream.fileno())
 
         os.replace(temporary, path)
+        sync_directory(path.parent)
 
     finally:
         Path(temporary).unlink(missing_ok=True)
@@ -705,14 +707,18 @@ def create_pointer(directory, identifier, name):
 
             try:
                 os.link(temporary, destination)
-                return destination
+                break
             except FileExistsError:
                 continue
-
-        raise RuntimeError("Unable to allocate pointer name.")
+        else:
+            raise RuntimeError("Unable to allocate pointer name.")
 
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+    # Persist the link before recording that the user has seen this app.
+    sync_directory(directory)
+    return destination
 
 
 def provision(api, application_id=None, *, report=print):
@@ -743,6 +749,8 @@ def provision(api, application_id=None, *, report=print):
     state = private_directory(
         api.home / ".nord-discovery"
     )
+    # Both directories may have been created for a new desktop account.
+    sync_directory(api.home)
 
     lock = os.open(
         state / "lock",

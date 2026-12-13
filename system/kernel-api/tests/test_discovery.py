@@ -44,6 +44,24 @@ class ApplicationDiscoveryTest(unittest.TestCase):
 
             self.assertIsNone(read_desktop(path))
 
+    def test_unflushed_pointer_does_not_advance_provisioning_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            api = SimpleNamespace(home=home, applications=lambda: {})
+            catalog = {"example": {"id": "example", "name": "Example"}}
+
+            def check_directory(path):
+                if path == home / "Applications":
+                    self.assertTrue((path / "Example.nord").is_file())
+                    self.assertEqual([], list(path.glob(".pointer-*")))
+                    raise OSError("directory sync failed")
+
+            with patch("nord_user_api.discovery.installed_catalog", return_value=catalog), \
+                    patch("nord_user_api.discovery.sync_directory", side_effect=check_directory):
+                with self.assertRaises(OSError):
+                    provision(api, "example")
+            self.assertFalse((home / ".nord-discovery/provisioned.json").exists())
+
     def test_pointer_reconciliation(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)

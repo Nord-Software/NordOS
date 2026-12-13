@@ -9,6 +9,7 @@ from .publication import PublicationError
 from .publisher import (
     PREFIX,
     protected_directory,
+    sync_directory,
     verify_published,
 )
 
@@ -32,19 +33,6 @@ def retired_identities(retired):
             identifiers.add(identifier)
 
     return identifiers
-
-
-def sync_directory(directory):
-    descriptor = os.open(
-        directory,
-        os.O_RDONLY | os.O_DIRECTORY
-        | os.O_NOFOLLOW | os.O_CLOEXEC
-    )
-
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def validate_locations(applications, retired, owner):
