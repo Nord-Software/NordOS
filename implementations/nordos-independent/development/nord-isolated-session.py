@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
+import argparse
+import hashlib
 import os
 import pwd
+import secrets
 import select
 import shutil
 import socket
@@ -23,17 +26,56 @@ GALLERY = (
     "NordToolkitGallery/nord-toolkit-gallery"
 )
 
-assert os.geteuid() == 0
+parser = argparse.ArgumentParser(description="NordOS isolated development session")
+parser.add_argument(
+    "--broker-preview", action="store_true",
+    help="Test Install and Publish decisions using dummy input only",
+)
+options = parser.parse_args()
+
+if os.geteuid() != 0:
+    raise SystemExit("The isolated launcher requires system authority.")
 
 desktop = pwd.getpwnam("nordtest")
 authority = pwd.getpwnam("nord-compositor")
 
-assert desktop.pw_uid != 0
-assert authority.pw_uid != 0
-assert authority.pw_uid != desktop.pw_uid
-assert authority.pw_gid != desktop.pw_gid
+if (
+    0 in (desktop.pw_uid, authority.pw_uid)
+    or authority.pw_uid == desktop.pw_uid
+    or authority.pw_gid == desktop.pw_gid
+):
+    raise SystemExit("Invalid isolated session accounts.")
 
 processes = []
+
+def session_account(shell):
+    # The launcher created this child and has not reaped it. Never select a
+    # session by scanning arbitrary processes or trusting a requester.
+    if shell.poll() is not None:
+        raise RuntimeError("Desktop session exited")
+    uid = Path(f"/proc/{shell.pid}").stat().st_uid
+    account = pwd.getpwuid(uid)
+    if uid != desktop.pw_uid or account.pw_name != desktop.pw_name:
+        raise RuntimeError("Unexpected desktop identity")
+    return account
+
+
+def preview(channel, shell):
+    channel.settimeout(100)
+    for action, expected in (("Install", "approved"), ("Publish", "cancelled")):
+        account = session_account(shell)
+        nonce = secrets.token_hex(16)
+        details = f"{account.pw_name}\n{action}\nNord Consent Demo"
+        digest = hashlib.sha256(f"{nonce}\n{details}".encode("ascii")).hexdigest()
+        packet = f"NORD-AUTH-PREVIEW-1\n{nonce}\n{digest}\n{details}".encode("ascii")
+        print(f"Preview {action} as {account.pw_name} (expect {expected})", flush=True)
+        if channel.send(packet) != len(packet):
+            raise RuntimeError("Incomplete authorization preview")
+        result = f"NORD-AUTH-RESULT-1\n{nonce}\n{digest}\n{expected}".encode("ascii")
+        if channel.recv(len(result) + 1) != result:
+            raise RuntimeError("Unexpected authorization preview response")
+        print(f"PASS: {action} {expected}, nonce and digest matched", flush=True)
+
 
 def launch(command, account, environment, groups=(), **options):
     process = subprocess.Popen(
@@ -125,6 +167,7 @@ while True:
 
 print("PASS: Protected seat authority ready", flush=True)
 
+broker = endpoint = None
 base = Path(tempfile.mkdtemp(
     prefix="nord-isolated-",
     dir="/run",
@@ -222,9 +265,22 @@ try:
         server, client = socket.socketpair()
 
         try:
+            arguments = []
+            inherited = [ready.fileno(), server.fileno()]
+            if options.broker_preview:
+                broker, endpoint = socket.socketpair(
+                    socket.AF_UNIX, socket.SOCK_SEQPACKET
+                )
+                arguments = [
+                    "--authorization-preview",
+                    "--authorization-broker-fd", str(endpoint.fileno()),
+                ]
+                inherited.append(endpoint.fileno())
+
             compositor = launch(
                 [
                     COMPOSITOR,
+                    *arguments,
                     "--socket", "wayland-0",
                     "--drm-device", "/dev/dri/card0",
                     "--ready-fd", str(ready.fileno()),
@@ -233,13 +289,12 @@ try:
                 authority,
                 compositor_env,
                 compositor_groups,
-                pass_fds=(
-                    ready.fileno(),
-                    server.fileno(),
-                ),
+                pass_fds=tuple(inherited),
             )
 
             server.close()
+            if endpoint is not None:
+                endpoint.close()
 
             deadline = time.monotonic() + 30
 
@@ -338,9 +393,17 @@ try:
             flush=True,
         )
 
+        if options.broker_preview:
+            preview(broker, shell)
+            broker.close()
+
         raise SystemExit(compositor.wait())
 
 finally:
+    for connection in (broker, endpoint):
+        if connection is not None:
+            connection.close()
+
     for process in reversed(processes):
         if process.poll() is None:
             process.terminate()
