@@ -108,6 +108,10 @@ Existing implementations include application discovery, publication,
 retirement, execution-scoped resource grants and authorized document
 access.
 
+The [isolated installation walkthrough](implementations/nordos-independent/development/PROTECTED-AUTHORIZATION.md)
+covers graphical authorization, User Space provisioning and a
+post-restart launch through the User API.
+
 ## Nord Subsystems
 
 Nord Subsystems are intended to provide coherent, versioned application

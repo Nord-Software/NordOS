@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Build an update for an existing independent development image.
+# No host install, policy changes, test accounts, or signing keys.
+set -Eeuo pipefail
+
+if (( $# != 1 )); then
+    echo "Usage: $0 BUILD_DIRECTORY" >&2
+    exit 2
+fi
+
+here="$(cd "$(dirname "$0")" && pwd)"
+os="$(cd "$here/../../.." && pwd)"
+projects="$(dirname "$os")"
+mkdir -p "$1"
+work="$(cd "$1" && pwd)"
+
+for source in NordCompositor/CMakeLists.txt NordHeimdall/request_review.py \
+              NordThor/nord_thor/protected_authorization.py; do
+    if [[ ! -f "$projects/$source" ]]; then
+        echo "Missing sibling source $projects/$source" >&2
+        exit 1
+    fi
+done
+
+"$here/nord-dev" bash -euo pipefail -s -- "$os" "$projects" "$work" <<'SDK'
+os=$1
+projects=$2
+work=$3
+jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+
+cmake -G Ninja -S "$projects/NordCompositor" -B "$work/compositor" \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=OFF -DCUTEFISH_ENABLE_XWAYLAND=OFF \
+    -DWAYLAND_SCANNER="$NORD_SDK_ROOT/bin/wayland-scanner" \
+    -DWAYLAND_PROTOCOLS_DATADIR="$NORD_SDK_SYSROOT/usr/share/wayland-protocols"
+cmake --build "$work/compositor" --parallel "$jobs" --target nord-wayland
+cmake -G Ninja -S "$os/system/authorization" -B "$work/authorization" \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$work/authorization" --parallel "$jobs" --target nord-admin-authenticate-fd
+SDK
+
+stage="$(mktemp -d "$work/session.XXXXXXXX")"
+tree="$stage/root"
+system="$tree/ApplicationSpace/NordOS/System"
+libraries="$system/Libraries"
+
+install -Dm755 "$work/compositor/nord-wayland" "$tree/usr/bin/nord-wayland"
+install -Dm700 "$work/authorization/nord-admin-authenticate-fd" \
+    "$tree/usr/bin/nord-admin-authenticate-fd"
+install -Dm755 "$here/nord-isolated-session.py" "$tree/usr/libexec/nord-isolated-session.py"
+install -Dm644 -t "$system/Services/Heimdall" \
+    "$projects/NordHeimdall"/{heimdall,installation_requests,request_review,system_installation}.py
+install -Dm644 -t "$libraries/thor/nord_thor" "$projects/NordThor/nord_thor/"*.py
+install -Dm644 -t "$libraries/user-api/nord_user_api" \
+    "$os/system/user-api/nord_user_api"/{discovery,lifecycle,publisher}.py
+install -Dm644 -t "$libraries/kernel-api/nord_kernel_api/adapters" \
+    "$os/system/kernel-api/nord_kernel_api/adapters/linux_graphics.py"
+
+# Include files only. Preserve the guest's existing directory permissions.
+(
+    cd "$tree"
+    find . -type f -print0 | LC_ALL=C sort -z | \
+        tar --owner=0 --group=0 --numeric-owner --null \
+            -cf "$stage/session-authorization.tar" -T -
+)
+printf '%s\n' "$stage/session-authorization.tar"
