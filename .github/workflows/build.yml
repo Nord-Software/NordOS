@@ -6,12 +6,117 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
-    uses: cutefishos/.github/.github/workflows/build.yml@main
-    with:
-      dependencies: icons cutefish-toolkit cutefish-framework
-      test-projects: >-
-        common/tests appruntime/tests session/tests cutefish-services/tests
-        tests/battery tests/language tests/nightlight tests/permissions
-        tests/power tests/privacy tests/screenrecorder
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+      # The shared test harness creates private user namespaces.
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # The upstream reusable workflow can only clone cutefishos repositories.
+      # Keep its Debian setup and test harness, but select the Nord dependencies here.
+      - name: Check out CI helpers
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: cutefishos/.github
+          ref: 9d1ddc7269bc09982b7655e7bc5be7a3b1d6b5b7
+          path: .cutefish-ci
+          persist-credentials: false
+
+      - name: Install build and test packages
+        run: |
+          .cutefish-ci/ci/install-packages.sh
+          echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+
+      - name: Check out NordOS
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: src/NordOS
+          persist-credentials: false
+
+      - name: Check out NordIcons
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: serjykalstryke/NordIcons
+          ref: 9dde94a9a43474f8ac42383b3bdb361995046a4e
+          path: src/NordIcons
+          persist-credentials: false
+
+      - name: Check out NordToolkit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: serjykalstryke/NordToolkit
+          ref: ce90d229f0f412bbca7e5ed1582121dce361ca42
+          path: src/NordToolkit
+          persist-credentials: false
+
+      - name: Check out NordFramework
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: serjykalstryke/NordFramework
+          ref: c81f71e363a381e9a7be479f408d6389d83322cf
+          path: src/NordFramework
+          persist-credentials: false
+
+      - name: Cache Skia sources and objects
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            src/NordToolkit/third_party/skia
+            build/NordToolkit/skia
+          key: nord-skia-trixie-${{ runner.arch }}-${{ hashFiles('src/NordToolkit/scripts/fetch-skia.sh', 'src/NordToolkit/cmake/Skia.cmake') }}
+
+      - name: Cache compiler output
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ccache
+          key: nord-ccache-trixie-${{ runner.arch }}-${{ github.run_id }}
+          restore-keys: nord-ccache-trixie-${{ runner.arch }}-
+
+      - name: Build and install Nord dependencies
+        run: |
+          install_dependency() {
+            local project=$1
+            shift
+            cmake -S "src/$project" -B "build/$project" -G Ninja \
+              -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DBUILD_TESTING=OFF "$@"
+            cmake --build "build/$project" --parallel "$(nproc)"
+            cmake --install "build/$project"
+          }
+
+          install_dependency NordIcons
+          src/NordToolkit/scripts/fetch-skia.sh
+          install_dependency NordToolkit
+          # NordOS consumes the service clients, which link against Nord::ToolkitBase.
+          install_dependency NordFramework -DNORD_FRAMEWORK_ENABLE_PDF=OFF
+
+      - name: Build and test NordOS
+        run: |
+          .cutefish-ci/ci/build.sh \
+            --test-project common/tests \
+            --test-project appruntime/tests \
+            --test-project session/tests \
+            --test-project cutefish-services/tests \
+            --test-project tests/battery \
+            --test-project tests/language \
+            --test-project tests/nightlight \
+            --test-project tests/permissions \
+            --test-project tests/power \
+            --test-project tests/privacy \
+            --test-project tests/screenrecorder \
+            NordOS
