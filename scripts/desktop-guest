@@ -53,7 +53,9 @@ ExecStart=/bin/sh /usr/libexec/nord-development-desktop
 WantedBy=multi-user.target
 UNIT
     cp desktop-session /usr/libexec/nord-development-desktop
-    systemctl enable nord-development-desktop.service
+    if [ ! -L /etc/systemd/system/multi-user.target.wants/nord-development-desktop.service ]; then
+        systemctl enable nord-development-desktop.service
+    fi
     rm /etc/systemd/system/nord-preview.service
     sync
     echo "PASS: NordOS desktop prepared"

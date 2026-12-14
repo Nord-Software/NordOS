@@ -44,8 +44,19 @@ The Gallery is an optional developer tool. Its examples stay in the Gallery.
 
 Use sibling NordOS, NordCompositor, NordToolkit, NordHeimdall and NordThor
 checkouts with the independent SDK, QEMU with GTK, Ninja, CMake and debugfs.
-The builder checks for matching protocol files and uses a private Toolkit SDK
-under `build/preview`. Each build stages the session from these checkouts.
+The preview and VM builder both run the same Forge build as the independent
+SDK. To check pinned sources or build without booting, run
+
+```bash
+forge=../NordOS/implementations/nordos-independent/forge/forge
+"$forge" check
+"$forge" build
+```
+
+Forge checks the shell protocol and stages the Toolkit used by both the
+compositor and Shell under `NordOS/build/independent/sdk`. Use `NORD_FORGE_ROOT`
+to change the build directory for both Forge and `nord-dev`.
+Each build stages the session from these checkouts.
 Set `NORD_SESSION_UPDATE` only to use a compatible session archive that supports
 `--exit-with-shell`. The build uses pinned Skia sources under NordToolkit or
 `~/Development/NordToolkit`. Set `SKIA_SOURCE_DIR` for a separate checkout.
@@ -56,6 +67,15 @@ build tree (default `~/Development/Builds/NordOS`). Override the tree with
 `NORD_VM_IMAGE`. KVM and VirGL are used when available. Software rendering can
 be slow. This workflow updates the desktop on an existing foundation image.
 A full Buildroot rebuild is separate.
+
+To update an existing desktop, shut it down first. These commands preserve
+the original disk and build a separate copy with the same accounts and files.
+
+```bash
+NORD_VM_IMAGE="$PWD/build/desktop/nordos.qcow2" \
+NORD_DESKTOP_DIR="$PWD/build/desktop-next" ./scripts/preview-dashboard --create-vm
+NORD_DESKTOP_DIR="$PWD/build/desktop-next" ./scripts/run-desktop
+```
 
 ## Dashboard applications
 

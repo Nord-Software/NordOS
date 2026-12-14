@@ -6,9 +6,9 @@ shell_root="$(cd "$(dirname "$0")/.." && pwd)"
 projects="$(dirname "$shell_root")"
 os="$projects/NordOS"
 dev="$os/implementations/nordos-independent/development"
-sdk="$dev/nord-dev"
+forge="$dev/../forge/forge"
 work="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
-build="$shell_root/build/preview"
+build="$(realpath -m "${NORD_FORGE_ROOT:-$os/build/independent}")"
 
 source "$shell_root/scripts/desktop-qemu"
 desktop="$(realpath -m "${NORD_DESKTOP_DIR:-$shell_root/build/desktop}")"
@@ -44,41 +44,8 @@ for program in qemu-img qemu-system-x86_64 debugfs; do
     command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
 done
 
-for project in NordToolkit NordCompositor; do
-    test -f "$projects/$project/CMakeLists.txt" || { echo "Missing sibling $project" >&2; exit 1; }
-done
-cmp "$projects"/{NordToolkit,NordCompositor}/protocols/cutefish-shell-v1.xml || {
-    echo "NordToolkit and NordCompositor need matching shell protocols." >&2; exit 1;
-}
-skia="${SKIA_SOURCE_DIR:-$projects/NordToolkit/third_party/skia}"
-if [[ ! -f "$skia/BUILD.gn" && -z "${SKIA_SOURCE_DIR:-}" ]]; then
-    skia="$HOME/Development/NordToolkit/third_party/skia"
-fi
-test -f "$skia/BUILD.gn" || { echo "Set SKIA_SOURCE_DIR to the pinned Skia checkout." >&2; exit 1; }
-
-# Keep the preview's private Wayland client and server in sync without
-# installing the development Toolkit over the host's independent SDK.
-"$sdk" bash -euo pipefail -s -- "$projects" "$build" "$skia" <<'BUILD'
-projects=$1
-build=$2
-jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
-options=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-    -DWAYLAND_SCANNER="$NORD_SDK_ROOT/bin/wayland-scanner"
-    -DWAYLAND_PROTOCOLS_DATADIR="$NORD_SDK_SYSROOT/usr/share/wayland-protocols")
-cmake -S "$projects/NordToolkit" -B "$build/toolkit" "${options[@]}" \
-    -DSKIA_SOURCE_DIR="$3" -DBUILD_TESTING=OFF -DCMAKE_INSTALL_MESSAGE=LAZY -DCMAKE_SKIP_RPATH=ON
-targets=(nord-toolkit nord-toolkit-gallery)
-if command -v msgfmt >/dev/null; then targets+=(nord-toolkit-translations); fi
-cmake --build "$build/toolkit" --parallel "$jobs" --target "${targets[@]}"
-cmake --install "$build/toolkit" --prefix "$build/sdk"
-toolkit="$build/sdk/lib/cmake/NordToolkit"
-cmake -S "$projects/NordCompositor" -B "$build/compositor" "${options[@]}" \
-    -DNordToolkit_DIR="$toolkit" -DCMAKE_SKIP_RPATH=ON -DCUTEFISH_ENABLE_XWAYLAND=OFF
-cmake --build "$build/compositor" --parallel "$jobs" --target nord-wayland
-cmake -S "$projects/NordShell" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DNordToolkit_DIR="$toolkit" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=ON
-cmake --build "$build" --parallel "$jobs"
-BUILD
+# Build and stage precisely the same SDK and executables as normal development.
+"$forge" build
 
 update="${NORD_SESSION_UPDATE:-}"
 if [[ -z "$update" ]]; then
@@ -96,6 +63,12 @@ cleanup() {
 trap cleanup EXIT
 # Flatten the backing chain without mounting a host filesystem or writing to the source.
 qemu-img convert -f qcow2 -O raw "$image" "$tmp/guest.raw"
+# When refreshing a copy of an installed desktop, prevent its old Shell
+# from starting during the one-shot update. A boot argument lasts one boot.
+if debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/nord-development-desktop.service' \
+    "$tmp/guest.raw" 2>/dev/null | grep 'Type: symlink' >/dev/null; then
+    cmdline+=" systemd.mask=nord-development-desktop.service"
+fi
 cp "$update" "$tmp/session.tar"
 cd "$tmp"
 cat > nord-preview.service <<'UNIT'
@@ -119,8 +92,8 @@ cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
 if "$fixtures"; then touch with-test-apps; files+=(with-test-apps); fi
 if "$prepare"; then touch prepare; files+=(prepare); fi
-tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build" nord-shell application-catalog-test dock-group-test \
-    compositor/nord-wayland toolkit/examples/nord-toolkit-gallery sdk/lib/libnord-toolkit{,-base}.so.1.0
+tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build/shell" nord-shell application-catalog-test dock-group-test \
+    -C "$build" compositor/nord-wayland toolkit/examples/nord-toolkit-gallery sdk/lib/libnord-toolkit{,-base}.so.1.0
 
 qemu+=(-kernel "$kernel" -append "$cmdline systemd.wants=nord-preview.service"
     -drive if=virtio,format=raw,file=guest.raw
@@ -145,11 +118,18 @@ cp "$kernel" "$out/kernel"
 {
     for project in NordOS NordShell NordToolkit NordCompositor NordThor NordHeimdall; do
         if git -C "$projects/$project" rev-parse --verify HEAD >/dev/null 2>&1; then
-            printf '%s %s\n' "$project" "$(git -C "$projects/$project" describe --always --dirty)"
+            rev="$(git -C "$projects/$project" rev-parse HEAD)"
+            if ! git -C "$projects/$project" diff --quiet HEAD --; then rev+="-dirty"; fi
+            printf '%s %s\n' "$project" "$rev"
         fi
     done
+    printf 'Compiler %s\n' "$("$dev/nord-dev" bash -c '"$CXX" --version | head -n1')"
+    grep '^Skia ' "$build/sources.txt"
+    (cd "$dev/../forge" && sha256sum desktop.lock.json)
+    grep -E '^(CMAKE_CXX_FLAGS|CMAKE_CXX_FLAGS_RELEASE):' "$build/shell/CMakeCache.txt"
     sha256sum session.tar
-    (cd "$build" && sha256sum nord-shell compositor/nord-wayland toolkit/examples/nord-toolkit-gallery \
+    (cd "$build/shell" && sha256sum nord-shell)
+    (cd "$build" && sha256sum compositor/nord-wayland toolkit/examples/nord-toolkit-gallery \
         sdk/lib/libnord-toolkit{,-base}.so.1.0)
     (cd "$out" && sha256sum kernel)
 } > "$out/build-info.txt"
