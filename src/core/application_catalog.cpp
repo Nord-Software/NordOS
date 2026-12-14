@@ -1,0 +1,168 @@
+#include "core/application_catalog.h"
+
+#include "base/json.h"
+
+#include <algorithm>
+#include <chrono>
+#include <optional>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+
+namespace nord::shell {
+namespace {
+
+constexpr std::size_t maxDiscoveryBytes = 4 * 1024 * 1024;
+
+// Match the User API identifier grammar. Never interpret a display name,
+// desktop file, executable path or arbitrary command as a launch target.
+bool validIdentifier(std::string_view id)
+{
+    constexpr std::string_view allowed =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+    return !id.empty() && id.size() <= 128
+        && id.front() != '.' && id.front() != '_' && id.front() != '-'
+        && id.find_first_not_of(allowed) == std::string_view::npos;
+}
+
+bool printable(std::string_view text)
+{
+    return std::none_of(text.begin(), text.end(),
+        [](unsigned char c) { return c < 0x20 || c == 0x7f; });
+}
+
+std::string presentationIcon(std::string icon)
+{
+    if (icon == "application-x-executable")
+        return {};
+    if (validIdentifier(icon))
+        return icon;
+    // Absolute artwork comes from the protected application catalog.
+    if (icon.starts_with("/ApplicationSpace/") && icon.size() <= 4096
+        && printable(icon) && icon.find("/../") == std::string::npos
+        && !icon.ends_with("/.."))
+        return icon;
+    return {};
+}
+
+std::optional<std::vector<ApplicationEntry>> parseDiscovery(std::string_view output)
+{
+    const auto reply = base::json::Value::parse(output);
+    if (!reply || (*reply)["version"].toDouble() != 1
+        || !(*reply)["ok"].toBool() || !(*reply)["result"].isArray())
+        return std::nullopt;
+
+    std::vector<ApplicationEntry> apps;
+    std::unordered_set<std::string> seen;
+    const auto& records = (*reply)["result"].toArray();
+    for (const auto& record : records) {
+        auto id = record["id"].toString();
+        if (!validIdentifier(id) || record["status"].toString() != "installed"
+            || !seen.insert(id).second)
+            continue;
+
+        auto name = record["name"].toString();
+        if (name.size() > 512 || !printable(name)
+            || name.find_first_not_of(' ') == std::string::npos)
+            name = id;
+        apps.push_back({std::move(id), std::move(name),
+                        presentationIcon(record["icon"].toString()),
+                        record["runtime_available"].toBool()});
+    }
+    if (!records.empty() && apps.empty())
+        return std::nullopt;
+    return apps;
+}
+
+} // namespace
+
+ApplicationCatalog::ApplicationCatalog(std::string userApi)
+    : m_userApi(std::move(userApi))
+{
+    m_deadline.setSingleShot(true);
+    m_deadline.onTimeout = [this] { m_discovery.kill(); };
+    m_discovery.setStandardErrorForwarded(true);
+    m_discovery.onStandardOutput = [this](std::string_view) {
+        if (m_discovery.standardOutput().size() > maxDiscoveryBytes)
+            m_discovery.kill();
+    };
+    m_discovery.onFinished = [this](int code, bool crashed) {
+        m_deadline.stop();
+        // A notification during discovery supersedes the in-flight result.
+        if (std::exchange(m_refreshQueued, false))
+            return refresh();
+        const auto& output = m_discovery.standardOutput();
+        if (!crashed && code == 0 && output.size() <= maxDiscoveryBytes) {
+            if (auto apps = parseDiscovery(output)) {
+                publish(State::Ready, std::move(*apps));
+                return;
+            }
+        }
+        publish(State::Unavailable);
+    };
+}
+
+void ApplicationCatalog::publish(State state, std::vector<ApplicationEntry> entries)
+{
+    m_state = state;
+    m_entries = std::move(entries);
+    if (onChanged)
+        onChanged();
+}
+
+void ApplicationCatalog::open(const std::string& revisionFile)
+{
+    // NordOS replaces this file atomically. Its contents are never a source
+    // of app metadata or launch authority. Opening always works without it.
+    m_revision = base::FileWatch::file(revisionFile, [this] { refresh(); });
+    refresh();
+}
+
+void ApplicationCatalog::close()
+{
+    m_revision.reset();
+    m_refreshQueued = false;
+}
+
+void ApplicationCatalog::refresh()
+{
+    if (m_discovery.isRunning()) {
+        m_refreshQueued = true;
+        return;
+    }
+    publish(State::Loading);
+    if (m_discovery.start(m_userApi, {"discover"}))
+        m_deadline.start(std::chrono::seconds(10));
+    else
+        publish(State::Unavailable);
+}
+
+ApplicationCatalog::Launch ApplicationCatalog::launch(const std::string& id)
+{
+    const auto app = std::find_if(m_entries.begin(), m_entries.end(),
+        [&](const auto& entry) { return entry.id == id; });
+    if (app == m_entries.end() || !app->available)
+        return Launch::Unavailable;
+
+    // The API waits for the app to exit. Keep each child on the event loop
+    // across Dashboard refreshes and never buffer a running app's output.
+    auto [session, inserted] = m_sessions.try_emplace(id);
+    if (!inserted)
+        return Launch::Active;
+
+    auto& process = session->second;
+    process.setOutputForwarded(true);
+    process.setOomProtectionDropped(true);
+    process.onFinished = [this, id](int code, bool crashed) {
+        m_sessions.erase(id);
+        if (onExited)
+            onExited(id, !crashed && code == 0);
+    };
+    if (!process.start(m_userApi, {"launch", id})) {
+        m_sessions.erase(session);
+        return Launch::Failed;
+    }
+    return Launch::Started;
+}
+
+} // namespace nord::shell

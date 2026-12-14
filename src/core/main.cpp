@@ -187,11 +187,15 @@ int main(int argc, char** argv)
                     expanded))
                 return false;
 
-            window.setBackgroundBlur({
-                0, 0,
-                double(visibleWidth),
-                double(logicalHeight)
-            }, 14);
+            // The reduced-transparency dock paints an opaque background.
+            if (Theme::current().reduceTransparency)
+                window.setBackgroundBlur({}, 0.);
+            else
+                window.setBackgroundBlur({
+                    0, 0,
+                    double(visibleWidth),
+                    double(logicalHeight)
+                }, 14);
 
             sentWidth = visibleWidth;
             sentHeight = logicalHeight;

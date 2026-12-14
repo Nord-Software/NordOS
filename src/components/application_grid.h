@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/application_catalog.h"
 #include "ui/content_tile.h"
 #include "ui/content_grid.h"
 #include "ui/icon.h"
@@ -120,67 +121,53 @@ public:
         heading->setWeight(600);
 
         auto* previewNotice = dashboard->addChild<Label>(
-            "Development preview");
+            "Documents and media are previews");
 
         previewNotice->setFontSize(12);
 
         dashboard->setSpacing(
             Theme::current().mediumSpacing);
 
-        dashboard->setLayoutHints({
-            .fillWidth = true
-        });
+        constexpr LayoutHints fullWidth{.fillWidth = true, .margins = {}};
+        dashboard->setLayoutHints(fullWidth);
 
         auto* search = dashboard->addChild<SearchField>(
             "Search User Space");
 
-        search->setLayoutHints({.fillWidth = true});
+        search->setLayoutHints(fullWidth);
 
         m_search = search;
 
-        auto* categories =
-            dashboard->addChild<SegmentedControl>(
-                std::vector<std::string>{
-                    "All",
-                    "Applications",
-                    "Documents",
-                    "Music",
-                    "Videos"
-                },
-                SegmentedControl::Style::Options);
-
+        auto* categories = dashboard->addChild<SegmentedControl>(
+            std::vector<std::string>{}, SegmentedControl::Style::Options);
         m_categories = categories;
+        setCategoryLabels(false);
 
-        categories->setItemIcons({
-            "grid",
-            "nord-category-apps",
-            "file",
-            "nord-category-music",
-            "nord-category-videos"
-        });
+        categories->setLayoutHints(fullWidth);
 
-        categories->setLayoutHints({
-            .fillWidth = true
-        });
+        m_status = dashboard->addChild<Label>("");
+        m_status->setElide(Label::Elide::Right);
+        m_status->setLayoutHints(fullWidth);
+        m_status->setVisible(false);
 
         // Full-width application and document sections.
 
-        auto* apps = dashboard->addChild<ContentSection>(
+        m_apps = dashboard->addChild<ContentSection>(
             "Applications", 6, 86., 132., true);
 
         auto* documents =
             dashboard->addChild<ContentSection>(
                 "Documents", 4, 120., 280., true);
 
-        apps->setLayoutHints({.fillWidth = true});
-        documents->setLayoutHints({.fillWidth = true});
+        m_apps->setLayoutHints(fullWidth);
+        documents->setLayoutHints(fullWidth);
 
         // Responsive, adjacent media sections.
 
         auto* media = dashboard->addChild<ContentGrid>(
             2, 260.);
 
-        media->setLayoutHints({.fillWidth = true});
+        media->setLayoutHints(fullWidth);
 
         auto* music = media->addChild<ContentSection>(
             "Music", 3, 76., 190.);
@@ -188,86 +175,22 @@ public:
         auto* videos = media->addChild<ContentSection>(
             "Videos", 2, 110., 280.);
 
-        struct Entry {
-            ContentTile* tile;
-            std::string name;
-            int category;
-        };
-
-        auto entries =
-            std::make_shared<std::vector<Entry>>();
-
-        const auto addTile = [&](
+        // Non-application categories are still previews. They have no
+        // application identifier and must never enter the launch path.
+        const auto addTile = [this](
             ContentSection* section,
-            std::unique_ptr<View> preview,
+            std::unique_ptr<DashboardPreview> preview,
             std::string name,
             double ratio,
             int category)
         {
-            std::optional<Color> pigment;
-
-            if (auto* sample =
-                    dynamic_cast<DashboardPreview*>(
-                        preview.get())) {
-                pigment = sample->pigment();
-            }
-
-            auto* tile =
-                section->grid()->addChild<ContentTile>(
-                    std::move(preview),
-                    name,
-                    "",
-                    ratio);
-
+            const auto pigment = preview->pigment();
+            auto* tile = section->grid()->addChild<ContentTile>(
+                std::move(preview), name, "", ratio);
             tile->setPreviewPigment(pigment);
-
-            entries->push_back({
-                tile, name, category
-            });
-
-            tile->onActivated = [this, name] {
-                select(name);
-            };
-
-            return tile;
+            tile->setToolTip("Preview only");
+            m_entries.push_back({tile, std::move(name), category});
         };
-
-        // Use available icon-theme artwork without recoloring
-        // or imposing additional icon containers.
-
-        const auto addApp = [&](
-            const char* name,
-            const char* icon,
-            const char* fallback,
-            int variant)
-        {
-            auto artwork =
-                std::make_unique<ThemeIcon>(icon, 56.);
-
-            std::unique_ptr<View> preview;
-
-            if (!artwork->path().empty()) {
-                preview = std::move(artwork);
-            } else {
-                preview =
-                    std::make_unique<DashboardPreview>(
-                        fallback, 1., variant);
-            }
-
-            addTile(
-                apps,
-                std::move(preview),
-                name, 1., 1);
-        };
-
-        addApp("Browser", "web-browser", "B", 0);
-        addApp("Write", "accessories-text-editor", "W", 1);
-        addApp("Files", "system-file-manager", "F", 4);
-        addApp("Settings", "preferences-system", "S", 5);
-        addApp("App Center", "system-software-install", "A", 2);
-        addApp("Terminal", "utilities-terminal", "T", 3);
-        addApp("Toolkit Gallery", "applications-graphics", "G", 4);
-        addApp("Music", "multimedia-player", "M", 5);
 
         // Landscape document previews, as in the concept.
 
@@ -324,14 +247,14 @@ public:
         empty->setTextAlignment(
             Label::TextAlignment::Center);
 
-        empty->setLayoutHints({.fillWidth = true});
+        empty->setLayoutHints(fullWidth);
         empty->setVisible(false);
 
         // Shared category and search filtering.
 
         const auto refresh = [
-            categories, search, entries,
-            apps, documents, music, videos, media, empty
+            this, categories, search,
+            documents, music, videos, media, empty
         ] {
             const int selected =
                 categories->currentIndex();
@@ -349,7 +272,7 @@ public:
 
             bool visible[5] = {};
 
-            for (const auto& entry : *entries) {
+            for (const auto& entry : m_entries) {
                 const bool matchesCategory =
                     selected == 0 ||
                     selected == entry.category;
@@ -368,7 +291,10 @@ public:
                     visible[entry.category] = true;
             }
 
-            apps->setVisible(visible[1]);
+            const bool showStatus =
+                (selected == 0 || selected == 1) && !m_message.empty();
+            m_status->setVisible(showStatus);
+            m_apps->setVisible(visible[1]);
             documents->setVisible(visible[2]);
             music->setVisible(visible[3]);
             videos->setVisible(visible[4]);
@@ -377,7 +303,7 @@ public:
                 visible[3] || visible[4]);
 
             empty->setVisible(
-                !(visible[1] || visible[2] ||
+                !(showStatus || visible[1] || visible[2] ||
                   visible[3] || visible[4]));
         };
 
@@ -394,10 +320,10 @@ public:
             m_refresh();
         };
 
-        search->onAccepted = [this, entries] {
+        search->onAccepted = [this] {
             const Entry* match = nullptr;
 
-            for (const auto& entry : *entries) {
+            for (const auto& entry : m_entries) {
                 if (!entry.tile->isVisible())
                     continue;
 
@@ -407,11 +333,11 @@ public:
                 match = &entry;
             }
 
-            if (match)
-                select(match->name);
+            if (match && match->tile->isEnabled() && match->tile->onActivated)
+                match->tile->onActivated();
         };
 
-        apps->onViewAll = [this, categories] {
+        m_apps->onViewAll = [this, categories] {
             categories->setCurrentIndex(1);
             m_refresh();
         };
@@ -421,7 +347,26 @@ public:
             m_refresh();
         };
 
+        m_catalog.onChanged = [this] { rebuildApplications(); };
+        m_catalog.onExited = [this](const std::string& id, bool success) {
+            if (success)
+                return;
+            // A failed launch or session can finish after the grid has
+            // closed. Report it without stealing focus from another window.
+            m_launchError = "Application " + id + " exited with an error.";
+            if (isVisible() && m_catalog.state() == ApplicationCatalog::State::Ready)
+                showMessage(m_launchError);
+        };
+
         m_refresh();
+    }
+
+    void setDashboardOpen(bool open)
+    {
+        if (open)
+            m_catalog.open();
+        else
+            m_catalog.close();
     }
 
     void focusSearch()
@@ -445,27 +390,124 @@ public:
 protected:
     void layout() override
     {
+        const bool compact = localRect().width < 680.;
+        if (compact != m_compact)
+            setCategoryLabels(compact);
         m_scroll->setGeometry(localRect());
     }
 
 private:
-    void select(const std::string& name)
+    void setCategoryLabels(bool compact)
     {
-        // Provisional catalog only. Real activation
-        // must be provided by the NordOS User API.
-
-        std::printf(
-            "Dashboard preview activation: %s\\n",
-            name.c_str());
-
-        std::fflush(stdout);
-
-        if (onSelected)
-            onSelected();
+        m_compact = compact;
+        m_categories->setItems({
+            "All", compact ? "Apps" : "Applications", "Documents", "Music", "Videos"
+        });
+        m_categories->setItemIcons({
+            "grid", "nord-category-apps", "file", "nord-category-music", "nord-category-videos"
+        });
     }
 
+    struct Entry {
+        ui::ContentTile* tile;
+        std::string name;
+        int category;
+    };
+
+    void showMessage(std::string message)
+    {
+        m_message = std::move(message);
+        m_status->setText(m_message);
+        m_refresh();
+    }
+
+    void activate(const ApplicationEntry& app)
+    {
+        using Launch = ApplicationCatalog::Launch;
+        switch (m_catalog.launch(app.id)) {
+        case Launch::Started:
+            // The User API process can live as long as the application.
+            // Release the desktop before the first app window is mapped.
+            m_launchError.clear();
+            if (onSelected)
+                onSelected();
+            break;
+        case Launch::Active:
+            showMessage(app.name + " is already open or starting.");
+            break;
+        case Launch::Unavailable:
+            showMessage("This application is unavailable.");
+            break;
+        case Launch::Failed:
+            showMessage("Could not start the User API.");
+            break;
+        }
+    }
+
+    void rebuildApplications()
+    {
+        using namespace ui;
+        using dashboard_detail::DashboardPreview;
+        using State = ApplicationCatalog::State;
+
+        std::erase_if(m_entries, [](const Entry& entry) {
+            return entry.category == 1;
+        });
+        auto* grid = m_apps->grid();
+        while (!grid->children().empty())
+            grid->takeChild(grid->children().back().get());
+
+        if (m_catalog.state() == State::Loading)
+            return showMessage("Loading applications…");
+        if (m_catalog.state() == State::Unavailable)
+            return showMessage("Could not load applications. Reopen the Dashboard to retry.");
+        if (m_catalog.entries().empty())
+            return showMessage("No applications registered for this account.");
+
+        for (const auto& app : m_catalog.entries()) {
+            std::unique_ptr<View> preview;
+            std::optional<Color> pigment;
+            if (!app.icon.empty()) {
+                auto artwork = std::make_unique<ThemeIcon>(app.icon, 56.);
+                try {
+                    if (!artwork->path().empty())
+                        preview = std::move(artwork);
+                } catch (const std::filesystem::filesystem_error&) {
+                    // A package can be removed between discovery and painting.
+                }
+            }
+            if (!preview) {
+                const auto label = app.name.starts_with("Nord ") && app.name.size() > 5
+                    ? app.name.substr(5) : app.name;
+                const auto initial = label.substr(0, 1);
+                const auto glyph = static_cast<unsigned char>(initial[0]) < 128
+                    ? initial : app.id.substr(0, 1);
+                auto fallback = std::make_unique<DashboardPreview>(
+                    glyph, 1., std::hash<std::string>{}(app.id) % 6);
+                pigment = fallback->pigment();
+                preview = std::move(fallback);
+            }
+
+            auto* tile = grid->addChild<ContentTile>(
+                std::move(preview), app.name, app.available ? "" : "Unavailable");
+            tile->setPreviewPigment(pigment);
+            tile->setEnabled(app.available);
+            tile->setToolTip(app.available ? app.name : "Required runtime unavailable");
+            tile->onActivated = [this, app] { activate(app); };
+            m_entries.push_back({tile, app.name, 1});
+        }
+        showMessage(std::exchange(m_launchError, {}));
+    }
+
+    ApplicationCatalog m_catalog;
+    ui::ContentSection* m_apps = nullptr;
+    ui::Label* m_status = nullptr;
+    std::string m_message;
+    std::string m_launchError;
+    std::vector<Entry> m_entries;
     ui::SearchField* m_search = nullptr;
     ui::SegmentedControl* m_categories = nullptr;
+    bool m_compact = false;
     ui::ScrollView* m_scroll = nullptr;
 
     std::function<void()> m_refresh;

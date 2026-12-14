@@ -8,14 +8,28 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(NordToolkit REQUIRED)
 
+add_library(nord-shell-applications STATIC
+    src/core/application_catalog.cpp
+)
+target_include_directories(nord-shell-applications PUBLIC src)
+target_link_libraries(nord-shell-applications PUBLIC Nord::ToolkitBase)
+
 add_executable(nord-shell
     src/core/main.cpp
     src/components/dock.cpp
 )
 
-target_include_directories(nord-shell PRIVATE src)
-target_link_libraries(nord-shell PRIVATE Nord::Toolkit)
+target_link_libraries(nord-shell PRIVATE Nord::Toolkit nord-shell-applications)
 
 install(TARGETS nord-shell
     RUNTIME DESTINATION bin
 )
+
+option(BUILD_TESTING "Build Nord Shell tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(application-catalog-test tests/application_catalog_test.cpp)
+    target_link_libraries(application-catalog-test PRIVATE nord-shell-applications)
+    add_test(NAME application-catalog COMMAND application-catalog-test)
+    set_tests_properties(application-catalog PROPERTIES TIMEOUT 20)
+endif()

@@ -27,7 +27,8 @@ DockView::DockView()
             name, glyph, accent, state);
 
         item->setLayoutHints({
-            .alignment = Alignment::Center
+            .alignment = Alignment::Center,
+            .margins = {}
         });
 
         // Retain the existing visual state preview.
@@ -90,7 +91,8 @@ DockView::DockView()
         m_rail->addChild<Button>("Close");
 
     close->setLayoutHints({
-        .fillWidth = true
+        .fillWidth = true,
+        .margins = {}
     });
 
     close->onClicked = [] {
@@ -131,6 +133,7 @@ void DockView::setExpanded(bool expanded)
         m_grid->setVisible(true);
         m_grid->resetSearch();
     }
+    m_grid->setDashboardOpen(expanded);
 
     requestLayout();
     requestPaint();

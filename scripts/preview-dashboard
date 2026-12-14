@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Run the development desktop on a disposable copy of the independent VM.
+set -Eeuo pipefail
+
+shell_root="$(cd "$(dirname "$0")/.." && pwd)"
+os="$(dirname "$shell_root")/NordOS"
+dev="$os/implementations/nordos-independent/development"
+sdk="$dev/nord-dev"
+work="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+build="$shell_root/build/preview"
+
+case "$#:${1:-}" in
+    0:) gallery=false ;;
+    1:--gallery) gallery=true ;;
+    *) echo "Usage: $0 [--gallery]" >&2; exit 2 ;;
+esac
+
+image="${NORD_VM_IMAGE:-}"
+if [[ -z "$image" && -f "$work/thor-installation-vm.path" ]]; then
+    image="$(cat "$work/thor-installation-vm.path")/nordos.qcow2"
+fi
+if [[ ! -f "$image" ]]; then
+    echo "Set NORD_VM_IMAGE to a compatible Thor installation VM (.qcow2)." >&2
+    exit 1
+fi
+kernel="$work/images/nordos-fuse-kernel"
+test -f "$kernel" || { echo "Missing $kernel" >&2; exit 1; }
+for program in qemu-img qemu-system-x86_64 debugfs; do
+    command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
+done
+
+"$sdk" cmake -S "$shell_root" -B "$build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+"$sdk" cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+
+update="${NORD_SESSION_UPDATE:-$os/build/session-authorization.tar}"
+if [[ ! -f "$update" && -z "${NORD_SESSION_UPDATE:-}" ]]; then
+    update="$("$dev/stage-authorization" "$build/session" | tail -n 1)"
+fi
+test -f "$update" || { echo "Missing $update" >&2; exit 1; }
+
+tmp="$(mktemp -d /tmp/nord-shell-preview.XXXXXXXX)"
+trap 'rm -rf -- "$tmp"' EXIT
+# Flatten the backing chain without mounting a host filesystem or writing to the source.
+qemu-img convert -f qcow2 -O raw "$image" "$tmp/guest.raw"
+cp "$update" "$tmp/session.tar"
+cd "$tmp"
+cat > nord-preview.service <<'UNIT'
+[Unit]
+Description=Nord Shell development preview
+After=seatd.service dbus.service
+[Service]
+Type=simple
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+ExecStart=/bin/sh -ec 'mkdir /run/nord-preview && cd /run/nord-preview && tar xf /dev/vdb && exec /bin/sh start'
+UNIT
+debugfs -w -R 'write nord-preview.service /etc/systemd/system/nord-preview.service' guest.raw
+debugfs -R 'cat /etc/systemd/system/nord-preview.service' guest.raw | cmp - nord-preview.service
+
+cat > start <<'GUEST'
+set -eu
+tar -C / -xf session.tar
+cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+su -s /bin/sh nordtest -c /run/nord-preview/application-catalog-test
+set -- --desktop-user nordtest
+if [ ! -f gallery ]; then set -- "$@" --no-gallery; fi
+exec python3 -I /usr/libexec/nord-isolated-session.py "$@"
+GUEST
+files=(session.tar start)
+if "$gallery"; then touch gallery; files+=(gallery); fi
+tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build" nord-shell application-catalog-test
+
+cpu=(-accel tcg,thread=multi -cpu max)
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then cpu=(-accel kvm -cpu host); fi
+display=(-display gtk -device virtio-vga,xres=1024,yres=768)
+if [[ -r /dev/dri/renderD128 && -w /dev/dri/renderD128 ]]; then
+    display=(-display gtk,gl=on -device virtio-vga-gl,xres=1440,yres=900)
+fi
+
+echo "Preview only. Closing QEMU discards all guest changes."
+qemu-system-x86_64 -machine q35 "${cpu[@]}" -smp 4 -m 3072 \
+    -kernel "$kernel" \
+    -append 'root=/dev/vda rw rootwait console=ttyS0,115200 loglevel=4 systemd.wants=nord-preview.service systemd.mask=serial-getty@ttyS0.service' \
+    -drive if=virtio,format=raw,file=guest.raw \
+    -drive if=virtio,format=raw,readonly=on,file=update.tar \
+    "${display[@]}" -device qemu-xhci -device usb-tablet \
+    -serial stdio -monitor none -nic none -no-reboot
