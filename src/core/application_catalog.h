@@ -31,15 +31,17 @@ public:
     void open(const std::string& revisionFile =
         "/ApplicationSpace/NordOS/System/Services/ApplicationCatalog/revision");
     void close();
+    void refresh();
     State state() const { return m_state; }
     const std::vector<ApplicationEntry>& entries() const { return m_entries; }
+    bool available(const std::string& id) const;
+    bool hasSession(const std::string& id) const { return m_sessions.contains(id); }
     Launch launch(const std::string& id);
 
     std::function<void()> onChanged;
     std::function<void(const std::string& id, bool success)> onExited;
 
 private:
-    void refresh();
     void publish(State state, std::vector<ApplicationEntry> entries = {});
 
     const std::string m_userApi;

@@ -84,7 +84,7 @@ int main(int argc, char** argv)
     ));
 
     auto content =
-        std::make_unique<nord::shell::DockView>();
+        std::make_unique<nord::shell::DockView>(*trusted);
 
     auto* dock = content.get();
 

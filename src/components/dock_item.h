@@ -15,6 +15,7 @@ namespace nord::shell {
 enum class DockState {
     Closed,
     Running,
+    Minimized,
     Focused
 };
 
@@ -64,8 +65,19 @@ public:
             return;
 
         m_state = state;
-        updateTooltip();
+        if (!m_live)
+            updateTooltip();
         requestPaint();
+    }
+
+    void setApplicationState(DockState state, const std::string& status, bool enabled = true)
+    {
+        m_live = true;
+        setState(state);
+        setEnabled(enabled);
+        setOpacity(enabled ? 1. : 0.55);
+        setName(m_name + ", " + status);
+        setToolTip(m_name + " - " + status);
     }
 
     std::function<void()> onClicked;
@@ -106,6 +118,11 @@ protected:
 
         case DockState::Running:
             light = 0.42;
+            material = SoftGlassMaterial::Resin;
+            break;
+
+        case DockState::Minimized:
+            light = 0.26;
             material = SoftGlassMaterial::Resin;
             break;
 
@@ -220,6 +237,17 @@ protected:
         paintGlyph(painter, ink);
 
         painter.restore();
+
+        // A hollow dot, filled dot or bar keeps state legible without glow.
+        if (m_live && m_state != DockState::Closed) {
+            const double width = m_state == DockState::Focused ? 16. : 6.;
+            const ui::RectF mark{(bounds.width - width) / 2,
+                                 shell.bottom() - 12., width, 6.};
+            if (m_state == DockState::Minimized)
+                painter.strokeRoundedRect(mark, 3., ink, 1.5);
+            else
+                painter.fillRoundedRect(mark, 3., ink);
+        }
     }
 
     void pointerEnter() override
@@ -365,6 +393,7 @@ private:
     DockGlyph m_glyph;
     ui::Color m_accent;
     DockState m_state;
+    bool m_live = false;
     bool m_hovered = false;
     bool m_pressed = false;
 };

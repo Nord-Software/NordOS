@@ -3,7 +3,8 @@
 set -Eeuo pipefail
 
 shell_root="$(cd "$(dirname "$0")/.." && pwd)"
-os="$(dirname "$shell_root")/NordOS"
+projects="$(dirname "$shell_root")"
+os="$projects/NordOS"
 dev="$os/implementations/nordos-independent/development"
 sdk="$dev/nord-dev"
 work="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
@@ -29,9 +30,41 @@ for program in qemu-img qemu-system-x86_64 debugfs; do
     command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
 done
 
-"$sdk" cmake -S "$shell_root" -B "$build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-"$sdk" cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+for project in NordToolkit NordCompositor; do
+    test -f "$projects/$project/CMakeLists.txt" || { echo "Missing sibling $project" >&2; exit 1; }
+done
+cmp "$projects"/{NordToolkit,NordCompositor}/protocols/cutefish-shell-v1.xml || {
+    echo "NordToolkit and NordCompositor need matching shell protocols." >&2; exit 1;
+}
+skia="${SKIA_SOURCE_DIR:-$projects/NordToolkit/third_party/skia}"
+if [[ ! -f "$skia/BUILD.gn" && -z "${SKIA_SOURCE_DIR:-}" ]]; then
+    skia="$HOME/Development/NordToolkit/third_party/skia"
+fi
+test -f "$skia/BUILD.gn" || { echo "Set SKIA_SOURCE_DIR to the pinned Skia checkout." >&2; exit 1; }
+
+# Keep the preview's private Wayland client and server in sync without
+# installing the development Toolkit over the host's independent SDK.
+"$sdk" bash -euo pipefail -s -- "$projects" "$build" "$skia" <<'BUILD'
+projects=$1
+build=$2
+jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+options=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+    -DWAYLAND_SCANNER="$NORD_SDK_ROOT/bin/wayland-scanner"
+    -DWAYLAND_PROTOCOLS_DATADIR="$NORD_SDK_SYSROOT/usr/share/wayland-protocols")
+cmake -S "$projects/NordToolkit" -B "$build/toolkit" "${options[@]}" \
+    -DSKIA_SOURCE_DIR="$3" -DBUILD_TESTING=OFF -DCMAKE_INSTALL_MESSAGE=LAZY
+targets=(nord-toolkit)
+if command -v msgfmt >/dev/null; then targets+=(nord-toolkit-translations); fi
+cmake --build "$build/toolkit" --parallel "$jobs" --target "${targets[@]}"
+cmake --install "$build/toolkit" --prefix "$build/sdk"
+toolkit="$build/sdk/lib/cmake/NordToolkit"
+cmake -S "$projects/NordCompositor" -B "$build/compositor" "${options[@]}" \
+    -DNordToolkit_DIR="$toolkit" -DCMAKE_SKIP_RPATH=ON -DCUTEFISH_ENABLE_XWAYLAND=OFF
+cmake --build "$build/compositor" --parallel "$jobs" --target nord-wayland
+cmake -S "$projects/NordShell" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DNordToolkit_DIR="$toolkit" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=ON
+cmake --build "$build" --parallel "$jobs"
+BUILD
 
 update="${NORD_SESSION_UPDATE:-$os/build/session-authorization.tar}"
 if [[ ! -f "$update" && -z "${NORD_SESSION_UPDATE:-}" ]]; then
@@ -62,6 +95,8 @@ debugfs -R 'cat /etc/systemd/system/nord-preview.service' guest.raw | cmp - nord
 cat > start <<'GUEST'
 set -eu
 tar -C / -xf session.tar
+cp compositor/nord-wayland /usr/bin/nord-wayland
+cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
 cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
 su -s /bin/sh nordtest -c /run/nord-preview/application-catalog-test
 set -- --desktop-user nordtest
@@ -70,7 +105,8 @@ exec python3 -I /usr/libexec/nord-isolated-session.py "$@"
 GUEST
 files=(session.tar start)
 if "$gallery"; then touch gallery; files+=(gallery); fi
-tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build" nord-shell application-catalog-test
+tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build" nord-shell application-catalog-test \
+    compositor/nord-wayland sdk/lib/libnord-toolkit{,-base}.so.1.0
 
 cpu=(-accel tcg,thread=multi -cpu max)
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then cpu=(-accel kvm -cpu host); fi
@@ -80,6 +116,8 @@ if [[ -r /dev/dri/renderD128 && -w /dev/dri/renderD128 ]]; then
 fi
 
 echo "Preview only. Closing QEMU discards all guest changes."
+if "$gallery"; then echo "Starting Nord Shell and Toolkit Gallery."
+else echo "Starting Nord Shell. Use --gallery to include the Toolkit Gallery."; fi
 qemu-system-x86_64 -machine q35 "${cpu[@]}" -smp 4 -m 3072 \
     -kernel "$kernel" \
     -append 'root=/dev/vda rw rootwait console=ttyS0,115200 loglevel=4 systemd.wants=nord-preview.service systemd.mask=serial-getty@ttyS0.service' \

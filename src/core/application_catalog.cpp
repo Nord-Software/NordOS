@@ -137,11 +137,15 @@ void ApplicationCatalog::refresh()
         publish(State::Unavailable);
 }
 
+bool ApplicationCatalog::available(const std::string& id) const
+{
+    return std::any_of(m_entries.begin(), m_entries.end(),
+        [&](const auto& entry) { return entry.id == id && entry.available; });
+}
+
 ApplicationCatalog::Launch ApplicationCatalog::launch(const std::string& id)
 {
-    const auto app = std::find_if(m_entries.begin(), m_entries.end(),
-        [&](const auto& entry) { return entry.id == id; });
-    if (app == m_entries.end() || !app->available)
+    if (!available(id))
         return Launch::Unavailable;
 
     // The API waits for the app to exit. Keep each child on the event loop

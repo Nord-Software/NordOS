@@ -1,6 +1,9 @@
 #pragma once
 
 #include <functional>
+#include <memory>
+#include "core/application_catalog.h"
+#include "ui/trusted_connection.h"
 #include "ui/view.h"
 
 namespace nord::ui {
@@ -15,7 +18,7 @@ class ApplicationGrid;
 class DockView final : public ui::View
 {
 public:
-    DockView();
+    explicit DockView(ui::TrustedConnection& trusted);
 
     bool expanded() const { return m_expanded; }
 
@@ -31,6 +34,15 @@ protected:
     void paint(ui::Painter& painter) override;
 
 private:
+    using DockApplication = ui::TrustedConnection::DockApplication;
+
+    void updateWritePin();
+    void activateApplication(const std::string& id, bool fromPin);
+
+    ApplicationCatalog m_catalog;
+    DockApplication::State m_writeState = DockApplication::State::Closed;
+    std::unique_ptr<DockApplication> m_writeWindows;
+    DockItem* m_write = nullptr;
     ui::Column* m_rail = nullptr;
     DockItem* m_launcher = nullptr;
     ui::View* m_gridClip = nullptr;

@@ -105,6 +105,8 @@ int main(int argc, char** argv)
     check(apps.entries()[2].icon == "/ApplicationSpace/Other/mark.svg", "protected artwork");
     check(apps.entries()[3].name == "incomplete" && apps.entries()[3].icon.empty(),
           "fallback name and icon");
+    check(apps.available("org.nord.Write-1_0") && !apps.available("unavailable")
+          && !apps.available("missing"), "pin eligibility follows the account catalog");
     check(apps.launch("incomplete") == Launch::Unavailable, "require a boolean runtime flag");
     check(apps.launch("unavailable") == Launch::Unavailable, "missing runtime");
     check(apps.launch("Write --draft") == Launch::Unavailable, "never launch by name");
@@ -118,8 +120,9 @@ int main(int argc, char** argv)
             loop.quit();
         };
         check(apps.launch(id) == Launch::Started, "start app");
-        check(!finished && apps.launch(id) == Launch::Active, "coalesce repeat activation");
-        check(loop.run() == 0 && finished, "deliver application result");
+        check(!finished && apps.hasSession(id) && apps.launch(id) == Launch::Active,
+              "coalesce Dock and Dashboard activations");
+        check(loop.run() == 0 && finished && !apps.hasSession(id), "release session on exit");
         apps.onExited = {};
     };
     launch("org.nord.Write-1_0", true);
@@ -134,6 +137,7 @@ int main(int argc, char** argv)
     std::filesystem::rename(next, revision);
     check(loop.run() == 0, "receive an atomic catalog change");
     check(apps.state() == State::Ready && apps.entries().empty(), "empty account");
+    check(!apps.available("org.nord.Write-1_0"), "disable the pin after removal");
     check(apps.launch("org.nord.Write-1_0") == Launch::Unavailable, "removed registration");
     apps.close();
 

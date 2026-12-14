@@ -8,7 +8,13 @@
 
 namespace nord::shell {
 
-DockView::DockView()
+namespace {
+// The User API ID selects a registration. Only the Wayland ID groups windows.
+constexpr char writeId[] = "nord-write";
+constexpr char writeWindowId[] = "org.nordos.write";
+} // namespace
+
+DockView::DockView(ui::TrustedConnection& trusted)
 {
     using namespace ui;
 
@@ -31,13 +37,18 @@ DockView::DockView()
             .margins = {}
         });
 
-        // Retain the existing visual state preview.
+        return item;
+    };
+
+    auto addPreview = [&](const char* name, DockGlyph glyph, Color accent) {
+        auto* item = addItem(name, glyph, accent, DockState::Closed);
         item->onClicked = [item] {
             switch (item->state()) {
             case DockState::Closed:
                 item->setState(DockState::Running);
                 break;
             case DockState::Running:
+            case DockState::Minimized:
                 item->setState(DockState::Focused);
                 break;
             case DockState::Focused:
@@ -45,8 +56,6 @@ DockView::DockView()
                 break;
             }
         };
-
-        return item;
     };
 
     m_launcher = addItem(
@@ -61,31 +70,29 @@ DockView::DockView()
         setExpanded(!m_expanded);
     };
 
-    addItem(
+    addPreview(
         "Nord Browser",
         DockGlyph::Browser,
-        Color::rgb(0x4CCAB6),
-        DockState::Closed);
+        Color::rgb(0x4CCAB6));
 
-    addItem(
+    m_write = addItem(
         "Nord Write",
         DockGlyph::Write,
         Color::rgb(0xD4AC79),
-        DockState::Running);
+        DockState::Closed);
+    m_write->onClicked = [this] { activateApplication(writeId, true); };
 
-    addItem(
+    addPreview(
         "Toolkit Gallery",
         DockGlyph::Gallery,
-        Color::rgb(0x79AEED),
-        DockState::Focused);
+        Color::rgb(0x79AEED));
 
     m_rail->addStretch();
 
-    addItem(
+    addPreview(
         "Nord Spaces",
         DockGlyph::Spaces,
-        Color::rgb(0xA9A1E0),
-        DockState::Closed);
+        Color::rgb(0xA9A1E0));
 
     auto* close =
         m_rail->addChild<Button>("Close");
@@ -107,9 +114,87 @@ DockView::DockView()
     m_grid = m_gridClip->addChild<ApplicationGrid>();
     m_grid->setVisible(false);
 
-    m_grid->onSelected = [this] {
-        setExpanded(false);
+    m_grid->onApplicationActivated = [this](const std::string& id) {
+        activateApplication(id, false);
     };
+    m_writeWindows = trusted.watchDockApplication(writeWindowId, [this](DockApplication::State state) {
+        m_writeState = state;
+        updateWritePin();
+    });
+
+    // Both entry points use the same registration and in-flight request.
+    // Keep following catalog revisions even when the grid is collapsed.
+    m_catalog.onChanged = [this] {
+        if (m_expanded)
+            m_grid->updateApplications(m_catalog);
+        updateWritePin();
+    };
+    m_catalog.onExited = [this](const std::string& id, bool success) {
+        if (!success)
+            m_grid->reportLaunchError("Application " + id + " exited with an error.");
+        if (id == writeId)
+            updateWritePin();
+    };
+    m_catalog.open();
+}
+
+void DockView::updateWritePin()
+{
+    using State = DockApplication::State;
+    switch (m_writeState) {
+    case State::Focused:
+        m_write->setApplicationState(DockState::Focused, "Focused. Click to minimize");
+        break;
+    case State::Minimized:
+        m_write->setApplicationState(DockState::Minimized, "Minimized. Click to restore");
+        break;
+    case State::Running:
+        m_write->setApplicationState(DockState::Running, "Running. Click to focus");
+        break;
+    case State::Closed:
+        if (m_catalog.hasSession(writeId))
+            m_write->setApplicationState(DockState::Running, m_writeWindows ? "Starting" : "Running");
+        else if (m_catalog.available(writeId))
+            m_write->setApplicationState(DockState::Closed, "Click to open");
+        else if (m_catalog.state() == ApplicationCatalog::State::Loading)
+            m_write->setApplicationState(DockState::Closed, "Checking availability", false);
+        else
+            m_write->setApplicationState(DockState::Closed, "Unavailable for this account", false);
+        break;
+    }
+}
+
+void DockView::activateApplication(const std::string& id, bool fromPin)
+{
+    using State = DockApplication::State;
+    if (id == writeId && m_writeWindows && m_writeState != State::Closed) {
+        if (fromPin && m_writeState == State::Focused)
+            m_writeWindows->minimize();
+        else
+            m_writeWindows->activate();
+        setExpanded(false);
+        return;
+    }
+
+    using Launch = ApplicationCatalog::Launch;
+    switch (m_catalog.launch(id)) {
+    case Launch::Started:
+        updateWritePin();
+        setExpanded(false);
+        break;
+    case Launch::Active:
+        if (id == writeId && m_writeWindows)
+            setExpanded(false);
+        else
+            m_grid->showMessage("This application is already open or starting.");
+        break;
+    case Launch::Unavailable:
+        m_grid->reportLaunchError("This application is unavailable.");
+        break;
+    case Launch::Failed:
+        m_grid->reportLaunchError("Could not start the User API.");
+        break;
+    }
 }
 
 void DockView::setExpanded(bool expanded)
@@ -132,8 +217,8 @@ void DockView::setExpanded(bool expanded)
     if (expanded) {
         m_grid->setVisible(true);
         m_grid->resetSearch();
+        m_catalog.refresh();
     }
-    m_grid->setDashboardOpen(expanded);
 
     requestLayout();
     requestPaint();
