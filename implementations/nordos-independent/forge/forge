@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Build the independent desktop or test its consumers on the native CI host.
+set -Eeuo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+projects="$(cd "$here/../../../.." && pwd -P)"
+dev="$here/../development"
+
+case "${1:-}" in
+    sdk|build)
+        exec "$dev/nord-dev" bash "$here/desktop-build" "$1" ;;
+    ci)
+        exec bash "$here/desktop-build" ci ;;
+    check)
+        exec python3 "$here/check-sources.py" "$projects" ;;
+    test)
+        "$here/forge" build
+        exec "$dev/nord-dev" bash "$here/../tests/desktop-sdk" "$projects" ;;
+    *)
+        echo "Usage: $0 {sdk|build|check|test|ci}" >&2
+        exit 2 ;;
+esac

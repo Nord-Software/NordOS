@@ -31,6 +31,8 @@ jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 # A desktop build already has the compositor linked against its private SDK.
 if [[ -z "${NORD_BUILT_COMPOSITOR:-}" ]]; then
     cmake -G Ninja -S "$projects/NordCompositor" -B "$work/compositor" \
+        -U'CMAKE_*_FLAGS*' -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
+        -DNordToolkit_DIR="$NORD_TOOLKIT_PREFIX/lib/cmake/NordToolkit" -DCMAKE_SKIP_RPATH=ON \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
         -DBUILD_TESTING=OFF -DCUTEFISH_ENABLE_XWAYLAND=OFF \
         -DWAYLAND_SCANNER="$NORD_SDK_ROOT/bin/wayland-scanner" \
@@ -38,6 +40,7 @@ if [[ -z "${NORD_BUILT_COMPOSITOR:-}" ]]; then
     cmake --build "$work/compositor" --parallel "$jobs" --target nord-wayland
 fi
 cmake -G Ninja -S "$os/system/authorization" -B "$work/authorization" \
+    -U'CMAKE_*_FLAGS*' -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$work/authorization" --parallel "$jobs" --target nord-admin-authenticate-fd
 SDK

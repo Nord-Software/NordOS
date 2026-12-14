@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -37,21 +38,33 @@ jobs:
 
       - name: Install build and test packages
         run: |
-          .cutefish-ci/ci/install-packages.sh
+          packages=()
+          if [[ "$GITHUB_REPOSITORY" == serjykalstryke/NordCompositor ]]; then
+            packages=(xwayland sound-theme-freedesktop python3-gi gir1.2-gtk-3.0 gtk-3-examples)
+          fi
+          .cutefish-ci/ci/install-packages.sh "${packages[@]}"
           echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
 
       - name: Check out NordOS
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          repository: serjykalstryke/NordOS
+          ref: ${{ github.repository == 'serjykalstryke/NordOS' && github.sha || 'main' }}
           path: src/NordOS
           persist-credentials: false
+
+      - name: Read desktop revisions
+        id: desktop
+        run: |
+          lock=src/NordOS/implementations/nordos-independent/forge/desktop.lock.json
+          echo "pins=$(python3 -m json.tool --compact "$lock")" >> "$GITHUB_OUTPUT"
 
       - name: Check out NordIcons
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: serjykalstryke/NordIcons
-          ref: 9dde94a9a43474f8ac42383b3bdb361995046a4e
+          ref: ${{ fromJSON(steps.desktop.outputs.pins).NordIcons }}
           path: src/NordIcons
           persist-credentials: false
 
@@ -59,7 +72,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: serjykalstryke/NordToolkit
-          ref: ce90d229f0f412bbca7e5ed1582121dce361ca42
+          ref: ${{ fromJSON(steps.desktop.outputs.pins).NordToolkit }}
           path: src/NordToolkit
           persist-credentials: false
 
@@ -67,8 +80,24 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: serjykalstryke/NordFramework
-          ref: c81f71e363a381e9a7be479f408d6389d83322cf
+          ref: ${{ fromJSON(steps.desktop.outputs.pins).NordFramework }}
           path: src/NordFramework
+          persist-credentials: false
+
+      - name: Check out NordCompositor
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: serjykalstryke/NordCompositor
+          ref: ${{ github.repository == 'serjykalstryke/NordCompositor' && github.sha || fromJSON(steps.desktop.outputs.pins).NordCompositor }}
+          path: src/NordCompositor
+          persist-credentials: false
+
+      - name: Check out NordShell
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: serjykalstryke/NordShell
+          ref: ${{ github.repository == 'serjykalstryke/NordShell' && github.sha || fromJSON(steps.desktop.outputs.pins).NordShell }}
+          path: src/NordShell
           persist-credentials: false
 
       - name: Cache Skia sources and objects
@@ -105,7 +134,17 @@ jobs:
           # NordOS consumes the service clients, which link against Nord::ToolkitBase.
           install_dependency NordFramework -DNORD_FRAMEWORK_ENABLE_PDF=OFF
 
+      - name: Build the desktop and run Shell tests
+        run: |
+          ldconfig
+          CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)" src/NordOS/implementations/nordos-independent/forge/forge ci
+
+      - name: Run compositor integration tests
+        if: github.repository == 'serjykalstryke/NordCompositor'
+        run: .cutefish-ci/ci/build.sh NordCompositor
+
       - name: Build and test NordOS
+        if: github.repository == 'serjykalstryke/NordOS'
         run: |
           .cutefish-ci/ci/build.sh \
             --test-project common/tests \

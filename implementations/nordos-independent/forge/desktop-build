@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+projects="$(cd "$here/../../../.." && pwd -P)"
+jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+mode=$1
+
+if [[ $mode == ci ]]; then
+    # Debian's native CI job has already installed the locked Toolkit.
+    build="$projects/NordOS/build/native-ci"
+    options=()
+else
+    build="$NORD_FORGE_ROOT"
+    options=(-DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE"
+        -DWAYLAND_SCANNER="$NORD_SDK_ROOT/bin/wayland-scanner"
+        -DWAYLAND_PROTOCOLS_DATADIR="$NORD_SDK_SYSROOT/usr/share/wayland-protocols")
+fi
+
+# Local development can include work in progress. Report deviations from
+# the lock. The CI job and 'forge check' require the exact source revisions.
+skia="${SKIA_SOURCE_DIR:-$projects/NordToolkit/third_party/skia}"
+if [[ ! -f "$skia/BUILD.gn" && -z "${SKIA_SOURCE_DIR:-}" ]]; then
+    skia="$HOME/Development/NordToolkit/third_party/skia"
+fi
+export SKIA_SOURCE_DIR="$skia"
+mkdir -p "$build"
+python3 "$here/check-sources.py" "$projects" "$mode" | tee "$build/sources.txt"
+
+configure() {
+    local repo=$1 out=$2
+    shift 2
+    # Re-read the toolchain's release flags, including on incremental builds.
+    cmake -S "$projects/$repo" -B "$build/$out" -G Ninja \
+        -U'CMAKE_*_FLAGS*' -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_SKIP_RPATH=ON "${options[@]}" "$@"
+}
+
+if [[ $mode != ci ]]; then
+    configure NordToolkit toolkit -DSKIA_SOURCE_DIR="$skia" \
+        -DBUILD_TESTING=OFF -DCMAKE_INSTALL_MESSAGE=LAZY
+    targets=(nord-toolkit nord-toolkit-gallery)
+    if command -v msgfmt >/dev/null; then targets+=(nord-toolkit-translations); fi
+    cmake --build "$build/toolkit" --parallel "$jobs" --target "${targets[@]}"
+    cmake --install "$build/toolkit" --prefix "$NORD_TOOLKIT_PREFIX"
+    cmp "$projects/NordToolkit/src/ui/trusted_connection.h" \
+        "$NORD_TOOLKIT_PREFIX/include/nord-toolkit/ui/trusted_connection.h"
+    if [[ $mode == sdk ]]; then exit 0; fi
+fi
+
+configure NordCompositor compositor -DCUTEFISH_ENABLE_XWAYLAND=OFF -DBUILD_TESTING=OFF
+cmake --build "$build/compositor" --parallel "$jobs" --target nord-wayland
+configure NordShell shell -DBUILD_TESTING=ON
+cmake --build "$build/shell" --parallel "$jobs"
+
+if [[ $mode == ci ]]; then
+    ctest --test-dir "$build/shell" --output-on-failure
+fi

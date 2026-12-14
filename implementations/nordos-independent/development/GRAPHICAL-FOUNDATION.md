@@ -1,5 +1,40 @@
 # NordOS Independent Graphical Foundation
 
+## Current independent desktop
+
+From the NordOS repository on the development host, run
+
+```bash
+forge=implementations/nordos-independent/forge/forge
+"$forge" check
+"$forge" test
+```
+
+`check` verifies the sibling desktop sources against `forge/desktop.lock.json`
+and compares the private Wayland protocol on both sides. `test` builds the
+Toolkit, Gallery, compositor and Shell. It then compares the Shell against
+a clean build through the ordinary `nord-dev` environment. Use `build` for the
+same incremental build without this extra check, or `sdk` for Toolkit alone.
+Development builds report local changes and allow them. The Skia checkout
+must match its pin. To advance a dependency, update the lock and run the
+checks before creating a new desktop.
+
+The Buildroot compiler and sysroot come from `NORD_BUILD_ROOT/runtime/host`
+under `~/Development/Builds/NordOS` by default. Forge and `nord-dev` use
+`NordOS/build/independent/sdk` for NordToolkit. Set `NORD_FORGE_ROOT` to
+choose a different directory for the whole build. Use a new CMake build
+directory when migrating an application configured with the old toolchain.
+Keep the base Buildroot SDK in place. No system-wide install is required.
+
+The NordOS CI workflow reads the same lock for its native Debian build,
+compiles both desktop clients and runs the Shell tests. A Shell or compositor
+workflow substitutes only the commit being tested. CI exercises the host
+build. The independent VM also exercises the Buildroot binaries and runs the
+Dock and application catalog tests in the guest. See the sibling NordShell
+README for image creation and updates.
+
+## Historical Wayland v10 validation
+
 Validated: December 9, 2026
 Development image: NordOS Wayland v10
 

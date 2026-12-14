@@ -1,0 +1,10 @@
+{
+  "NordToolkit": "32948f39f384d735dabb57cf7ca4e33fb154bedf",
+  "NordCompositor": "5bdc78ae721534290774eab4b9d31c5851ebb405",
+  "NordShell": "f41e023e633a577585e3c441b1b72c4d5775b8dd",
+  "NordFramework": "c81f71e363a381e9a7be479f408d6389d83322cf",
+  "NordIcons": "9dde94a9a43474f8ac42383b3bdb361995046a4e",
+  "NordHeimdall": "dec4635028243d0182ce65e3687faefd9238d8a8",
+  "NordThor": "d07383d8040357f35f81c8d31d10d847141e1b3e",
+  "Skia": "ea1e651d7a105f5ca327dfd65d28957957279e2e"
+}

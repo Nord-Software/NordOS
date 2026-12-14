@@ -10,13 +10,13 @@ an App Center front end and physical hardware validation remain separate work.
 
 ## Build the update
 
-Check out the four repositories as siblings. The companion revisions tested with
-this NordOS change are NordCompositor `d4c433b`, NordThor `d07383d` and
-NordHeimdall `dec4635`. Use the independent SDK with NordToolkit installed in
-its sysroot. From the NordOS repository on the development host, run
+Use sibling NordCompositor, NordToolkit, NordThor and NordHeimdall checkouts
+with the independent SDK. From the NordOS repository on the development host,
+run
 
 ```bash
 dev=implementations/nordos-independent/development
+"$dev/../forge/forge" sdk
 "$dev/stage-authorization" "$HOME/Development/Builds/NordOS/session-authorization"
 ```
 

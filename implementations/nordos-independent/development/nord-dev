@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd -P)"
+os="$(cd "$here/../../.." && pwd -P)"
 WORK="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
 HOST="$WORK/runtime/host"
 TARGET="x86_64-buildroot-linux-gnu"
@@ -39,7 +41,9 @@ export PKG_CONFIG_LIBDIR="$NORD_SDK_SYSROOT/usr/lib/pkgconfig:$NORD_SDK_SYSROOT/
 
 test -x "$PKG_CONFIG"
 
-export CMAKE_TOOLCHAIN_FILE="$HOST/share/buildroot/toolchainfile.cmake"
+export NORD_FORGE_ROOT="$(realpath -m "${NORD_FORGE_ROOT:-$os/build/independent}")"
+export NORD_TOOLKIT_PREFIX="$NORD_FORGE_ROOT/sdk"
+export CMAKE_TOOLCHAIN_FILE="$here/independent.cmake"
 
 if (( $# > 0 )); then
     exec "$@"
@@ -51,5 +55,6 @@ echo "Nord Development SDK"
 echo "Profile: $NORD_SDK_PROFILE"
 echo "Target:  $NORD_TARGET_TRIPLE"
 echo "Sysroot: $NORD_SDK_SYSROOT"
+echo "Toolkit: $NORD_TOOLKIT_PREFIX"
 
 exec bash --noprofile --norc -i
