@@ -21,10 +21,9 @@ enum class DockState {
 
 enum class DockGlyph {
     Mountain,
-    Browser,
     Write,
     Gallery,
-    Spaces
+    Window
 };
 
 class DockItem final : public ui::View
@@ -41,7 +40,7 @@ public:
         , m_state(state)
     {
         setName(m_name);
-        updateTooltip();
+        setToolTip(m_name);
     }
 
     ui::SizeF sizeHint() const override
@@ -65,8 +64,6 @@ public:
             return;
 
         m_state = state;
-        if (!m_live)
-            updateTooltip();
         requestPaint();
     }
 
@@ -80,7 +77,15 @@ public:
         setToolTip(m_name + " - " + status);
     }
 
-    std::function<void()> onClicked;
+    void setWindowCount(std::size_t count)
+    {
+        if (count != m_windowCount) {
+            m_windowCount = count;
+            requestPaint();
+        }
+    }
+
+    std::function<void(bool cycle)> onClicked;
 
 protected:
     void paint(ui::Painter& painter) override
@@ -241,12 +246,20 @@ protected:
         // A hollow dot, filled dot or bar keeps state legible without glow.
         if (m_live && m_state != DockState::Closed) {
             const double width = m_state == DockState::Focused ? 16. : 6.;
-            const ui::RectF mark{(bounds.width - width) / 2,
+            const bool multiple = m_windowCount > 1;
+            const ui::RectF mark{(bounds.width - width) / 2 - (multiple ? 5. : 0.),
                                  shell.bottom() - 12., width, 6.};
             if (m_state == DockState::Minimized)
                 painter.strokeRoundedRect(mark, 3., ink, 1.5);
             else
                 painter.fillRoundedRect(mark, 3., ink);
+            if (multiple) {
+                const ui::RectF second{mark.right() + 4., mark.y, 6., 6.};
+                if (m_state == DockState::Minimized)
+                    painter.strokeRoundedRect(second, 3., ink, 1.5);
+                else
+                    painter.fillRoundedRect(second, 3., ink);
+            }
         }
     }
 
@@ -283,24 +296,10 @@ protected:
 
         if (localRect().contains(event.position)
             && onClicked)
-            onClicked();
+            onClicked(event.modifiers & ui::ShiftModifier);
     }
 
 private:
-    void updateTooltip()
-    {
-        const char* status = "Closed";
-
-        if (m_state == DockState::Running)
-            status = "Running";
-        else if (m_state == DockState::Focused)
-            status = "Focused";
-
-        setToolTip(
-            m_name + " - " + status
-            + " (state preview)");
-    }
-
     void paintGlyph(
         ui::Painter& p,
         ui::Color ink) const
@@ -325,22 +324,6 @@ private:
 
             p.drawLine(
                 {12, 18}, {16, 14}, ink, 1.5);
-            break;
-
-        case DockGlyph::Browser:
-            path.addEllipse({2, 2, 28, 28});
-            path.addEllipse({10, 2, 12, 28});
-
-            p.strokePath(path, ink, 1.8);
-
-            p.drawLine(
-                {2, 16}, {30, 16}, ink, 1.8);
-
-            p.drawLine(
-                {6, 8}, {26, 8}, ink, 1.5);
-
-            p.drawLine(
-                {6, 24}, {26, 24}, ink, 1.5);
             break;
 
         case DockGlyph::Write:
@@ -371,7 +354,7 @@ private:
             }
             break;
 
-        case DockGlyph::Spaces:
+        case DockGlyph::Window:
             path.addRoundedRect(
                 {2, 8, 22, 21}, 3, 3);
 
@@ -393,6 +376,7 @@ private:
     DockGlyph m_glyph;
     ui::Color m_accent;
     DockState m_state;
+    std::size_t m_windowCount = 0;
     bool m_live = false;
     bool m_hovered = false;
     bool m_pressed = false;

@@ -79,6 +79,7 @@ int main(int argc, char** argv)
 
     char directory[] = "/tmp/nord-catalog.XXXXXX";
     check(mkdtemp(directory) != nullptr, "create test directory");
+    check(setenv("HOME", directory, 1) == 0, "use an isolated desktop account");
     const auto revision = std::filesystem::path(directory) / "revision";
     ApplicationCatalog apps("/proc/self/exe");
     apps.onChanged = [&] {
@@ -139,6 +140,51 @@ int main(int argc, char** argv)
     check(apps.state() == State::Ready && apps.entries().empty(), "empty account");
     check(!apps.available("org.nord.Write-1_0"), "disable the pin after removal");
     check(apps.launch("org.nord.Write-1_0") == Launch::Unavailable, "removed registration");
+
+    // Publication already happened. A later per-user provision must wake the
+    // open Dashboard on its own, including the first provision on a new account.
+    const auto applications = std::filesystem::path(directory) / "Applications";
+    const auto games = std::filesystem::path(directory) / "Games";
+    const auto pointer = applications / "Arbitrary name.nord";
+    const auto temporary = applications / ".pointer-test";
+    const auto registered = [&] {
+        check(loop.run() == 0 && apps.state() == State::Ready
+              && apps.available("org.nord.Write-1_0") && !apps.available("forged"),
+              "discover the User API result after account registration");
+    };
+    const auto unregistered = [&] {
+        check(loop.run() == 0 && apps.state() == State::Ready && apps.entries().empty(),
+              "drop the removed registration without a system revision");
+    };
+    constexpr char empty[] = R"({"version":1,"ok":true,"result":[]})";
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::create_directory(applications);
+    std::ofstream(temporary) << R"({"format":1,"application":"forged"})";
+    std::filesystem::create_hard_link(temporary, pointer);
+    std::filesystem::remove(temporary);
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::remove(pointer);
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::ofstream(temporary) << "never read me";
+    std::filesystem::rename(temporary, pointer);
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::rename(applications, std::filesystem::path(directory) / "held");
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::create_directory(games);
+    std::ofstream(games / "Game.nord") << "signal only";
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::remove(games / "Game.nord");
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::rename(std::filesystem::path(directory) / "held", applications);
+    registered();
+    std::filesystem::remove_all(applications);
+    std::filesystem::remove_all(games);
     apps.close();
 
     // Reopening while the previous discovery is still running must drop

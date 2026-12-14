@@ -42,6 +42,13 @@ public:
     std::function<void(const std::string& id, bool success)> onExited;
 
 private:
+    struct RegistrationWatch {
+        base::FileWatch folder;
+        base::FileWatch entries;
+    };
+
+    void watchRegistrations(RegistrationWatch& watch, const std::string& path);
+    void scheduleRefresh();
     void publish(State state, std::vector<ApplicationEntry> entries = {});
 
     const std::string m_userApi;
@@ -49,7 +56,11 @@ private:
     std::vector<ApplicationEntry> m_entries;
     base::Process m_discovery;
     base::Timer m_deadline;
+    base::Timer m_refreshTimer;
     base::FileWatch m_revision;
+    RegistrationWatch m_applications;
+    RegistrationWatch m_games;
+    bool m_open = false;
     bool m_refreshQueued = false;
     std::map<std::string, base::Process> m_sessions;
 };

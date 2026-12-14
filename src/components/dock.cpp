@@ -5,6 +5,10 @@
 #include "ui/application.h"
 #include "ui/button.h"
 #include "ui/layout.h"
+#include "ui/scroll_view.h"
+#include "ui/window.h"
+
+#include <cmath>
 
 namespace nord::shell {
 
@@ -12,87 +16,68 @@ namespace {
 // The User API ID selects a registration. Only the Wayland ID groups windows.
 constexpr char writeId[] = "nord-write";
 constexpr char writeWindowId[] = "org.nordos.write";
+const DockKey writeKey{writeWindowId};
+
+class TaskList final : public ui::Column
+{
+public:
+    std::function<void()> onPositioned;
+
+private:
+    void layout() override
+    {
+        Column::layout();
+        if (onPositioned)
+            onPositioned();
+    }
+};
+
+void showTaskState(DockItem& item, DockGroup::State state, std::size_t count)
+{
+    using State = DockGroup::State;
+    const std::string suffix = count > 1
+        ? ". " + std::to_string(count) + " windows. Shift-click to cycle" : "";
+    item.setWindowCount(count);
+    switch (state) {
+    case State::Focused:
+        item.setApplicationState(DockState::Focused, "Focused. Click to minimize" + suffix);
+        break;
+    case State::Minimized:
+        item.setApplicationState(DockState::Minimized, "Minimized. Click to restore" + suffix);
+        break;
+    case State::Running:
+        item.setApplicationState(DockState::Running, "Running. Click to focus" + suffix);
+        break;
+    case State::Closed:
+        break;
+    }
+}
 } // namespace
 
-DockView::DockView(ui::TrustedConnection& trusted)
+DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
 {
     using namespace ui;
 
     setClipsChildren(true);
-
     m_rail = addChild<Column>();
-
     m_rail->setMargins(Margins::all(10));
     m_rail->setSpacing(5);
 
-    auto addItem = [&](const char* name,
-                       DockGlyph glyph,
-                       Color accent,
-                       DockState state) {
-        auto* item = m_rail->addChild<DockItem>(
-            name, glyph, accent, state);
-
-        item->setLayoutHints({
-            .alignment = Alignment::Center,
-            .margins = {}
-        });
-
-        return item;
-    };
-
-    auto addPreview = [&](const char* name, DockGlyph glyph, Color accent) {
-        auto* item = addItem(name, glyph, accent, DockState::Closed);
-        item->onClicked = [item] {
-            switch (item->state()) {
-            case DockState::Closed:
-                item->setState(DockState::Running);
-                break;
-            case DockState::Running:
-            case DockState::Minimized:
-                item->setState(DockState::Focused);
-                break;
-            case DockState::Focused:
-                item->setState(DockState::Closed);
-                break;
-            }
-        };
-    };
-
-    m_launcher = addItem(
-        "Dashboard",
-        DockGlyph::Mountain,
-        Color::rgb(0x77B8DB),
-        DockState::Closed);
-
+    m_launcher = m_rail->addChild<DockItem>(
+        "Dashboard", DockGlyph::Mountain, Color::rgb(0x77B8DB));
+    m_launcher->setLayoutHints({.alignment = Alignment::Center, .margins = {}});
     m_launcher->setToolTip("Show Dashboard");
+    m_launcher->onClicked = [this](bool) { setExpanded(!m_expanded); };
 
-    m_launcher->onClicked = [this] {
-        setExpanded(!m_expanded);
-    };
-
-    addPreview(
-        "Nord Browser",
-        DockGlyph::Browser,
-        Color::rgb(0x4CCAB6));
-
-    m_write = addItem(
-        "Nord Write",
-        DockGlyph::Write,
-        Color::rgb(0xD4AC79),
-        DockState::Closed);
-    m_write->onClicked = [this] { activateApplication(writeId, true); };
-
-    addPreview(
-        "Toolkit Gallery",
-        DockGlyph::Gallery,
-        Color::rgb(0x79AEED));
-
-    m_rail->addStretch();
-
-    addPreview(
-        "Nord Spaces",
-        DockGlyph::Spaces,
-        Color::rgb(0xA9A1E0));
+    auto* scroll = m_rail->addChild<ScrollView>();
+    scroll->setLayoutHints({.fillWidth = true, .fillHeight = true, .margins = {}});
+    scroll->setElastic(false);
+    auto* list = scroll->setContent<TaskList>();
+    list->setSpacing(5);
+    list->onPositioned = [this] { updateTargets(); };
+    scroll->onScrolled = [this] { updateTargets(); };
+    m_taskList = list;
+    m_write = addTaskItem(writeKey);
 
     auto* close =
         m_rail->addChild<Button>("Close");
@@ -117,10 +102,17 @@ DockView::DockView(ui::TrustedConnection& trusted)
     m_grid->onApplicationActivated = [this](const std::string& id) {
         activateApplication(id, false);
     };
-    m_writeWindows = trusted.watchDockApplication(writeWindowId, [this](DockApplication::State state) {
-        m_writeState = state;
-        updateWritePin();
+    m_tasks = trusted.watchDockTasks(window, [this](uint32_t token, const std::string& appId,
+                                                   DockApplication::State state) {
+        taskChanged(token, appId, state);
     });
+    if (!m_tasks) {
+        // A version 4 compositor can still track the default pin.
+        m_writeWindows = trusted.watchDockApplication(writeWindowId, [this](DockApplication::State state) {
+            m_writeState = state;
+            updateWritePin();
+        });
+    }
 
     // Both entry points use the same registration and in-flight request.
     // Keep following catalog revisions even when the grid is collapsed.
@@ -138,35 +130,112 @@ DockView::DockView(ui::TrustedConnection& trusted)
     m_catalog.open();
 }
 
+DockItem* DockView::addTaskItem(const DockKey& key)
+{
+    const bool write = key == writeKey;
+    const bool gallery = key.appId == "org.nordos.toolkit-gallery";
+    std::string label = key.appId;
+    if (label.empty() || label.size() > 128
+        || label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+            != std::string::npos)
+        label = "Application window";
+    for (const auto& app : m_catalog.entries())
+        if (app.id == key.appId)
+            label = app.name;
+    auto* item = m_taskList->addChild<DockItem>(
+        write ? "Nord Write" : gallery ? "Toolkit Gallery" : label,
+        write ? DockGlyph::Write : gallery ? DockGlyph::Gallery : DockGlyph::Window,
+        ui::Color::rgb(write ? 0xD4AC79 : gallery ? 0x79AEED : 0x4CCAB6));
+    item->setLayoutHints({.alignment = ui::Alignment::Center, .margins = {}});
+    item->onClicked = [this, key](bool cycle) {
+        // Only the default pin can initiate a launch. A window ID is a hint.
+        if (!controlGroup(key, true, cycle) && key == writeKey)
+            activateApplication(writeId, true);
+    };
+    return item;
+}
+
+void DockView::taskChanged(uint32_t token, const std::string& appId, DockApplication::State state)
+{
+    const DockKey key = DockKey::forTask(appId, token);
+    if (state == DockApplication::State::Closed && !m_groups.contains(key))
+        return;
+    auto& group = m_groups[key];
+    if (!group.item)
+        group.item = key == writeKey ? m_write : addTaskItem(key);
+    group.windows.change(token, state);
+    const auto& tasks = group.windows.tasks();
+    if (tasks.empty()) {
+        if (group.item != m_write)
+            m_taskList->takeChild(group.item);
+        m_groups.erase(key);
+        if (key == writeKey)
+            updateWritePin();
+        return;
+    }
+    showTaskState(*group.item, group.windows.selected().state, tasks.size());
+    // New windows can join a group whose icon is already laid out.
+    m_taskList->requestLayout();
+}
+
+void DockView::updateTargets()
+{
+    if (!m_tasks)
+        return;
+    for (const auto& [key, group] : m_groups) {
+        const auto size = group.item->localRect();
+        // The scroll view can move before the new item has its first layout.
+        // TaskList::layout sends the measured bounds after positioning it.
+        if (size.width <= 8. || size.height <= 8.)
+            continue;
+        const auto origin = group.item->mapToWindow({4., 4.});
+        const int y = std::clamp<int>(std::lround(origin.y), 0,
+            std::max(0, int(localRect().height - size.height)));
+        for (const auto& task : group.windows.tasks())
+            m_tasks->setTarget(task.token, std::lround(origin.x), y,
+                               std::lround(size.width - 8), std::lround(size.height - 8));
+    }
+}
+
+bool DockView::controlGroup(const DockKey& key, bool toggle, bool cycle)
+{
+    const auto it = m_groups.find(key);
+    if (!m_tasks || it == m_groups.end())
+        return false;
+    const auto task = it->second.windows.selected(cycle);
+    if (toggle && !cycle && task.state == DockApplication::State::Focused)
+        m_tasks->minimize(task.token);
+    else
+        m_tasks->activate(task.token);
+    setExpanded(false);
+    return true;
+}
+
 void DockView::updateWritePin()
 {
     using State = DockApplication::State;
-    switch (m_writeState) {
-    case State::Focused:
-        m_write->setApplicationState(DockState::Focused, "Focused. Click to minimize");
-        break;
-    case State::Minimized:
-        m_write->setApplicationState(DockState::Minimized, "Minimized. Click to restore");
-        break;
-    case State::Running:
-        m_write->setApplicationState(DockState::Running, "Running. Click to focus");
-        break;
-    case State::Closed:
-        if (m_catalog.hasSession(writeId))
-            m_write->setApplicationState(DockState::Running, m_writeWindows ? "Starting" : "Running");
-        else if (m_catalog.available(writeId))
-            m_write->setApplicationState(DockState::Closed, "Click to open");
-        else if (m_catalog.state() == ApplicationCatalog::State::Loading)
-            m_write->setApplicationState(DockState::Closed, "Checking availability", false);
-        else
-            m_write->setApplicationState(DockState::Closed, "Unavailable for this account", false);
-        break;
+    if (m_groups.contains(writeKey))
+        return;
+    if (m_writeState != State::Closed) {
+        showTaskState(*m_write, m_writeState, 1);
+        return;
     }
+    m_write->setWindowCount(0);
+    if (m_catalog.hasSession(writeId))
+        m_write->setApplicationState(DockState::Running, m_tasks || m_writeWindows ? "Starting" : "Running");
+    else if (m_catalog.available(writeId))
+        m_write->setApplicationState(DockState::Closed, "Click to open");
+    else if (m_catalog.state() == ApplicationCatalog::State::Loading)
+        m_write->setApplicationState(DockState::Closed, "Checking availability", false);
+    else
+        m_write->setApplicationState(DockState::Closed, "Unavailable for this account", false);
 }
 
 void DockView::activateApplication(const std::string& id, bool fromPin)
 {
     using State = DockApplication::State;
+    if (id == writeId && controlGroup(writeKey, fromPin, false))
+        return;
     if (id == writeId && m_writeWindows && m_writeState != State::Closed) {
         if (fromPin && m_writeState == State::Focused)
             m_writeWindows->minimize();
@@ -183,7 +252,7 @@ void DockView::activateApplication(const std::string& id, bool fromPin)
         setExpanded(false);
         break;
     case Launch::Active:
-        if (id == writeId && m_writeWindows)
+        if (id == writeId && (m_tasks || m_writeWindows))
             setExpanded(false);
         else
             m_grid->showMessage("This application is already open or starting.");

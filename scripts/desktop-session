@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+set -- --desktop-user nordtest --exit-with-shell
+if ! grep -qw nord.gallery /proc/cmdline; then set -- "$@" --no-gallery; fi
+exec python3 -I /usr/libexec/nord-isolated-session.py "$@"

@@ -1,9 +1,11 @@
 #include "core/application_catalog.h"
 
 #include "base/json.h"
+#include "base/paths.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
@@ -81,6 +83,8 @@ ApplicationCatalog::ApplicationCatalog(std::string userApi)
 {
     m_deadline.setSingleShot(true);
     m_deadline.onTimeout = [this] { m_discovery.kill(); };
+    m_refreshTimer.setSingleShot(true);
+    m_refreshTimer.onTimeout = [this] { refresh(); };
     m_discovery.setStandardErrorForwarded(true);
     m_discovery.onStandardOutput = [this](std::string_view) {
         if (m_discovery.standardOutput().size() > maxDiscoveryBytes)
@@ -88,6 +92,8 @@ ApplicationCatalog::ApplicationCatalog(std::string userApi)
     };
     m_discovery.onFinished = [this](int code, bool crashed) {
         m_deadline.stop();
+        if (!m_open)
+            return;
         // A notification during discovery supersedes the in-flight result.
         if (std::exchange(m_refreshQueued, false))
             return refresh();
@@ -112,20 +118,59 @@ void ApplicationCatalog::publish(State state, std::vector<ApplicationEntry> entr
 
 void ApplicationCatalog::open(const std::string& revisionFile)
 {
-    // NordOS replaces this file atomically. Its contents are never a source
-    // of app metadata or launch authority. Opening always works without it.
-    m_revision = base::FileWatch::file(revisionFile, [this] { refresh(); });
+    m_open = true;
+    // System publication and per-user provisioning are separate operations.
+    // Subscribe before the first query so neither can race the initial result.
+    m_revision = base::FileWatch::file(revisionFile, [this] { scheduleRefresh(); });
+    const auto* env = std::getenv("HOME");
+    const std::string home = env && *env == '/' ? env : base::paths::home();
+    watchRegistrations(m_applications, home + "/Applications");
+    watchRegistrations(m_games, home + "/Games");
     refresh();
+}
+
+void ApplicationCatalog::watchRegistrations(RegistrationWatch& watch, const std::string& path)
+{
+    // Observe invalidations only. Never enumerate, open or interpret pointers.
+    // The parent watch also handles an absent or replaced category directory.
+    const auto attach = [this, &watch, path] {
+        watch.entries = base::FileWatch::directory(path, [this](const std::string& name) {
+            if (name.empty() || name.ends_with(".nord") || name.ends_with(".app"))
+                scheduleRefresh();
+        }, [this] { scheduleRefresh(); });
+    };
+    watch.folder = base::FileWatch::file(path, [this, attach] {
+        attach();
+        scheduleRefresh();
+    });
+    attach();
+}
+
+void ApplicationCatalog::scheduleRefresh()
+{
+    if (m_discovery.isRunning()) {
+        m_refreshQueued = true;
+        return;
+    }
+    // Coalesce link/rename events and batches without polling or delaying
+    // discovery indefinitely during a stream of changes.
+    if (!m_refreshTimer.isActive())
+        m_refreshTimer.start(std::chrono::milliseconds(50));
 }
 
 void ApplicationCatalog::close()
 {
+    m_open = false;
+    m_refreshTimer.stop();
     m_revision.reset();
+    m_applications = {};
+    m_games = {};
     m_refreshQueued = false;
 }
 
 void ApplicationCatalog::refresh()
 {
+    m_refreshTimer.stop();
     if (m_discovery.isRunning()) {
         m_refreshQueued = true;
         return;

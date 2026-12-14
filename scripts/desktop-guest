@@ -1,0 +1,63 @@
+#!/bin/sh
+# This runs inside the cloned Thor VM only, before the desktop starts.
+set -eu
+tar -C / -xf session.tar
+cp compositor/nord-wayland /usr/bin/nord-wayland
+cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
+cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+cp toolkit/examples/nord-toolkit-gallery /ApplicationSpace/NordOS/Applications/NordToolkitGallery/
+su -s /bin/sh nordtest -c /run/nord-preview/application-catalog-test
+su -s /bin/sh nordtest -c /run/nord-preview/dock-group-test
+
+if [ ! -f with-test-apps ]; then
+    # Only retire the two specific installation fixtures from the Thor test
+    # image. A different package with the same ID must remain installed.
+    python3 -IB - <<'PY'
+import sys
+
+libraries = "/ApplicationSpace/NordOS/System/Libraries"
+sys.path[:0] = [libraries + "/user-api", libraries + "/kernel-api"]
+from nord_user_api.package_cli import APPLICATIONS, main
+from nord_user_api.publisher import PREFIX, verify_published
+
+fixtures = {
+    "nord-consent-demo": "d3381fa5738721ec833bbdcb095cab389e52082acd9aac0208dd5638ea814998",
+    "nord-diagnostics": "3befb041ddec180f267eec7d711802f262edf991bcfe2f0251dd2f03f7f35ae5",
+}
+for app, digest in fixtures.items():
+    bundle = APPLICATIONS / f"{PREFIX}{app}.app"
+    if bundle.exists() and verify_published(bundle)["approved_sha256"] == digest:
+        if main(["retire", app]):
+            raise SystemExit(f"Failed to retire test fixture {app}")
+PY
+fi
+su -s /bin/sh nordtest -c 'nord-user-api discover'
+
+if [ -f prepare ]; then
+    # The persistent guest needs neither a second disk nor a one-shot update
+    # on later boots. Keep the existing isolated account and seat policy.
+    cat >/etc/systemd/system/nord-development-desktop.service <<'UNIT'
+[Unit]
+Description=NordOS isolated development desktop
+After=seatd.service dbus.service
+SuccessAction=poweroff
+
+[Service]
+Type=simple
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+ExecStart=/bin/sh /usr/libexec/nord-development-desktop
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    cp desktop-session /usr/libexec/nord-development-desktop
+    systemctl enable nord-development-desktop.service
+    rm /etc/systemd/system/nord-preview.service
+    sync
+    echo "PASS: NordOS desktop prepared"
+    systemctl --no-block poweroff
+    exit 0
+fi
+exec /bin/sh desktop-session
