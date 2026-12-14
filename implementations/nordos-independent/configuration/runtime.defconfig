@@ -24,7 +24,7 @@ BR2_TARGET_ROOTFS_EXT2_4=y
 BR2_TARGET_ROOTFS_EXT2_SIZE="2G"
 BR2_TARGET_GENERIC_ISSUE="Welcome to NordOS"
 BR2_PACKAGE_PYTHON3_SQLITE=y
-BR2_ROOTFS_POST_BUILD_SCRIPT="/home/davidstinnett/Development/NordOS/implementations/nordos-independent/distribution/install-foundation-core"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_NORDOS_PATH)/../distribution/install-foundation-core"
 
 BR2_PACKAGE_PYTHON3_PYEXPAT=y
 

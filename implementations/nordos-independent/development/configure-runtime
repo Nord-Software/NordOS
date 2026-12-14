@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Configure a fresh Buildroot output from the current NordOS checkout.
+set -Eeuo pipefail
+
+if (( $# != 1 )); then
+    echo "Usage: $0 NEW_OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+work="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+source="${BUILDROOT_SOURCE:-$work/sources/buildroot-2026.11}"
+projects="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
+output="$(realpath -m "$1")"
+if [[ "$output" =~ [[:space:]] || -e "$output/.config" ]]; then
+    echo "Choose a new Buildroot output directory without spaces." >&2
+    exit 1
+fi
+test -f "$source/Makefile"
+test -x "$projects/NordHeimdall/distribution/install-native"
+mkdir -p "$output"
+
+# Buildroot splits BR2_EXTERNAL on whitespace. Keep the checkout (and
+# sibling components) behind one stable, space-free path for future makes.
+link="$output/nord-projects"
+if [[ ! -e "$link" ]]; then ln -s "$projects" "$link"; fi
+[[ "$link" -ef "$projects" ]] || { echo "Unexpected source at $link" >&2; exit 1; }
+base="$link/NordOS/implementations/nordos-independent"
+make -C "$source" O="$output" BR2_EXTERNAL="$base/buildroot-external" \
+    BR2_DEFCONFIG="$base/configuration/runtime.defconfig" defconfig

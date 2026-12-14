@@ -38,6 +38,10 @@ parser.add_argument("--desktop-user", default="nordtest",
                     help="Account selected by the development session authority")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument(
+    "--exit-with-shell", action="store_true",
+    help="End the development session when the Dock closes",
+)
+mode.add_argument(
     "--review-installations", action="store_true",
     help="Review pending Heimdall requests for this session using PAM",
 )
@@ -456,6 +460,13 @@ try:
                 if reviewer is not None and reviewer.poll() is not None:
                     print("Installation review unavailable", flush=True)
                     reviewer = None
+                time.sleep(0.2)
+
+        if options.exit_with_shell:
+            while compositor.poll() is None:
+                result = shell.poll()
+                if result is not None:
+                    raise SystemExit(result)
                 time.sleep(0.2)
 
         raise SystemExit(compositor.wait())

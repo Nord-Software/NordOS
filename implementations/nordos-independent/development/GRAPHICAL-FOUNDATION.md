@@ -58,3 +58,26 @@ authentication or session management.
 
 The v10 image was assembled incrementally. Fully automated reproduction
 of that image remains outstanding.
+
+## December 14 desktop workflow
+
+For the current desktop on the Thor installation image, use the sibling
+NordShell checkout. Its README covers the persistent desktop and disposable
+previews. The VM builder stages the Shell, matching Toolkit and compositor,
+and session update together. The isolated launcher supports `--exit-with-shell`
+for a development VM whose service powers off when the Shell exits cleanly.
+
+To configure a new foundation build from this checkout, run the following from
+the NordOS repository. Choose a new output path without spaces. The helper
+points Buildroot at this repository and its sibling NordHeimdall, including
+when their parent directory contains spaces.
+
+```bash
+output="$HOME/Development/Builds/NordOS/runtime-next"
+./implementations/nordos-independent/development/configure-runtime "$output"
+make -s -C "$output" printvars VARS=BR2_ROOTFS_POST_BUILD_SCRIPT
+```
+
+Run `make -C "$output"` to build that foundation. Keep the output directory's
+`nord-projects` symlink in place. The configuration step leaves the active SDK
+untouched. Set `BUILDROOT_SOURCE` to override the Buildroot 2026.11 source tree.
