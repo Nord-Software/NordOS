@@ -18,13 +18,11 @@ fi
 
 # Local development can include work in progress. Report deviations from
 # the lock. The CI job and 'forge check' require the exact source revisions.
-skia="${SKIA_SOURCE_DIR:-$projects/NordToolkit/third_party/skia}"
-if [[ ! -f "$skia/BUILD.gn" && -z "${SKIA_SOURCE_DIR:-}" ]]; then
-    skia="$HOME/Development/NordToolkit/third_party/skia"
-fi
-export SKIA_SOURCE_DIR="$skia"
+skia="$SKIA_SOURCE_DIR"
 mkdir -p "$build"
-python3 "$here/check-sources.py" "$projects" "$mode" | tee "$build/sources.txt"
+record="$(mktemp "$build/.sources.XXXXXXXX")"
+trap 'rm -f -- "$record"' EXIT
+python3 "$here/sources.py" "$mode" | tee "$record"
 
 configure() {
     local repo=$1 out=$2
@@ -44,14 +42,16 @@ if [[ $mode != ci ]]; then
     cmake --install "$build/toolkit" --prefix "$NORD_TOOLKIT_PREFIX"
     cmp "$projects/NordToolkit/src/ui/trusted_connection.h" \
         "$NORD_TOOLKIT_PREFIX/include/nord-toolkit/ui/trusted_connection.h"
+    grep -E '^(NordToolkit|Skia) ' "$record" > "$build/sdk/sources.txt"
     if [[ $mode == sdk ]]; then exit 0; fi
 fi
 
-configure NordCompositor compositor -DCUTEFISH_ENABLE_XWAYLAND=OFF -DBUILD_TESTING=OFF
+configure NordOS/desktop/NordCompositor compositor -DCUTEFISH_ENABLE_XWAYLAND=OFF -DBUILD_TESTING=OFF
 cmake --build "$build/compositor" --parallel "$jobs" --target nord-wayland
-configure NordShell shell -DBUILD_TESTING=ON
+configure NordOS/desktop/NordShell shell -DBUILD_TESTING=ON
 cmake --build "$build/shell" --parallel "$jobs"
 
 if [[ $mode == ci ]]; then
     ctest --test-dir "$build/shell" --output-on-failure
 fi
+mv -f -- "$record" "$build/sources.txt"

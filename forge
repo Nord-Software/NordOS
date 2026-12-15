@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+root="$(dirname "$(realpath "$0")")"
+exec "$root/implementations/nordos-independent/forge/forge" "$@"

@@ -14,7 +14,7 @@ projects="$(dirname "$os")"
 mkdir -p "$1"
 work="$(cd "$1" && pwd)"
 
-for source in NordCompositor/CMakeLists.txt NordHeimdall/request_review.py \
+for source in NordOS/desktop/NordCompositor/CMakeLists.txt NordHeimdall/request_review.py \
               NordThor/nord_thor/protected_authorization.py; do
     if [[ ! -f "$projects/$source" ]]; then
         echo "Missing sibling source $projects/$source" >&2
@@ -30,7 +30,7 @@ jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 
 # A desktop build already has the compositor linked against its private SDK.
 if [[ -z "${NORD_BUILT_COMPOSITOR:-}" ]]; then
-    cmake -G Ninja -S "$projects/NordCompositor" -B "$work/compositor" \
+    cmake -G Ninja -S "$os/desktop/NordCompositor" -B "$work/compositor" \
         -U'CMAKE_*_FLAGS*' -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
         -DNordToolkit_DIR="$NORD_TOOLKIT_PREFIX/lib/cmake/NordToolkit" -DCMAKE_SKIP_RPATH=ON \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \

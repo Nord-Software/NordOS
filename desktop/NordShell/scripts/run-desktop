@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Boot the same standalone disk every time. Never rebuild over user files.
 set -Eeuo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd -P)"
 source "$here/desktop-qemu"
 case "$#:${1:-}" in
     0:) ;;
     1:--gallery) cmdline+=" nord.gallery" ;;
     *) echo "Usage: $0 [--gallery]" >&2; exit 2 ;;
 esac
-desktop="${NORD_DESKTOP_DIR:-$here/../build/desktop}"
+if [[ -z "${NORD_DESKTOP_DIR:-}" ]]; then exec "$here/../../../forge" run "$@"; fi
+desktop="$NORD_DESKTOP_DIR"
 if [[ ! -f "$desktop/nordos.qcow2" || ! -f "$desktop/kernel" ]]; then
     echo "Create the desktop first with $here/preview-dashboard --create-vm" >&2
     exit 1

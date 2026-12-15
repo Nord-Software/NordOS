@@ -39,7 +39,7 @@ jobs:
       - name: Install build and test packages
         run: |
           packages=()
-          if [[ "$GITHUB_REPOSITORY" == serjykalstryke/NordCompositor ]]; then
+          if [[ "$GITHUB_REPOSITORY" != serjykalstryke/NordShell ]]; then
             packages=(xwayland sound-theme-freedesktop python3-gi gir1.2-gtk-3.0 gtk-3-examples)
           fi
           .cutefish-ci/ci/install-packages.sh "${packages[@]}"
@@ -84,20 +84,22 @@ jobs:
           path: src/NordFramework
           persist-credentials: false
 
-      - name: Check out NordCompositor
+      - name: Test legacy NordCompositor caller
+        if: github.repository == 'serjykalstryke/NordCompositor'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: serjykalstryke/NordCompositor
-          ref: ${{ github.repository == 'serjykalstryke/NordCompositor' && github.sha || fromJSON(steps.desktop.outputs.pins).NordCompositor }}
-          path: src/NordCompositor
+          ref: ${{ github.sha }}
+          path: src/NordOS/desktop/NordCompositor
           persist-credentials: false
 
-      - name: Check out NordShell
+      - name: Test legacy NordShell caller
+        if: github.repository == 'serjykalstryke/NordShell'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: serjykalstryke/NordShell
-          ref: ${{ github.repository == 'serjykalstryke/NordShell' && github.sha || fromJSON(steps.desktop.outputs.pins).NordShell }}
-          path: src/NordShell
+          ref: ${{ github.sha }}
+          path: src/NordOS/desktop/NordShell
           persist-credentials: false
 
       - name: Cache Skia sources and objects
@@ -140,8 +142,8 @@ jobs:
           CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)" src/NordOS/implementations/nordos-independent/forge/forge ci
 
       - name: Run compositor integration tests
-        if: github.repository == 'serjykalstryke/NordCompositor'
-        run: .cutefish-ci/ci/build.sh NordCompositor
+        if: github.repository != 'serjykalstryke/NordShell'
+        run: .cutefish-ci/ci/build.sh NordOS/desktop/NordCompositor
 
       - name: Build and test NordOS
         if: github.repository == 'serjykalstryke/NordOS'

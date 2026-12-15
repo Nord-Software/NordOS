@@ -1,0 +1,140 @@
+"""Operate from the NordOS checkout, regardless of the caller's directory."""
+import argparse
+import os
+import subprocess
+import sys
+
+import desktop
+from sources import LOCK, OS, PROJECTS, check, checkout, git, pins, revision
+from sync import names, sync
+
+
+def status(all_projects, online):
+    lock = pins(LOCK.read_text())
+    print(f"Workspace  {PROJECTS}")
+    print("NordOS includes desktop/NordShell and desktop/NordCompositor.")
+    print(f"{'Project':22} {'Branch':22} {'Revision':13} Lock / changes")
+    for name in names(all_projects):
+        repo = checkout(name)
+        if not (repo / ".git").exists():
+            print(f"{name:22} missing {repo}")
+            continue
+        branch = git(repo, "branch", "--show-current") or "detached"
+        head = git(repo, "rev-parse", "HEAD")
+        details = []
+        if name in lock:
+            details.append("pinned" if head == lock[name] else f"expected {lock[name][:10]}")
+        if git(repo, "status", "--porcelain"):
+            details.append("local changes")
+        if name != "Skia":
+            if online:
+                upstream = git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/main").split()[0]
+                details.append("on GitHub main" if upstream == head else f"origin/main {upstream[:10]}")
+            else:
+                ref = git(repo, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin/main")
+                if ref and ref != head:
+                    details.append(f"cached origin/main {ref[:10]}")
+        print(f"{name:22} {branch:22} {head[:10]:13} {', '.join(details)}")
+    sdk = desktop.BUILD / "sdk"
+    built = desktop.read_record(sdk / "sources.txt")
+    issues = [name for name in ("NordToolkit", "Skia")
+              if not (checkout(name) / ".git").exists() or built.get(name) != revision(checkout(name))
+              or "-dirty" in built.get(name, "")]
+    if not (sdk / "lib/cmake/NordToolkit/NordToolkitConfig.cmake").is_file():
+        issues.append("CMake package")
+    compiler = desktop.BASE / "runtime/host/bin/x86_64-buildroot-linux-gnu-g++"
+    if not os.access(compiler, os.X_OK):
+        issues.append("Buildroot compiler")
+    print("SDK       ", sdk, "needs attention: " + ", ".join(issues) if issues else "ready")
+    machine = desktop.selected()
+    changes = desktop.desktop_changes(machine)
+    print("Desktop   ", machine.resolve() if machine else "not installed")
+    print("VM record ", "differs: " + ", ".join(changes) if changes else "matches sources and desktop binaries")
+    if desktop.PREVIOUS.is_symlink():
+        print("Rollback  ", desktop.PREVIOUS.resolve())
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="forge", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    info = commands.add_parser("status", help="compare local sources, SDK and VM")
+    info.add_argument("--online", action="store_true", help="read live origin/main revisions")
+    sync_cmd = commands.add_parser("sync", help="fast-forward clean checkouts to the incoming lock")
+    sync_cmd.add_argument("--dry-run", action="store_true", help="fetch and plan without moving branches")
+    update = commands.add_parser("update", help="sync, verify, build, test and refresh the desktop")
+    update.add_argument("--offline", action="store_true", help="verify the local lock without fetching")
+    for command in (info, sync_cmd, update):
+        command.add_argument("--all", action="store_true", help="include installed apps and other Nord projects")
+    deploy = commands.add_parser("deploy", help="test and deploy a copy of the desktop from local sources")
+    deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
+    commands.add_parser("rollback", help="swap the active and previous desktops")
+    commands.add_parser("run", help="start the active desktop").add_argument("--gallery", action="store_true")
+    preview = commands.add_parser("preview", help="boot a disposable desktop")
+    preview.add_argument("--gallery", action="store_true")
+    preview.add_argument("--with-test-apps", action="store_true")
+    preview.add_argument("--create-vm", action="store_true")
+    commands.add_parser("adopt", help="consolidate duplicate Fedora checkouts").add_argument("--apply", action="store_true")
+    for name, help_text in [
+        ("check", "check the lock and shell protocol"), ("sdk", "stage the Toolkit SDK"),
+        ("build", "build the desktop incrementally"), ("test", "build and compare a clean SDK consumer"),
+        ("ci", "run host desktop CI"),
+    ]:
+        commands.add_parser(name, help=help_text)
+    args = parser.parse_args()
+    here = LOCK.parent
+    sdk = here.parent / "development/nord-dev"
+    if args.command == "check":
+        check("check")
+        return
+    if args.command == "ci":
+        os.execlp("bash", "bash", here / "desktop-build", "ci")
+    if args.command in ("sdk", "build", "test"):
+        mode = "sdk" if args.command == "sdk" else "build"
+        subprocess.run([sdk, "bash", here / "desktop-build", mode], check=True)
+        if args.command == "test":
+            subprocess.run([sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS], check=True)
+        return
+    if args.command == "preview":
+        if args.create_vm:
+            if args.gallery or args.with_test_apps:
+                parser.error("--create-vm takes no other options")
+            if not os.environ.get("NORD_DESKTOP_DIR"):
+                os.execl(OS / "forge", "forge", "deploy")
+        subprocess.run([OS / "forge", "test" if args.create_vm else "build"], check=True)
+        subprocess.run([desktop.SCRIPTS / "stage-desktop", *sys.argv[2:]], check=True)
+        return
+    if args.command == "adopt":
+        from adopt import adopt
+        adopt(args.apply)
+        return
+    if args.command == "status":
+        status(args.all, args.online)
+        return
+    if args.command == "sync":
+        sync(args.all, args.dry_run)
+        if not args.dry_run:
+            subprocess.run([OS / "forge", "check"], check=True)
+        return
+    with desktop.exclusive():
+        if args.command == "run":
+            desktop.run(args.gallery)
+        elif args.command == "rollback":
+            desktop.rollback()
+        elif args.command == "deploy":
+            desktop.deploy(args.rebuild)
+        elif args.command == "update":
+            if args.offline and args.all:
+                parser.error("--all requires an online sync")
+            if not args.offline:
+                sync(args.all)
+                # Reload the entry point after a possible fast-forward of Forge itself.
+                os.execl(OS / "forge", "forge", "update", "--offline")
+            check("check")
+            desktop.deploy()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"forge: {error}")

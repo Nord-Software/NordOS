@@ -1,0 +1,12 @@
+# Shared by Forge, nord-dev and the installed desktop tools.
+export NORD_PROJECTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
+export NORD_BUILD_ROOT="$(realpath -m "${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}")"
+export NORD_FORGE_ROOT="$(realpath -m "${NORD_FORGE_ROOT:-$NORD_PROJECTS/Builds/NordOS/forge}")"
+export NORD_VM_ROOT="$(realpath -m "${NORD_VM_ROOT:-$NORD_PROJECTS/VMs/NordOS}")"
+if [[ -z "${SKIA_SOURCE_DIR:-}" ]]; then
+    SKIA_SOURCE_DIR="$NORD_PROJECTS/NordToolkit/third_party/skia"
+    if [[ ! -f "$SKIA_SOURCE_DIR/BUILD.gn" && -f "$HOME/Development/NordToolkit/third_party/skia/BUILD.gn" ]]; then
+        SKIA_SOURCE_DIR="$HOME/Development/NordToolkit/third_party/skia"
+    fi
+fi
+export SKIA_SOURCE_DIR="$(realpath -m "$SKIA_SOURCE_DIR")"

@@ -11,14 +11,14 @@ for consumer in compositor shell; do
 done
 
 # Do not pass NordToolkit_DIR here. This is the path used by external apps.
-cmake -S "$projects/NordShell" -B "$scratch" -G Ninja \
+cmake -S "$projects/NordOS/desktop/NordShell" -B "$scratch" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON
 cmake --build "$scratch" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}" --target nord-shell
 grep -Fx "NordToolkit_DIR:PATH=$toolkit" "$scratch/CMakeCache.txt"
 cmp "$scratch/nord-shell" "$build/shell/nord-shell"
 
 # A stale explicit package hint must not silently switch the SDK back.
-cmake -S "$projects/NordShell" -B "$scratch" \
+cmake -S "$projects/NordOS/desktop/NordShell" -B "$scratch" \
     -DNordToolkit_DIR="$NORD_SDK_SYSROOT/usr/lib/cmake/NordToolkit"
 grep -Fx "NordToolkit_DIR:PATH=$toolkit" "$scratch/CMakeCache.txt"
 echo "PASS: standard SDK and desktop use the same Toolkit and Shell"

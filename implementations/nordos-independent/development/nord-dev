@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
-os="$(cd "$here/../../.." && pwd -P)"
-WORK="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+source "$here/../forge/paths"
+WORK="$NORD_BUILD_ROOT"
 HOST="$WORK/runtime/host"
 TARGET="x86_64-buildroot-linux-gnu"
 
@@ -41,7 +41,6 @@ export PKG_CONFIG_LIBDIR="$NORD_SDK_SYSROOT/usr/lib/pkgconfig:$NORD_SDK_SYSROOT/
 
 test -x "$PKG_CONFIG"
 
-export NORD_FORGE_ROOT="$(realpath -m "${NORD_FORGE_ROOT:-$os/build/independent}")"
 export NORD_TOOLKIT_PREFIX="$NORD_FORGE_ROOT/sdk"
 export CMAKE_TOOLCHAIN_FILE="$here/independent.cmake"
 
