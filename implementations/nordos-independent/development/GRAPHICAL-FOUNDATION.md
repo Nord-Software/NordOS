@@ -2,6 +2,7 @@
 
 ## Current independent desktop
 
+See the [workspace dashboard](../../../docs/DEVELOPMENT.md) for the current workflow.
 From the NordOS repository on the development host, run
 
 ```bash
@@ -21,16 +22,16 @@ checks before creating a new desktop.
 
 The Buildroot compiler and sysroot come from `NORD_BUILD_ROOT/runtime/host`
 under `~/Development/Builds/NordOS` by default. Forge and `nord-dev` use
-`NordOS/build/independent/sdk` for NordToolkit. Set `NORD_FORGE_ROOT` to
+`Builds/NordOS/forge/sdk` for NordToolkit. Set `NORD_FORGE_ROOT` to
 choose a different directory for the whole build. Use a new CMake build
 directory when migrating an application configured with the old toolchain.
 Keep the base Buildroot SDK in place. No system-wide install is required.
 
 The NordOS CI workflow reads the same lock for its native Debian build,
-compiles both desktop clients and runs the Shell tests. A Shell or compositor
-workflow substitutes only the commit being tested. CI exercises the host
+compiles both desktop clients and runs the Shell tests. A legacy Shell or compositor
+workflow substitutes only the component being tested. CI exercises the host
 build. The independent VM also exercises the Buildroot binaries and runs the
-Dock and application catalog tests in the guest. See the sibling NordShell
+Dock and application catalog tests in the guest. See the integrated NordShell
 README for image creation and updates.
 
 ## Historical Wayland v10 validation
@@ -96,8 +97,8 @@ of that image remains outstanding.
 
 ## December 14 desktop workflow
 
-For the current desktop on the Thor installation image, use the sibling
-NordShell checkout. Its README covers the persistent desktop and disposable
+For the current desktop on the Thor installation image, see the integrated
+NordShell directory. Its README covers the persistent desktop and disposable
 previews. The VM builder stages the Shell, matching Toolkit and compositor,
 and session update together. The isolated launcher supports `--exit-with-shell`
 for a development VM whose service powers off when the Shell exits cleanly.

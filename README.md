@@ -10,6 +10,12 @@ software development and application compatibility.
 NordOS organizes computing around what people want to accomplish rather
 than the technical requirements of the underlying software.
 
+## Development
+
+Start with the [Nord Software development dashboard](docs/DEVELOPMENT.md).
+Run `./forge status` here to see the desktop sources, SDK and installed VM.
+Shell and Compositor are part of this checkout.
+
 ## Philosophy
 
 - **Human-first computing:** Organize the system around user intentions.
@@ -258,7 +264,8 @@ See the [native development milestone](docs/milestones/0.1.0-native-development.
 | [NordOS](https://github.com/serjykalstryke/NordOS) | Operating system architecture and integration |
 | [Nord Toolkit](https://github.com/serjykalstryke/NordToolkit) | Native and cross-platform application toolkit |
 | [Nord Framework](https://github.com/serjykalstryke/NordFramework) | Shared system interfaces and service clients |
-| [Nord Compositor](https://github.com/serjykalstryke/NordCompositor) | Window management, compositing and desktop infrastructure |
+| [Nord Shell](desktop/NordShell) | Dock, Dashboard and application launches |
+| [Nord Compositor](desktop/NordCompositor) | Window management, compositing and desktop infrastructure |
 | [Nord Settings](https://github.com/serjykalstryke/NordSettings) | System configuration |
 | [Nord Files](https://github.com/serjykalstryke/NordFiles) | User-facing file and content management |
 | [Nord Software Center](https://github.com/serjykalstryke/NordSoftwareCenter) | Software discovery and management |

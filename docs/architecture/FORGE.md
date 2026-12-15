@@ -1,7 +1,8 @@
 # Forge: The Nord Build and Distribution System
 
-Proposed repository identity: NordForge
-Proposed command-line identity: forge
+The current [Forge command](../DEVELOPMENT.md) ships with NordOS and manages
+the independent desktop. This document describes the broader distribution
+design. Packaging, signing and publishing commands below are proposals.
 
 ## Purpose
 

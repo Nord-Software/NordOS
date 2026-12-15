@@ -54,6 +54,9 @@ jobs:
           path: src/NordOS
           persist-credentials: false
 
+      - name: Test Forge synchronization and recovery
+        run: python3 src/NordOS/implementations/nordos-independent/tests/test_forge.py
+
       - name: Read desktop revisions
         id: desktop
         run: |

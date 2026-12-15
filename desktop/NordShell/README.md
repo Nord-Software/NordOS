@@ -4,78 +4,29 @@ Native desktop shell for NordOS.
 
 ## Run the development desktop
 
-Run these commands from NordShell on the Fedora development host. Create a
-persistent VM once, then launch it as often as needed.
+From the NordOS checkout, use the [Forge workflow](../../docs/DEVELOPMENT.md).
 
 ```bash
-./scripts/preview-dashboard --create-vm
-./scripts/run-desktop
+./forge update
+./forge run
+./forge run --gallery
 ```
 
-Use `./scripts/run-desktop --gallery` to open the Toolkit Gallery alongside
-the Shell. Save your work and click **Close** at the bottom of the Dock to
-shut down. Wait for QEMU to exit. The desktop runs as the development account
-`nordtest` in an isolated session with no network.
-
-The builder flattens a **copy** of the Thor installation VM and starts it once
-to install the desktop and run the catalog and Dock tests. It exports the
-standalone disk, kernel and a build record to `build/desktop`. The disk includes
-the source image's accounts and data. Keep it private. The builder refuses to
-overwrite an existing directory. Launching the VM leaves the installed version
-in place. To try new changes without affecting saved documents, run a preview
-or set `NORD_DESKTOP_DIR` to a different directory for both creation and launch.
-
-### Disposable previews
+Use one run command at a time. Save work and click **Close** in the Dock to
+shut down before updating. A preview uses a disposable guest. The optional
+test fixtures are only available in a preview.
 
 ```bash
-./scripts/preview-dashboard
-./scripts/preview-dashboard --gallery
-./scripts/preview-dashboard --with-test-apps
+./forge preview --gallery
+./forge preview --with-test-apps
 ```
 
-Each preview rebuilds from the current checkouts. Closing the preview discards
-all changes, including documents. The default desktop retires the two known
-Thor installation fixtures through the package lifecycle API after verifying
-their receipts and package digests. User files remain intact. Use
-`--with-test-apps` to keep those packages active for installation tests.
-The Gallery is an optional developer tool. Its examples stay in the Gallery.
-
-### Build inputs
-
-Use sibling NordOS, NordCompositor, NordToolkit, NordHeimdall and NordThor
-checkouts with the independent SDK, QEMU with GTK, Ninja, CMake and debugfs.
-The preview and VM builder both run the same Forge build as the independent
-SDK. To check pinned sources or build without booting, run
-
-```bash
-forge=../NordOS/implementations/nordos-independent/forge/forge
-"$forge" check
-"$forge" build
-```
-
-Forge checks the shell protocol and stages the Toolkit used by both the
-compositor and Shell under `NordOS/build/independent/sdk`. Use `NORD_FORGE_ROOT`
-to change the build directory for both Forge and `nord-dev`.
-Each build stages the session from these checkouts.
-Set `NORD_SESSION_UPDATE` only to use a compatible session archive that supports
-`--exit-with-shell`. The build uses pinned Skia sources under NordToolkit or
-`~/Development/NordToolkit`. Set `SKIA_SOURCE_DIR` for a separate checkout.
-
-The launcher reads the kernel and `thor-installation-vm.path` from the NordOS
-build tree (default `~/Development/Builds/NordOS`). Override the tree with
-`NORD_BUILD_ROOT` or choose a compatible unpartitioned Thor test image with
-`NORD_VM_IMAGE`. KVM and VirGL are used when available. Software rendering can
-be slow. This workflow updates the desktop on an existing foundation image.
-A full Buildroot rebuild is separate.
-
-To update an existing desktop, shut it down first. These commands preserve
-the original disk and build a separate copy with the same accounts and files.
-
-```bash
-NORD_VM_IMAGE="$PWD/build/desktop/nordos.qcow2" \
-NORD_DESKTOP_DIR="$PWD/build/desktop-next" ./scripts/preview-dashboard --create-vm
-NORD_DESKTOP_DIR="$PWD/build/desktop-next" ./scripts/run-desktop
-```
+The session uses the isolated `nordtest` account without network access.
+The persistent disk includes the source image's accounts and private files.
+The original scripts still work from this folder. For a separate one-off
+image, set both `NORD_VM_IMAGE` and a fresh `NORD_DESKTOP_DIR` and use
+`./scripts/preview-dashboard --create-vm`. Use the same directory with
+`./scripts/run-desktop`.
 
 ## Dashboard applications
 

@@ -10,7 +10,7 @@ an App Center front end and physical hardware validation remain separate work.
 
 ## Build the update
 
-Use sibling NordCompositor, NordToolkit, NordThor and NordHeimdall checkouts
+Use the integrated Compositor and sibling NordToolkit, NordThor and NordHeimdall checkouts
 with the independent SDK. From the NordOS repository on the development host,
 run
 

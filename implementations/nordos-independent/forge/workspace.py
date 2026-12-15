@@ -13,7 +13,7 @@ def status(all_projects, online):
     lock = pins(LOCK.read_text())
     print(f"Workspace  {PROJECTS}")
     print("NordOS includes desktop/NordShell and desktop/NordCompositor.")
-    print(f"{'Project':22} {'Branch':22} {'Revision':13} Lock / changes")
+    print(f"{'Project':22} {'Branch':33} {'Revision':13} Lock / changes")
     for name in names(all_projects):
         repo = checkout(name)
         if not (repo / ".git").exists():
@@ -29,19 +29,21 @@ def status(all_projects, online):
         if name != "Skia":
             if online:
                 upstream = git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/main").split()[0]
-                details.append("on GitHub main" if upstream == head else f"origin/main {upstream[:10]}")
+                details.append("on origin/main" if upstream == head else f"origin/main {upstream[:10]}")
             else:
                 ref = git(repo, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin/main")
                 if ref and ref != head:
                     details.append(f"cached origin/main {ref[:10]}")
-        print(f"{name:22} {branch:22} {head[:10]:13} {', '.join(details)}")
+        print(f"{name:22} {branch:33} {head[:10]:13} {', '.join(details)}")
     sdk = desktop.BUILD / "sdk"
     built = desktop.read_record(sdk / "sources.txt")
     issues = [name for name in ("NordToolkit", "Skia")
               if not (checkout(name) / ".git").exists() or built.get(name) != revision(checkout(name))
               or "-dirty" in built.get(name, "")]
-    if not (sdk / "lib/cmake/NordToolkit/NordToolkitConfig.cmake").is_file():
-        issues.append("CMake package")
+    for item in ("lib/cmake/NordToolkit/NordToolkitConfig.cmake", "lib/libnord-toolkit.so.1.0",
+                 "lib/libnord-toolkit-base.so.1.0", "include/nord-toolkit/ui/trusted_connection.h"):
+        if not (sdk / item).is_file():
+            issues.append(item)
     compiler = desktop.BASE / "runtime/host/bin/x86_64-buildroot-linux-gnu-g++"
     if not os.access(compiler, os.X_OK):
         issues.append("Buildroot compiler")
@@ -136,5 +138,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"forge: {error.cmd[0]} failed with exit code {error.returncode}")
+    except (OSError, ValueError) as error:
         sys.exit(f"forge: {error}")

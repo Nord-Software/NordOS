@@ -1,6 +1,6 @@
 # Nord Software — Project Inventory
 
-Updated December 3, 2026.
+Updated December 15, 2026. See the [development dashboard](DEVELOPMENT.md) for the current milestone.
 
 This document defines the current Nord Software project organization,
 component responsibilities and development direction.
@@ -25,7 +25,8 @@ Repository adoption does not imply completion of native migration.
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordCompositor](https://github.com/serjykalstryke/NordCompositor) | Graphical composition, window management and desktop infrastructure | Active Nord integration |
+| [NordShell](../desktop/NordShell) | Dock, Dashboard, User API launches | Included in NordOS |
+| [NordCompositor](../desktop/NordCompositor) | Graphical composition and window management | Included in NordOS |
 | NordInstaller | Native graphical operating-system installation | Native prototype; private repository |
 | [NordDisplayManager](https://github.com/serjykalstryke/NordDisplayManager) | Authentication and graphical session management | Transitional implementation |
 | [NordComputerUse](https://github.com/serjykalstryke/NordComputerUse) | Authorized graphical automation | Transitional implementation |
@@ -46,14 +47,13 @@ Repository adoption does not imply completion of native migration.
 | [NordVideo](https://github.com/serjykalstryke/NordVideo) | Multimedia playback | Native migration planned |
 | [NordTextEditor](https://github.com/serjykalstryke/NordTextEditor) | Plain-text editing | Native migration planned |
 
-## Planned distribution infrastructure
+## Distribution infrastructure
 
-The following project names describe the intended repository
-organization. Independent repositories have not yet been established.
+Forge ships with NordOS. Thor and Heimdall are independent private repositories.
 
 | Project | Responsibility |
 | --- | --- |
-| Forge (proposed: NordForge) | Build, compose and publish versioned software distributions |
+| [Forge](DEVELOPMENT.md) | Synchronize, build, test and deploy the independent desktop |
 | Thor (NordThor) | Package identities, dependency resolution, installation and removal |
 | Heimdall (NordHeimdall) | Coordinated application, subsystem and operating-system updates and recovery |
 

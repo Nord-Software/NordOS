@@ -64,7 +64,13 @@ def sync(include_apps=False, dry_run=False):
     selected = names(include_apps)
     old = {n: require_clean(checkout(n), "" if n == "Skia" else "main") for n in selected}
     target = {"NordOS": main_tip(OS)}
-    fast_forward(OS, old["NordOS"], target["NordOS"])
+    if old["NordOS"] != target["NordOS"] and subprocess.call(
+            ["git", "-C", OS, "merge-base", "--is-ancestor", target["NordOS"], old["NordOS"]]) == 0:
+        # A local integration may be waiting for its first push. Its lock is authoritative.
+        print("NordOS main is ahead of origin/main. Keeping the local commit and lock.", flush=True)
+        target["NordOS"] = old["NordOS"]
+    else:
+        fast_forward(OS, old["NordOS"], target["NordOS"])
     lock = pins(git(OS, "show", f"{target['NordOS']}:{LOCK.relative_to(OS)}"))
     changes = []
     # Update the coordinating checkout last so a failed run can be retried.

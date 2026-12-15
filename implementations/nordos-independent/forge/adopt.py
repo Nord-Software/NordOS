@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 from desktop import verify
-from sources import OS, PROJECTS, git
+from sources import PROJECTS, git
 from sync import fast_forward, require_clean
 
 EMBEDDED = ("NordShell", "NordCompositor")
