@@ -120,6 +120,20 @@ class ForgeTest(unittest.TestCase):
             self.assertIn("Desktop in use", self.forge("update", ok=False))
         self.assertEqual(old, git(self.root / "NordOS", "rev-parse", "HEAD"))
 
+    def test_adopt_dispatch_reaches_preflight_for_each_mode(self):
+        for options in ([], ["--apply"], ["--prepare"]):
+            with self.subTest(options=options):
+                self.assertIn("Run adopt from the separate", self.forge("adopt", *options, ok=False))
+        self.assertIn("not allowed", self.forge("adopt", "--apply", "--prepare", ok=False))
+
+    def test_partial_adoption_status_points_to_resume(self):
+        old = self.home / "original-vm"
+        old.mkdir()
+        link = self.root / "NordShell/build/desktop"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(old)
+        self.assertIn("Migration incomplete", self.forge("status"))
+
     def test_dependency_ahead_of_pin_is_preserved(self):
         head = commit(self.root / "NordThor", "local", "mine")
         self.assertIn("cannot fast-forward", self.forge("sync", ok=False))

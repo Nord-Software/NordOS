@@ -53,7 +53,7 @@ def selected():
     return None
 
 
-def desktop_changes(directory):
+def desktop_changes(directory, build=BUILD):
     if directory is None or not (directory / "nordos.qcow2").is_file():
         return ["missing desktop disk"]
     record = read_record(directory / "build-info.txt")
@@ -64,6 +64,8 @@ def desktop_changes(directory):
                 or git(repo, "status", "--porcelain")):
             changes.append(name)
     for name, path in FILES.items():
+        if path.is_relative_to(BUILD):
+            path = build / path.relative_to(BUILD)
         if not path.is_file() or digest(path) != record.get(name):
             changes.append(name)
     if not (directory / "kernel").is_file() or digest(directory / "kernel") != record.get("kernel"):

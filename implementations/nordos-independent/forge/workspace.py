@@ -54,6 +54,9 @@ def status(all_projects, online):
     print("VM record ", "differs: " + ", ".join(changes) if changes else "matches sources and desktop binaries")
     if desktop.PREVIOUS.is_symlink():
         print("Rollback  ", desktop.PREVIOUS.resolve())
+    if (not os.path.lexists(PROJECTS / "forge") and desktop.LEGACY.is_symlink()
+            and not os.path.lexists(desktop.CURRENT)):
+        print("Migration incomplete. Resume with 'forge adopt --apply' from the original workspace.")
 
 
 def main():
@@ -75,7 +78,10 @@ def main():
     preview.add_argument("--gallery", action="store_true")
     preview.add_argument("--with-test-apps", action="store_true")
     preview.add_argument("--create-vm", action="store_true")
-    commands.add_parser("adopt", help="consolidate duplicate Fedora checkouts").add_argument("--apply", action="store_true")
+    migration = commands.add_parser("adopt", help="consolidate duplicate Fedora checkouts")
+    action = migration.add_mutually_exclusive_group()
+    action.add_argument("--prepare", action="store_true", help="test the completed Fedora build on a copy of the VM")
+    action.add_argument("--apply", action="store_true", help="finish migration, reusing a verified VM when available")
     for name, help_text in [
         ("check", "check the lock and shell protocol"), ("sdk", "stage the Toolkit SDK"),
         ("build", "build the desktop incrementally"), ("test", "build and compare a clean SDK consumer"),
@@ -107,7 +113,7 @@ def main():
         return
     if args.command == "adopt":
         from adopt import adopt
-        adopt(args.apply)
+        adopt(args.apply, args.prepare)
         return
     if args.command == "status":
         status(args.all, args.online)
