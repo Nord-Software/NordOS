@@ -1,0 +1,216 @@
+#include "core/application_catalog.h"
+
+#include "base/event_loop.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+
+namespace {
+
+using nord::shell::ApplicationCatalog;
+using State = ApplicationCatalog::State;
+using Launch = ApplicationCatalog::Launch;
+
+void check(bool condition, const char* message)
+{
+    if (!condition) {
+        std::fprintf(stderr, "FAIL: %s\n", message);
+        std::exit(1);
+    }
+}
+
+// Re-exec this test as a stand-in for the CLI. Verify the actual argv
+// received by the child, including the absence of display names or paths.
+int fakeUserApi(int argc, char** argv)
+{
+    const std::string_view command(argv[1]);
+    if (argc == 2 && command == "discover") {
+        const char* reply = std::getenv("TEST_DISCOVERY");
+        if (!reply)
+            return 1;
+        if (std::string_view(reply) == "oversized") {
+            // An otherwise valid response must still respect the byte limit.
+            std::puts(R"({"version":1,"ok":true,"result":[]})");
+            std::puts(std::string(4 * 1024 * 1024, ' ').c_str());
+            return 0;
+        }
+        std::puts(reply);
+        return 0;
+    }
+    if (argc == 3 && command == "launch"
+        && std::string_view(argv[2]) == "org.nord.Write-1_0")
+        return 0;
+    return 1;
+}
+
+constexpr char catalog[] = R"({
+    "version": 1, "ok": true, "result": [
+        {"id":"org.nord.Write-1_0","name":"Write --draft","icon":"accessories-text-editor",
+         "status":"installed","runtime_available":true,"command":"/untrusted"},
+        {"id":"org.nord.Write-1_0","name":"Duplicate","status":"installed","runtime_available":true},
+        {"id":"unavailable","name":"Offline","icon":"/UserSpace/a.svg","status":"installed","runtime_available":false},
+        {"id":"other","name":"Write --draft","icon":"/ApplicationSpace/Other/mark.svg",
+         "status":"installed","runtime_available":true},
+        {"id":"incomplete","name":" ","icon":"/ApplicationSpace/../UserSpace/icon.svg",
+         "status":"installed","runtime_available":"true"},
+        {"id":"--help","status":"installed","runtime_available":true},
+        {"id":"bad/path","status":"installed","runtime_available":true},
+        {"id":"bad\u0000name","status":"installed","runtime_available":true},
+        {"id":"not-installed","status":"removed","runtime_available":true}
+    ]
+})";
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc > 1)
+        return fakeUserApi(argc, argv);
+
+    nord::base::EventLoop loop;
+    nord::base::Timer timeout;
+    timeout.onTimeout = [] { check(false, "timed out waiting for the catalog"); };
+    timeout.start(std::chrono::seconds(15));
+
+    char directory[] = "/tmp/nord-catalog.XXXXXX";
+    check(mkdtemp(directory) != nullptr, "create test directory");
+    check(setenv("HOME", directory, 1) == 0, "use an isolated desktop account");
+    const auto revision = std::filesystem::path(directory) / "revision";
+    ApplicationCatalog apps("/proc/self/exe");
+    apps.onChanged = [&] {
+        if (apps.state() != State::Loading)
+            loop.quit();
+    };
+    const auto refresh = [&](const char* reply) {
+        if (reply)
+            setenv("TEST_DISCOVERY", reply, 1);
+        else
+            unsetenv("TEST_DISCOVERY");
+        apps.open(revision);
+        check(apps.state() == State::Loading, "discovery must run asynchronously");
+        check(apps.entries().empty(), "stale registrations during refresh");
+        check(loop.run() == 0, "discovery event loop");
+    };
+
+    refresh(catalog);
+    check(apps.state() == State::Ready && apps.entries().size() == 4,
+          "filter malformed records and deduplicate by ID only");
+    check(apps.entries()[0].name == "Write --draft"
+          && apps.entries()[0].icon == "accessories-text-editor", "presentation metadata");
+    check(apps.entries()[1].icon.empty(), "ignore untrusted icon paths");
+    check(apps.entries()[2].icon == "/ApplicationSpace/Other/mark.svg", "protected artwork");
+    check(apps.entries()[3].name == "incomplete" && apps.entries()[3].icon.empty(),
+          "fallback name and icon");
+    check(apps.available("org.nord.Write-1_0") && !apps.available("unavailable")
+          && !apps.available("missing"), "pin eligibility follows the account catalog");
+    check(apps.launch("incomplete") == Launch::Unavailable, "require a boolean runtime flag");
+    check(apps.launch("unavailable") == Launch::Unavailable, "missing runtime");
+    check(apps.launch("Write --draft") == Launch::Unavailable, "never launch by name");
+    check(apps.launch("--help") == Launch::Unavailable, "reject option injection");
+
+    const auto launch = [&](const std::string& id, bool expected) {
+        bool finished = false;
+        apps.onExited = [&](const std::string& actual, bool success) {
+            check(actual == id && success == expected, "child identity or result");
+            finished = true;
+            loop.quit();
+        };
+        check(apps.launch(id) == Launch::Started, "start app");
+        check(!finished && apps.hasSession(id) && apps.launch(id) == Launch::Active,
+              "coalesce Dock and Dashboard activations");
+        check(loop.run() == 0 && finished && !apps.hasSession(id), "release session on exit");
+        apps.onExited = {};
+    };
+    launch("org.nord.Write-1_0", true);
+    launch("other", false);
+    launch("org.nord.Write-1_0", true);
+
+    // A revision is only an invalidation. The replacement file itself is
+    // not a catalog, even when it contains a valid discovery response.
+    setenv("TEST_DISCOVERY", R"({"version":1,"ok":true,"result":[]})", 1);
+    const auto next = std::filesystem::path(directory) / "new";
+    std::ofstream(next) << catalog;
+    std::filesystem::rename(next, revision);
+    check(loop.run() == 0, "receive an atomic catalog change");
+    check(apps.state() == State::Ready && apps.entries().empty(), "empty account");
+    check(!apps.available("org.nord.Write-1_0"), "disable the pin after removal");
+    check(apps.launch("org.nord.Write-1_0") == Launch::Unavailable, "removed registration");
+
+    // Publication already happened. A later per-user provision must wake the
+    // open Dashboard on its own, including the first provision on a new account.
+    const auto applications = std::filesystem::path(directory) / "Applications";
+    const auto games = std::filesystem::path(directory) / "Games";
+    const auto pointer = applications / "Arbitrary name.nord";
+    const auto temporary = applications / ".pointer-test";
+    const auto registered = [&] {
+        check(loop.run() == 0 && apps.state() == State::Ready
+              && apps.available("org.nord.Write-1_0") && !apps.available("forged"),
+              "discover the User API result after account registration");
+    };
+    const auto unregistered = [&] {
+        check(loop.run() == 0 && apps.state() == State::Ready && apps.entries().empty(),
+              "drop the removed registration without a system revision");
+    };
+    constexpr char empty[] = R"({"version":1,"ok":true,"result":[]})";
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::create_directory(applications);
+    std::ofstream(temporary) << R"({"format":1,"application":"forged"})";
+    std::filesystem::create_hard_link(temporary, pointer);
+    std::filesystem::remove(temporary);
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::remove(pointer);
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::ofstream(temporary) << "never read me";
+    std::filesystem::rename(temporary, pointer);
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::rename(applications, std::filesystem::path(directory) / "held");
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::create_directory(games);
+    std::ofstream(games / "Game.nord") << "signal only";
+    registered();
+    setenv("TEST_DISCOVERY", empty, 1);
+    std::filesystem::remove(games / "Game.nord");
+    unregistered();
+    setenv("TEST_DISCOVERY", catalog, 1);
+    std::filesystem::rename(std::filesystem::path(directory) / "held", applications);
+    registered();
+    std::filesystem::remove_all(applications);
+    std::filesystem::remove_all(games);
+    apps.close();
+
+    // Reopening while the previous discovery is still running must drop
+    // the stale result and perform a fresh request.
+    apps.open(revision);
+    apps.close();
+    refresh(catalog);
+    check(apps.entries().size() == 4, "reopen while discovery is in flight");
+    for (const auto* reply : {"not JSON", "oversized", R"({"version":2,"ok":true,"result":[]})",
+                              R"({"version":1,"ok":true,"result":[{}]})",
+                              R"({"version":1,"ok":false,"result":[]})",
+                              R"({"version":1,"ok":true,"result":{}})"}) {
+        refresh(reply);
+        check(apps.state() == State::Unavailable, "invalid User API reply");
+    }
+    refresh(nullptr);
+    check(apps.state() == State::Unavailable, "nonzero CLI exit");
+    refresh(catalog);
+    check(apps.state() == State::Ready, "recover after errors");
+
+    ApplicationCatalog missing("/nonexistent/nord-user-api");
+    missing.open(revision);
+    check(missing.state() == State::Unavailable, "unavailable CLI");
+    missing.close();
+    apps.close();
+    std::filesystem::remove(revision);
+    std::filesystem::remove(directory);
+    std::puts("PASS: Dashboard application discovery and launch");
+}
