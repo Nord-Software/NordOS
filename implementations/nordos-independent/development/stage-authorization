@@ -43,6 +43,20 @@ cmake -G Ninja -S "$os/system/authorization" -B "$work/authorization" \
     -U'CMAKE_*_FLAGS*' -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$work/authorization" --parallel "$jobs" --target nord-admin-authenticate-fd
+
+# Build the protected User API permission dialog against
+# the same Toolkit SDK as the desktop.
+cmake -G Ninja -S "$os/system/user-api/permission-prompt" \
+    -B "$work/permission-prompt" \
+    -U'CMAKE_*_FLAGS*' \
+    -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
+    -DNordToolkit_DIR="$NORD_TOOLKIT_PREFIX/lib/cmake/NordToolkit" \
+    -DCMAKE_SKIP_RPATH=ON \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+
+cmake --build "$work/permission-prompt" \
+    --parallel "$jobs" --target nord-user-permission
 SDK
 
 stage="$(mktemp -d "$work/session.XXXXXXXX")"
@@ -59,6 +73,9 @@ install -Dm644 -t "$system/Services/Heimdall" \
 install -Dm644 -t "$libraries/thor/nord_thor" "$projects/NordThor/nord_thor/"*.py
 install -Dm644 -t "$libraries/user-api/nord_user_api" \
     "$os/system/user-api/nord_user_api"/*.py
+
+install -Dm755 "$work/permission-prompt/nord-user-permission" \
+    "$libraries/user-api/bin/nord-user-permission"
 install -Dm644 -t "$libraries/kernel-api/nord_kernel_api/adapters" \
     "$os/system/kernel-api/nord_kernel_api/adapters/linux_graphics.py"
 

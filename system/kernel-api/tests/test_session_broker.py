@@ -12,6 +12,8 @@ from unittest.mock import Mock
 
 from nord_user_api.large_requests import (
     LARGE_REQUEST_MARKER,
+    LARGE_RESPONSE_MARKER,
+    MAX_RESPONSE_BYTES,
     MAX_REQUEST_BYTES,
     REQUIRED_SEALS,
 )
@@ -85,6 +87,215 @@ class SessionBrokerTest(unittest.TestCase):
 
         self.assertFalse(response["ok"])
         self.authorizer.assert_not_called()
+
+    def test_authorized_application_discovery(self):
+        records = [{
+            "id": "nord-write",
+            "name": "Nord Write",
+            "environment": "nordos",
+            "status": "installed",
+            "runtime_available": True,
+        }]
+
+        self.api.discover_applications = Mock(
+            return_value=records
+        )
+
+        response = self.request(
+            operation="applications.discover"
+        )
+
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(response["result"], records)
+        self.api.discover_applications.assert_called_once_with()
+
+        self.authorizer.assert_called_once()
+        permission = self.authorizer.call_args.args[0]
+
+        self.assertEqual(
+            permission.application, "test.application"
+        )
+        self.assertEqual(
+            permission.operation, "applications.discover"
+        )
+        self.assertEqual(permission.location, "Applications")
+
+    def exchange_discovery(self, **parameters):
+        server, client = socket.socketpair(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
+        )
+
+        with server, client:
+            client.settimeout(5)
+
+            worker = threading.Thread(
+                target=self.broker.serve,
+                args=(server,)
+            )
+            worker.start()
+
+            descriptors = array.array("i")
+
+            try:
+                client.send(json.dumps({
+                    "version": 1,
+                    "operation": "applications.discover",
+                    **parameters
+                }).encode("utf-8"))
+
+                packet, ancillary, flags, _ = client.recvmsg(
+                    MAX_MESSAGE_BYTES + 1,
+                    socket.CMSG_SPACE(
+                        4 * descriptors.itemsize
+                    ),
+                    socket.MSG_CMSG_CLOEXEC
+                )
+
+                for level, kind, data in ancillary:
+                    self.assertEqual(level, socket.SOL_SOCKET)
+                    self.assertEqual(kind, socket.SCM_RIGHTS)
+                    descriptors.frombytes(
+                        data[:len(data) -
+                             len(data) % descriptors.itemsize]
+                    )
+
+                self.assertFalse(
+                    flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+                )
+
+                if packet == LARGE_RESPONSE_MARKER:
+                    self.assertEqual(len(descriptors), 1)
+
+                    fd = descriptors[0]
+                    seals = fcntl.fcntl(fd, fcntl.F_GET_SEALS)
+
+                    self.assertEqual(
+                        seals & REQUIRED_SEALS,
+                        REQUIRED_SEALS
+                    )
+
+                    size = os.fstat(fd).st_size
+
+                    self.assertGreater(size, MAX_MESSAGE_BYTES)
+                    self.assertLessEqual(size, MAX_RESPONSE_BYTES)
+
+                    with os.fdopen(
+                        fd, "rb", closefd=False
+                    ) as stream:
+                        packet = stream.read()
+
+                    self.assertEqual(len(packet), size)
+                else:
+                    self.assertEqual(len(descriptors), 0)
+
+                return json.loads(packet)
+
+            finally:
+                for fd in descriptors:
+                    os.close(fd)
+
+                client.shutdown(socket.SHUT_RDWR)
+                worker.join(timeout=5)
+                self.assertFalse(worker.is_alive())
+
+    def large_discovery_fixture(self):
+        records = [
+            {
+                "id": f"application-{index}",
+                "name": f"Application {index}",
+                "environment": "nordos",
+                "version": "1.0.0",
+                "category": "Utilities",
+                "status": "installed",
+                "runtime_available": True,
+            }
+            for index in range(2048)
+        ]
+
+        self.api.discover_applications = Mock(
+            return_value=records
+        )
+
+        return records
+
+    def test_large_discovery_response(self):
+        records = self.large_discovery_fixture()
+
+        response = self.exchange_discovery(
+            response_transport="sealed-memfd-v1"
+        )
+
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(response["result"], records)
+        self.authorizer.assert_called_once()
+
+    def test_large_discovery_requires_negotiation(self):
+        self.large_discovery_fixture()
+
+        response = self.exchange_discovery()
+
+        self.assertFalse(response["ok"])
+        self.assertEqual(
+            response["error"], "Response too large."
+        )
+
+    def test_discovery_rejects_invalid_transport(self):
+        self.api.discover_applications = Mock()
+
+        response = self.request(
+            operation="applications.discover",
+            response_transport="unsupported"
+        )
+
+        self.assertFalse(response["ok"])
+        self.authorizer.assert_not_called()
+        self.api.discover_applications.assert_not_called()
+
+    def test_large_discovery_respects_denial(self):
+        self.large_discovery_fixture()
+        self.authorizer.return_value = False
+
+        response = self.exchange_discovery(
+            response_transport="sealed-memfd-v1"
+        )
+
+        self.assertFalse(response["ok"])
+        self.api.discover_applications.assert_not_called()
+
+    def test_denied_application_discovery(self):
+        self.authorizer.return_value = False
+        self.api.discover_applications = Mock()
+
+        response = self.request(
+            operation="applications.discover"
+        )
+
+        self.assertFalse(response["ok"])
+        self.api.discover_applications.assert_not_called()
+
+    def test_application_discovery_rejects_identity_spoofing(self):
+        self.api.discover_applications = Mock()
+
+        response = self.request(
+            operation="applications.discover",
+            application="nord-software"
+        )
+
+        self.assertFalse(response["ok"])
+        self.authorizer.assert_not_called()
+        self.api.discover_applications.assert_not_called()
+
+    def test_application_discovery_rejects_extra_fields(self):
+        self.api.discover_applications = Mock()
+
+        response = self.request(
+            operation="applications.discover",
+            include_private_metadata=True
+        )
+
+        self.assertFalse(response["ok"])
+        self.authorizer.assert_not_called()
+        self.api.discover_applications.assert_not_called()
 
     def test_unapproved_operations_are_rejected(self):
         for operation in (

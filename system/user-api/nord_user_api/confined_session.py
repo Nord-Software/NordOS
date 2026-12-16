@@ -8,7 +8,7 @@ import threading
 from contextlib import contextmanager
 
 from .api import API_VERSION
-from .permissions import PermissionDenied
+from .permissions import PermissionDenied, PermissionRequest
 from .resource_grants import ResourcePermissionError
 from .virtual_user_space import VirtualUserSpace
 
@@ -21,6 +21,9 @@ from .large_requests import (
 )
 
 ALLOWED_OPERATIONS = {
+    "applications.discover": {
+        "version", "operation", "response_transport"
+    },
     "capabilities.request": {
         "version", "operation", "capability",
         "resource", "access", "duration"
@@ -151,6 +154,32 @@ class SessionBroker:
                 )
 
             request["application"] = self._application_id
+
+            if operation == "applications.discover":
+                if (
+                    "response_transport" in request
+                    and request["response_transport"] != "sealed-memfd-v1"
+                ):
+                    return failure("Unsupported response transport.")
+
+                permission = PermissionRequest(
+                    application=self._application_id,
+                    operation="applications.discover",
+                    location="Applications",
+                    folder="",
+                    filename=""
+                )
+
+                manager = self._user_api.permission_manager
+
+                if manager is None or not manager.authorize(permission):
+                    return failure("User authorization denied.")
+
+                return {
+                    "version": API_VERSION,
+                    "ok": True,
+                    "result": self._user_api.discover_applications(),
+                }
 
             if operation == "documents.session":
                 if self._execution is None:
@@ -336,8 +365,10 @@ class SessionBroker:
                         request = json.loads(message)
 
                         large_response = (
-                            request.get("operation")
-                            == "documents.import_text"
+                            request.get("operation") in (
+                                "documents.import_text",
+                                "applications.discover",
+                            )
                             and request.get("response_transport")
                             == "sealed-memfd-v1"
                         )

@@ -74,6 +74,18 @@ def main():
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
     lifecycle = commands.add_parser("test-lifecycle", help="test Nord Write on a disposable desktop copy")
     lifecycle.add_argument("--graphical", action="store_true", help="review the reinstall in the protected desktop")
+    software = commands.add_parser("test-software", help="review signed Nord Software on a disposable VM")
+    software.add_argument("artifacts", help="directory produced by build-native-package.py")
+    software.add_argument("--sha256", required=True, help="expected signed .npkg digest")
+    software.add_argument("--publisher-key-sha256", required=True, help="expected Ed25519 key fingerprint")
+    software.add_argument("--image", help="source qcow2 with existing publisher trust (default: current)")
+    software.add_argument("--replace-sha256", help="allow interactive removal of exactly this old artifact")
+    software.add_argument(
+        "--provision-test-admin",
+        action="store_true",
+        help="Provision administrative access inside the disposable VM only",
+    )
+    software.add_argument("--check-only", action="store_true", help="verify transfer inputs without starting QEMU")
     commands.add_parser("rollback", help="swap the active and previous desktops")
     commands.add_parser("run", help="start the active desktop").add_argument("--gallery", action="store_true")
     preview = commands.add_parser("preview", help="boot a disposable desktop")
@@ -126,7 +138,10 @@ def main():
             subprocess.run([OS / "forge", "check"], check=True)
         return
     with desktop.exclusive():
-        if args.command == "test-lifecycle":
+        if args.command == "test-software":
+            from software import run
+            run(desktop, args)
+        elif args.command == "test-lifecycle":
             from lifecycle import run
             run(desktop, args.graphical)
         elif args.command == "run":

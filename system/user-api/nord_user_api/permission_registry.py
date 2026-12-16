@@ -232,6 +232,35 @@ class PermissionRegistry:
             try:
                 connection.execute("BEGIN IMMEDIATE")
 
+                # Discovery grants are idempotent across sessions.
+                if (
+                    capability == "applications.discover"
+                    and resource_kind == "application_catalog"
+                    and resource_scope == "installed"
+                    and access == "read"
+                    and connection_id is None
+                ):
+                    existing = connection.execute("""
+                        SELECT id FROM permissions
+                        WHERE application = ?
+                          AND capability = ?
+                          AND resource_kind = ?
+                          AND resource_scope = ?
+                          AND access = ?
+                          AND connection_id IS NULL
+                          AND state = 'active'
+                    """, (
+                        application,
+                        capability,
+                        resource_kind,
+                        resource_scope,
+                        access,
+                    )).fetchone()
+
+                    if existing is not None:
+                        connection.commit()
+                        return existing["id"]
+
                 cursor = connection.execute("""
                     INSERT INTO permissions (
                         application,
