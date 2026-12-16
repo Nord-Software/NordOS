@@ -104,7 +104,10 @@ if ! "$prepare"; then
 fi
 
 # Finish the one-time guest update and power off before exporting the disk.
-timeout 180s "${qemu[@]}" -display none | tee prepare.log
+# Keep unattended QEMU staging independent of terminal input.
+timeout --foreground --kill-after=5s 180s \
+    "${qemu[@]}" -display none </dev/null 2>&1 | \
+    tee prepare.log "$build/desktop-prepare.log"
 grep -q 'PASS: NordOS desktop prepared' prepare.log
 debugfs -R 'cat /etc/systemd/system/nord-development-desktop.service' guest.raw | \
     grep -q '^ExecStart=/bin/sh /usr/libexec/nord-development-desktop$'
