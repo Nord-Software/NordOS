@@ -5,6 +5,6 @@ display=(-display gtk -device virtio-vga,xres=1024,yres=768)
 if [[ -r /dev/dri/renderD128 && -w /dev/dri/renderD128 ]]; then
     display=(-display gtk,gl=on -device virtio-vga-gl,xres=1440,yres=900)
 fi
-qemu=(qemu-system-x86_64 -machine q35 "${cpu[@]}" -smp 4 -m 3072
+qemu=(qemu-system-x86_64 -machine pc-q35-10.2 "${cpu[@]}" -smp 4 -m 3072
     -device qemu-xhci -device usb-tablet -serial stdio -monitor none -nic none -no-reboot)
 cmdline='root=/dev/vda rw rootwait console=ttyS0,115200 loglevel=4 systemd.mask=serial-getty@ttyS0.service'
