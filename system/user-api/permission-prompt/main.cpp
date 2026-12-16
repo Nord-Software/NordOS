@@ -63,6 +63,9 @@ int main(int argc, char** argv)
     const bool administrative =
         installing || publishing;
 
+    const bool discovering =
+        operation == "applications.discover";
+
     const bool exporting =
         operation == "documents.export_text";
 
@@ -94,7 +97,7 @@ int main(int argc, char** argv)
 
     if (!administrative && !exporting && !sharing &&
         !capability && operation != "documents.folders" &&
-        !deleting)
+        !deleting && !discovering)
         return 2;
 
     ui::Application app(argc, argv);
@@ -153,6 +156,12 @@ int main(int argc, char** argv)
         explanation->setText(
             "The application will become available through "
             "the NordOS application catalog."
+        );
+    } else if (discovering) {
+        heading->setText("Allow application discovery?");
+        explanation->setText(
+            "The requesting application wants to view "
+            "and search your installed applications."
         );
     } else if (sharing) {
         heading->setText("Share this file?");
@@ -247,6 +256,14 @@ int main(int argc, char** argv)
         );
     }
 
+    if (discovering) {
+        note->setText(
+            "Allow once for this request, or always allow future "
+            "application discovery until permission is revoked. "
+            "Neither option authorizes installation, removal or execution."
+        );
+    }
+
     if (administrative) {
         note->setText(
             "This decision applies only to the displayed transaction. "
@@ -291,6 +308,18 @@ int main(int argc, char** argv)
         decision = 0;
         app.quit(0);
     };
+
+    if (discovering) {
+        auto* always = actions->addChild<ui::DialogButton>(
+            "Always allow"
+        );
+
+        always->onClicked = [&] {
+            allowed = true;
+            decision = 7;
+            app.quit(7);
+        };
+    }
 
     if (persistentCapability) {
         auto* persistent = content->addChild<ui::DialogButton>(
@@ -339,7 +368,7 @@ int main(int argc, char** argv)
     );
 
     window.setContentView(std::move(content));
-    window.resize({administrative ? 560 : 460, 0});
+    window.resize({administrative ? 560.0 : 460.0, 0.0});
     window.setFitsContentHeight(true);
 
     const auto showPermission = [&] {
@@ -429,6 +458,9 @@ int main(int argc, char** argv)
     }
 
 
+
+    if (discovering && allowed && result == 7 && decision == 7)
+        return 7;
 
     if (sharing)
         return decision;

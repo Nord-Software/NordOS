@@ -48,7 +48,63 @@ class PermissionManager:
 
     def authorize(self, permission):
         """Authorize an existing User API permission request."""
+        if permission.operation == "applications.discover":
+            return self._authorize_application_discovery(permission)
+
         return self._authorizer(permission) is True
+
+    def _authorize_application_discovery(self, permission):
+        """Authorize read-only discovery of installed applications."""
+
+        if (
+            permission.location != "Applications"
+            or permission.folder
+            or permission.filename
+        ):
+            return False
+
+        scope = (
+            permission.application,
+            "applications.discover",
+            "application_catalog",
+            "installed",
+            "read",
+        )
+
+        try:
+            registry = self._registry()
+
+            if registry.find(*scope) is not None:
+                return True
+
+            # Inspect the provider type to preserve compatibility
+            # with existing boolean authorizers.
+            authorize = getattr(
+                type(self._authorizer),
+                "authorize_application_discovery",
+                None,
+            )
+
+            if not callable(authorize):
+                return self._authorizer(permission) is True
+
+            decision = authorize(self._authorizer, permission)
+
+            if type(decision) is not int:
+                return False
+
+            if decision == 0:
+                return True
+
+            if decision == 7:
+                if registry.find(*scope) is None:
+                    registry.grant(*scope)
+                return True
+
+            return False
+
+        except Exception:
+            return False
 
     def authorize_file_share(self, identity, path, *, directory=False):
         """Request authorization for a selected User Space file."""

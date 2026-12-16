@@ -44,6 +44,12 @@ class NativeAuthorizer:
     def __call__(self, permission):
         return self._run(permission) == 0
 
+    def authorize_application_discovery(self, permission):
+        """Return the discovery authorization decision."""
+        if permission.operation != "applications.discover":
+            return 1
+        return self._run(permission)
+
     def authorize_resource_share(self, permission):
         """Return the structured resource-sharing prompt decision."""
         return self._run(permission)

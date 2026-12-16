@@ -169,22 +169,25 @@ ExecStart=/bin/sh -ec 'mkdir -m 755 /run/nord-lifecycle && cd /run/nord-lifecycl
 """
 
 
-def review():
+def review_installation(filename, publisher, app):
+    """Request one installation through the real isolated session and reviewer."""
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.npkg", filename)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", publisher),
+            "Invalid installation request")
     import grp
     account = pwd.getpwnam(USER)
     groups = os.getgrouplist(USER, account.pw_gid)
     for name in ("nord-app-request", "nord-admin"):
         require(grp.getgrnam(name).gr_gid in groups, f"Graphical test requires {USER} in {name}")
-    before = check_state(False)
     queue = BASE / "System/Services/Heimdall/Requests"
     for path in queue.glob("*.json"):
         item = json.loads(path.read_bytes())
         require(item["uid"] != account.pw_uid or item["state"] not in ("pending", "processing"),
                 "Another request is pending for this user")
-    request = user(f"/usr/bin/heimdall request-installation {FILENAME} --publisher {PUBLISHER}")
+    request = user(f"/usr/bin/heimdall request-installation {filename} --publisher {publisher}")
     identifier = request["request"]
     require(re.fullmatch("[0-9a-f]{32}", identifier) and request["uid"] == account.pw_uid
-            and request["package"] == FILENAME and request["publisher"] == PUBLISHER
+            and request["package"] == filename and request["publisher"] == publisher
             and request["state"] == "pending" and request["installationAuthorized"] is False,
             "Unexpected installation request")
     # The real session owns the private approval channel. Never automate PAM.
@@ -197,16 +200,22 @@ def review():
             if result["state"] in ("pending", "processing"):
                 time.sleep(0.25)
                 continue
-            require(result["state"] == "published" and result["application"] == APP
+            require(result["state"] == "published" and result["application"] == app
                     and result["installationAuthorized"] is True and result["userProvisioned"] is True,
                     "Graphical installation not approved or provisioning failed")
-            require(check_state(True) == before, "Drafts changed during graphical installation")
-            return before
+            return
         raise RuntimeError("Protected session ended before the installation finished")
     finally:
         if process.poll() is None:
             process.terminate()
             process.wait(timeout=10)
+
+
+def review():
+    before = check_state(False)
+    review_installation(FILENAME, PUBLISHER, APP)
+    require(check_state(True) == before, "Drafts changed during graphical installation")
+    return before
 
 
 def main(phase):
