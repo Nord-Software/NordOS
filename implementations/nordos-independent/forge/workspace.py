@@ -72,6 +72,8 @@ def main():
         command.add_argument("--all", action="store_true", help="include installed apps and other Nord projects")
     deploy = commands.add_parser("deploy", help="test and deploy a copy of the desktop from local sources")
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
+    lifecycle = commands.add_parser("test-lifecycle", help="test Nord Write on a disposable desktop copy")
+    lifecycle.add_argument("--graphical", action="store_true", help="review the reinstall in the protected desktop")
     commands.add_parser("rollback", help="swap the active and previous desktops")
     commands.add_parser("run", help="start the active desktop").add_argument("--gallery", action="store_true")
     preview = commands.add_parser("preview", help="boot a disposable desktop")
@@ -124,7 +126,10 @@ def main():
             subprocess.run([OS / "forge", "check"], check=True)
         return
     with desktop.exclusive():
-        if args.command == "run":
+        if args.command == "test-lifecycle":
+            from lifecycle import run
+            run(desktop, args.graphical)
+        elif args.command == "run":
             desktop.run(args.gallery)
         elif args.command == "rollback":
             desktop.rollback()

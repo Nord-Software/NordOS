@@ -30,6 +30,22 @@ for app, digest in fixtures.items():
         if main(["retire", app]):
             raise SystemExit(f"Failed to retire test fixture {app}")
 PY
+    # Older desktops already retired these bundles but kept their pointers.
+    # The User API rechecks installation under the user's discovery lock.
+    su -s /bin/sh nordtest -c 'python3 -IB -' <<'PY'
+import sys
+
+libraries = "/ApplicationSpace/NordOS/System/Libraries"
+sys.path[:0] = [libraries + "/user-api", libraries + "/kernel-api"]
+from nord_user_api.api import API_VERSION, UserAPI
+
+api = UserAPI()
+for identifier in ("nord-consent-demo", "nord-diagnostics"):
+    if identifier not in api.installed_applications():
+        result = api.request({"version": API_VERSION, "operation": "applications.unprovision",
+                              "application": identifier})
+        print(f"Retired fixture {identifier}: removed {result['removed']} user pointers")
+PY
 fi
 su -s /bin/sh nordtest -c 'nord-user-api discover'
 
