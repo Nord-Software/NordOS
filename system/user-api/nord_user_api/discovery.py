@@ -831,6 +831,158 @@ def provision(api, application_id=None, *, report=print):
         os.close(lock)
 
 
+def unprovision(api, application_id):
+    """Remove pointers to an explicitly uninstalled application.
+
+    Run as the affected user, never as an administrative
+    installation identity. Preserve documents and application data.
+    """
+
+    if (
+        not isinstance(application_id, str)
+        or not IDENTIFIER.fullmatch(application_id)
+    ):
+        raise ValueError("Invalid application identity.")
+
+    from .trust import assert_application_caller
+
+    assert_application_caller()
+
+    state = private_directory(api.home / ".nord-discovery")
+
+    lock = os.open(
+        state / "lock",
+        os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW
+        | os.O_NONBLOCK | os.O_CLOEXEC,
+        0o600,
+    )
+
+    removed = 0
+
+    try:
+        info = os.fstat(lock)
+
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or info.st_mode & 0o077
+            or info.st_nlink != 1
+        ):
+            raise RuntimeError("Invalid discovery lock.")
+
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+        if application_id in api.installed_applications():
+            raise RuntimeError(
+                "Application is still installed."
+            )
+
+        for category in ("Applications", "Games"):
+            directory = api.home / category
+
+            try:
+                directory_fd = os.open(
+                    directory,
+                    os.O_RDONLY | os.O_DIRECTORY
+                    | os.O_NOFOLLOW | os.O_CLOEXEC,
+                )
+            except FileNotFoundError:
+                continue
+
+            try:
+                info = os.fstat(directory_fd)
+
+                if info.st_uid != os.geteuid():
+                    raise RuntimeError(
+                        "Invalid application pointer directory."
+                    )
+
+                for name in sorted(os.listdir(directory_fd)):
+                    if not name.endswith(".nord"):
+                        continue
+
+                    try:
+                        before = os.stat(
+                            name,
+                            dir_fd=directory_fd,
+                            follow_symlinks=False,
+                        )
+
+                        if (
+                            not stat.S_ISREG(before.st_mode)
+                            or before.st_uid != os.geteuid()
+                            or before.st_nlink != 1
+                            or before.st_mode & 0o7111
+                            or before.st_size > 4096
+                        ):
+                            continue
+
+                        fd = os.open(
+                            name,
+                            os.O_RDONLY | os.O_NOFOLLOW
+                            | os.O_NONBLOCK | os.O_CLOEXEC,
+                            dir_fd=directory_fd,
+                        )
+
+                        with os.fdopen(fd, "rb") as stream:
+                            opened = os.fstat(stream.fileno())
+
+                            if opened != before:
+                                continue
+
+                            raw = stream.read(4097)
+
+                        if len(raw) > 4096:
+                            continue
+
+                        data = json.loads(raw)
+
+                        if (
+                            not isinstance(data, dict)
+                            or set(data) != {
+                                "format", "application"
+                            }
+                            or type(data["format"]) is not int
+                            or data["format"] != 1
+                            or data["application"] != application_id
+                        ):
+                            continue
+
+                        current = os.stat(
+                            name,
+                            dir_fd=directory_fd,
+                            follow_symlinks=False,
+                        )
+
+                        if current != opened:
+                            continue
+
+                        if application_id in api.installed_applications():
+                            raise RuntimeError(
+                                "Application was reinstalled."
+                            )
+
+                        os.unlink(name, dir_fd=directory_fd)
+                        os.fsync(directory_fd)
+
+                        removed += 1
+
+                    except (FileNotFoundError, ValueError):
+                        continue
+
+            finally:
+                os.close(directory_fd)
+
+        return {
+            "application": application_id,
+            "status": "unprovisioned",
+            "removed": removed,
+        }
+
+    finally:
+        os.close(lock)
+
+
 def main():
     os.umask(0o022)
 

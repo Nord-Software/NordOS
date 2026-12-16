@@ -17,6 +17,9 @@ def main():
 
     provision = commands.add_parser("provision")
     provision.add_argument("application")
+
+    unprovision = commands.add_parser("unprovision")
+    unprovision.add_argument("application")
     commands.add_parser("environments")
     commands.add_parser("request")
 
@@ -40,6 +43,7 @@ def main():
                     "list": "applications.list",
                     "discover": "applications.discover",
                     "provision": "applications.provision",
+                    "unprovision": "applications.unprovision",
                     "info": "applications.info",
                     "launch": "applications.launch",
                     "environments": "environments.list"
@@ -47,7 +51,7 @@ def main():
             }
 
             if args.command in (
-                "info", "launch", "provision"
+                "info", "launch", "provision", "unprovision"
             ):
                 request["application"] = args.application
 

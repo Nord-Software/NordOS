@@ -373,6 +373,36 @@ class UserAPI:
             except (RuntimeError, ValueError, BackendError, OSError) as error:
                 raise APIError(str(error)) from error
 
+        if operation == "applications.unprovision":
+            from .catalog import valid_identifier
+            from .discovery import unprovision
+
+            try:
+                assert_application_caller()
+
+                if (
+                    set(request) != {
+                        "version", "operation", "application"
+                    }
+                    or not valid_identifier(
+                        request.get("application")
+                    )
+                ):
+                    raise APIError(
+                        "Invalid application deprovisioning request."
+                    )
+
+                return unprovision(
+                    self,
+                    request["application"],
+                )
+
+            except (
+                TrustError, RuntimeError,
+                ValueError, BackendError, OSError
+            ) as error:
+                raise APIError(str(error)) from error
+
         if operation == "applications.discover":
             return self.discover_applications()
 

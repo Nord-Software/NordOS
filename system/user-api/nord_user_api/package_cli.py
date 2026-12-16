@@ -322,6 +322,19 @@ def main(argv=None):
         installer = verify_authority_paths()
 
         with transaction_lock():
+
+            if (
+                arguments.operation in (
+                    "prepare", "publish", "retire", "restore"
+                )
+                and os.path.lexists(
+                    INSTALLATION / "Thor/removal-pending"
+                )
+            ):
+                raise PublicationError(
+                    "Interrupted package removal requires recovery."
+                )
+
             if arguments.operation == "prepare":
                 result = prepare(
                     arguments.bundle, installer
