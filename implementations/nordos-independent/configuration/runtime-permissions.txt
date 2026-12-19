@@ -1,0 +1,16 @@
+/ApplicationSpace d 755 0 0 - - - - -
+/ApplicationSpace/NordOS d 755 0 0 - - - - -
+/ApplicationSpace/NordOS/Applications d 755 0 0 - - - - -
+/ApplicationSpace/NordOS/System d 755 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation d 755 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Staging d 700 nord-install nord-install - - - - -
+/ApplicationSpace/NordOS/System/Installation/Transactions d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Transactions/Retired d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Thor d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Thor/Inbox d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Thor/Staging d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Thor/objects d 700 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Resources/Thor d 755 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Resources/Thor/publisher-trust.json f 644 0 0 - - - - -
+/usr/bin/nord-thor-admin f 755 0 0 - - - - -
+/ApplicationSpace/NordOS/System/Installation/Thor/inventory.sqlite3 f 600 0 0 - - - - -

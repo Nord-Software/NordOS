@@ -75,3 +75,11 @@ BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_NORDOS_PATH)/../config
 
 # NordOS Btrfs filesystem infrastructure
 BR2_PACKAGE_BTRFS_PROGS=y
+
+# Reproducible runtime builds
+BR2_REPRODUCIBLE=y
+BR2_PACKAGE_NORD_AUTHORIZATION=y
+
+BR2_ROOTFS_USERS_TABLES="$(BR2_EXTERNAL_NORDOS_PATH)/../configuration/runtime-users.txt"
+
+BR2_ROOTFS_DEVICE_TABLE="system/device_table.txt $(BR2_EXTERNAL_NORDOS_PATH)/../configuration/runtime-permissions.txt"

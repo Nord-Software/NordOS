@@ -31,14 +31,28 @@ for name, path in required.items():
     if not path.is_file():
         raise ValueError(f"Missing required component: {name}")
 
+lock = json.loads(
+    Path(__file__).resolve().with_name("desktop.lock.json").read_text()
+)
+
+thor = system / "Libraries/thor/nord_thor/system_install.py"
+
+if not thor.is_file():
+    raise ValueError("Missing native Thor runtime")
+
 composition = {
     "formatVersion": 1,
     "product": "NordOS",
     "architecture": "x86_64",
     "release": "independent-foundation-v5",
+    "sourceRevisions": {
+        "NordThor": lock["NordThor"],
+        "NordHeimdall": lock["NordHeimdall"],
+    },
     "packages": {
         "nordos-foundation": "0.1.0",
         "nord-heimdall": "0.4.0-dev",
+        "nord-thor": "0.1.0-dev",
     },
 }
 

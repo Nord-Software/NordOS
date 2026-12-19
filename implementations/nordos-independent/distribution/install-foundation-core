@@ -124,6 +124,12 @@ HEIMDALL_SOURCE="$(dirname "$REPO")/NordHeimdall"
 
 "$HEIMDALL_SOURCE/distribution/install-native" "$ROOT"
 
+# Install complete, revision-locked native runtime modules.
+python3 -B "$REPO/implementations/nordos-independent/distribution/install-runtime-components.py" "$ROOT"
+"$REPO/implementations/nordos-independent/distribution/install-runtime-authority" "$ROOT"
+/usr/bin/python3 -IB "$REPO/implementations/nordos-independent/distribution/initialize-runtime-inventory.py" "$ROOT"
+
+
 # Forge publishes the installed system composition.
 "$REPO/implementations/nordos-independent/forge/generate-composition" "$ROOT"
 

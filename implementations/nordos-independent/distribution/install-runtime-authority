@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(realpath -e "${1:?Target rootfs required}")"
+test "$ROOT" != "/"
+
+SYSTEM="$ROOT/ApplicationSpace/NordOS/System"
+INSTALLATION="$SYSTEM/Installation"
+THOR="$INSTALLATION/Thor"
+
+install -d -m755 \
+    "$SYSTEM/Installation" \
+    "$SYSTEM/Resources/Thor" \
+    "$ROOT/ApplicationSpace/NordOS/Applications" \
+    "$ROOT/usr/bin"
+
+install -d -m700 \
+    "$INSTALLATION/Staging" \
+    "$INSTALLATION/Transactions" \
+    "$INSTALLATION/Transactions/Retired" \
+    "$THOR" \
+    "$THOR/Inbox" \
+    "$THOR/Staging" \
+    "$THOR/objects"
+
+POLICY="$SYSTEM/Resources/Thor/publisher-trust.json"
+
+if [[ ! -e "$POLICY" && ! -L "$POLICY" ]]; then
+    printf '%s\n' \
+        '{"formatVersion":2,"publishers":{}}' > "$POLICY"
+fi
+
+test -f "$POLICY"
+test ! -L "$POLICY"
+chmod 644 "$POLICY"
+
+cat > "$ROOT/usr/bin/nord-thor-admin" <<'PY'
+#!/usr/bin/python3 -I
+
+import sys
+
+library = "/ApplicationSpace/NordOS/System/Libraries"
+
+sys.path[:0] = [
+    library + "/thor",
+    library + "/user-api",
+    library + "/kernel-api",
+]
+
+from nord_thor.system_install import main
+
+sys.exit(main())
+PY
+
+cat > "$SYSTEM/Services/nord-package" <<'PY'
+#!/usr/bin/python3 -I
+
+import sys
+
+library = "/ApplicationSpace/NordOS/System/Libraries"
+
+sys.path[:0] = [
+    library + "/user-api",
+    library + "/kernel-api",
+]
+
+from nord_user_api.package_cli import main
+
+sys.exit(main())
+PY
+
+chmod 755 "$ROOT/usr/bin/nord-thor-admin"
+chmod 755 "$SYSTEM/Services/nord-package"
+
+ln -sfn \
+    /ApplicationSpace/NordOS/System/Services/nord-package \
+    "$ROOT/usr/bin/nord-package"
+
+echo "PASS: Native package authority staged."

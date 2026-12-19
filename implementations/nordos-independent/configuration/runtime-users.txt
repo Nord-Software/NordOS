@@ -1,0 +1,2 @@
+nord-install -1 nord-install -1 * /nonexistent /usr/sbin/nologin - NordOS installation authority
+nord-payload -1 nord-payload -1 * /nonexistent /usr/sbin/nologin - NordOS passive payload owner
