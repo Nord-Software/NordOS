@@ -82,6 +82,13 @@ def run(desktop, args):
             "Missing foundation settings: " + ", ".join(sorted(missing))
         )
 
+    if args.check:
+        print("PASS: Locked native sources verified")
+        print("PASS: Buildroot configuration verified")
+        print(f"Configured runtime: {output}")
+        print("No compilation or VM changes performed")
+        return
+
     log = output / "build.log"
     print(f"Build log: {log}", flush=True)
 

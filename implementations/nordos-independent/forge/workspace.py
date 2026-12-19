@@ -79,6 +79,10 @@ def main():
         help="path to the Buildroot source checkout"
     )
     foundation.add_argument(
+        "--check", action="store_true",
+        help="validate sources and configuration without compiling"
+    )
+    foundation.add_argument(
         "--jobs", type=int, default=8,
         help="parallel build jobs"
     )
