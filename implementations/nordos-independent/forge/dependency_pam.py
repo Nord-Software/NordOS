@@ -13,7 +13,10 @@ import dependencies
 import managed
 import review_preview
 from dependency_guest import LIB, digest, require
-from dependency_pam_guest import ADMIN, APP, MODULES, PHASES, MEDIA, VIEWER, REUSE_PHASE
+from dependency_pam_guest import (
+    ADMIN, APP, MODULES, PHASES, MEDIA,
+    VIEWER, REUSE_PHASE, NEXT, VERSIONS_PHASE,
+)
 
 HERE = Path(__file__).resolve().parent
 DEV = HERE.parent / "development"
@@ -64,12 +67,20 @@ def inputs(projects, cc, work, compositor):
     require(len(files) == len(MEDIA) and {p.name for p in files} == MEDIA, "Unexpected transfer list")
     plan = dict(request=request, viewer=signed["artifacts"][VIEWER], key=signed["key"], app=signed["artifacts"][APP], lib=signed["artifacts"]["lib1"],
                 runtime={path.name: digest(path) for path in runtime}, run=secrets.token_hex(16))
+    plan["next"] = signed["artifacts"][NEXT]
+    plan["lib2"] = signed["artifacts"]["lib2"]
     return plan, files
 
 
 def wait_for_user(app=APP):
     termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
-    print(f"QEMU will ask you to authorize Install and Publish for {app} with {LIB} v1.")
+    version = "2" if app == NEXT else "1"
+    print(
+        f"QEMU will ask you to authorize Install and Publish "
+        f"for {app} with {LIB} v{version}."
+    )
+    if app == NEXT:
+        print("On Install, confirm 1 new and 0 reused libraries. Cancel if it differs.")
     if app == VIEWER:
         print("On Install, confirm 0 new and 1 reused library. Cancel if it differs.")
     print(f"Use Next if shown, then type the temporary {ADMIN} password and press Enter on BOTH screens.")
@@ -90,7 +101,14 @@ def exercise(desktop, work, plan, files):
                HERE / "software_guest.py", HERE / "managed_dependencies.py"]
     if plan.get("installViewer"):
         helpers.append(HERE / "dependency_reuse.py")
-        print("This trial opens QEMU twice. Each app needs Install and Publish approval.", flush=True)
+        count = 3 if plan.get("installNext") else 2
+        print(
+            f"This trial installs {count} applications. "
+            "Each app needs Install and Publish approval.",
+            flush=True,
+        )
+    if plan.get("installNext"):
+        helpers.append(HERE / "dependency_versions.py")
     managed.stage_service(work)
     print(f"Disposable administrator only. At the guest prompt type create {ADMIN}.", flush=True)
     print("Choose a NEW throwaway password twice. Never reuse or share any password.", flush=True)
@@ -131,9 +149,89 @@ def check_reuse(desktop, work, plan, helpers=None):
     (work / "transfer.tar").unlink()
     print("Rebooting without package media to verify and launch both applications.", flush=True)
     managed.boot(desktop.SCRIPTS, work, REUSE_PHASE, dict(plan, viewerRequest=request), helpers)
+    if plan.get("installNext"):
+        plan["viewerRequest"] = request
 
 
-def run(desktop, *, install_viewer=False):
+def check_versions(desktop, work, plan, helpers):
+    from dependency_versions import validate_next
+
+    require(
+        plan.get("installViewer") is True
+        and plan.get("installNext") is True,
+        "Version testing requires the viewer installation",
+    )
+
+    request, files = fixture_snapshot(
+        desktop.PROJECTS,
+        work,
+        NEXT,
+        plan["next"],
+        plan["key"],
+        [(work / "lib2.npkg", plan["lib2"])],
+    )
+
+    request["volume"] = plan["volume"]
+    validate_next(plan, request)
+
+    require(
+        len(files) == 7
+        and {path.name for path in files} == {
+            "package.npkg",
+            "package.npkg.sig",
+            "publisher.pem",
+            "lib1.npkg",
+            "lib1.npkg.sig",
+            "appspace_guest.py",
+            "managed_dependencies.py",
+        },
+        "Unexpected Next transfer media",
+    )
+
+    require(
+        helpers and all(path.suffix == ".py" for path in helpers),
+        "Final verification must contain only test helpers",
+    )
+
+    (work / "transfer.tar").unlink()
+
+    media = [
+        HERE / "managed_guest.py",
+        HERE / "software_guest.py",
+        *files,
+    ]
+
+    print(
+        f"Next SHA-256      {plan['next']}\n"
+        f"Library v2       {plan['lib2']}",
+        flush=True,
+    )
+
+    wait_for_user(NEXT)
+    managed.boot(desktop.SCRIPTS, work, "install", request, media)
+
+    (work / "transfer.tar").unlink()
+
+    print(
+        "Rebooting without package media to verify "
+        "both dependency versions and all three applications.",
+        flush=True,
+    )
+
+    managed.boot(
+        desktop.SCRIPTS,
+        work,
+        VERSIONS_PHASE,
+        dict(plan, nextRequest=request),
+        helpers,
+    )
+
+
+def run(desktop, *, install_viewer=False, install_next=False):
+    require(
+        not install_next or install_viewer,
+        "--install-next requires --install-viewer",
+    )
     require(os.geteuid() != 0 and sys.stdin.isatty() and sys.stdout.isatty(),
             "Use an interactive Fedora terminal as a regular user")
     require(desktop.CURRENT.is_symlink(), "Select a Btrfs trial first")
@@ -155,13 +253,22 @@ def run(desktop, *, install_viewer=False):
                 and not (work / appspace.DISK).samefile(source / appspace.DISK), "Expected private disks")
         if install_viewer:
             plan["installViewer"] = True
+        if install_next:
+            plan["installNext"] = True
         helpers = exercise(desktop, work, plan, files)
         check_reuse(desktop, work, plan, helpers)
+        if install_next:
+            check_versions(desktop, work, plan, helpers)
         appspace.verify_root(work, volume)
         require(appspace.volume_id(work / appspace.DISK) == volume, "Application Space UUID changed")
         appspace.check_disk(work / appspace.DISK)
         require(before == managed.original(desktop, source), "Desktop changed during trial")
     if os.environ.get("NORD_PAM_TEST_RECEIPT"):
         with Path(os.environ["NORD_PAM_TEST_RECEIPT"]).open("x") as result:
-            result.write("dependency-reuse verified\n" if install_viewer else "dependency-delivery verified\n")
+            milestone = (
+                "dependency-versions" if install_next else
+                "dependency-reuse" if install_viewer else
+                "dependency-delivery"
+            )
+            result.write(milestone + " verified\n")
     print("PASS  Protected installation, reboot and confined launch verified. Private disks discarded.")

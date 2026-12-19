@@ -61,7 +61,7 @@ def check_sharing(paths):
     require(len({digest(p) for p in paths}) == 1, "Cloned library bytes differ")
     require(set.intersection(*(shared_extents(p) for p in paths)),
             "No common shared extent between the store and the published libraries")
-    print("PASS  Btrfs reports a shared extent across the stored v1 library and both apps", flush=True)
+    print("PASS  Btrfs reports shared extents across the stored library and its application copies", flush=True)
 
 
 def install(store, incoming, plan, policy):
@@ -307,7 +307,7 @@ def development_test(plan, lab, home, user, create):
 
 def pam_probe(mode, base, app):
     """Read this module from stdin after dropping privileges, just like worker()."""
-    require(os.getuid() == os.geteuid() != 0 and mode in ("preflight", "after-reboot", "pair")
+    require(os.getuid() == os.geteuid() != 0 and mode in ("preflight", "after-reboot", "pair", "versions")
             and app == "probe-editor" and base.is_absolute(), "Unexpected PAM probe invocation")
     sys.path[:0] = [str(base / "System/Libraries" / name) for name in ("user-api", "kernel-api")]
     from nord_user_api.api import UserAPI
@@ -318,6 +318,53 @@ def pam_probe(mode, base, app):
             and callable(application_data), "Native probe runtime unavailable")
     if mode == "after-reboot":
         launch(api, app, mode)
+    if mode == "versions":
+        directories = {
+            name: application_data(api.home, name)
+            for name in APPS
+        }
+
+        for name in APPS:
+            require(
+                directories[name].is_dir(),
+                f"Missing application data for {name}"
+            )
+
+        identities = {
+            (path.stat().st_dev, path.stat().st_ino)
+            for path in directories.values()
+        }
+
+        require(
+            len(identities) == len(APPS),
+            "Application data directories are not independent"
+        )
+
+        for name in APPS:
+            proof = directories[name] / "observed"
+
+            if name == "probe-next":
+                require(
+                    not os.path.lexists(proof),
+                    "Stale next application output"
+                )
+                launch(api, name, "after-reboot")
+            else:
+                launch(api, name, "deps-reboot")
+
+        for name, version in APPS.items():
+            require(
+                (directories[name] / "observed").read_text()
+                == version,
+                f"Incorrect dependency version for {name}"
+            )
+
+        print(
+            "NORD-PAM-PROBE versions " + " ".join(APPS),
+            flush=True
+        )
+        return
+
     if mode == "pair":
         viewer = "probe-viewer"
         editor_data = application_data(api.home, app)

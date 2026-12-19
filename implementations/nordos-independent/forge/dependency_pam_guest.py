@@ -22,11 +22,13 @@ from software_guest import BASE, STORE, require
 ADMIN = "depcheck"
 APP = "probe-editor"
 VIEWER = "probe-viewer"
+NEXT = "probe-next"
 ARCH = "x86_64"
 FILENAME = APP + "-1-" + ARCH + ".npkg"
 BUNDLE = BASE / "Applications" / ("published-" + APP + ".app")
 PHASES = ("dependency-pam", "verify-dependency-pam")
 REUSE_PHASE = "verify-dependency-reuse"
+VERSIONS_PHASE = "verify-dependency-versions"
 MODULES = {}
 for project, folder, names in (
     ("thor", "Libraries/thor/nord_thor", (
@@ -55,7 +57,22 @@ def validate_boot(plan, cmdline, files):
     extended = plan.get("installViewer", False)
     require(type(extended) is bool and (not extended or re.fullmatch("[a-f0-9]{64}", plan["viewer"])),
             "Unexpected viewer option")
+    versions = plan.get("installNext", False)
+    require(
+        type(versions) is bool
+        and (
+            not versions or (
+                extended
+                and re.fullmatch("[a-f0-9]{64}", plan["next"])
+                and re.fullmatch("[a-f0-9]{64}", plan["lib2"])
+                and plan["lib"] != plan["lib2"]
+            )
+        ),
+        "Unexpected version coexistence option",
+    )
     phases = (*PHASES, REUSE_PHASE) if extended else PHASES
+    if versions:
+        phases = (*phases, VERSIONS_PHASE)
     require(phase in phases and [a for a in cmdline if a.startswith("nord.forge=")] == ["nord.forge=" + phase]
             and "systemd.mask=nord-development-desktop.service" in cmdline
             and "systemd.wants=nord-forge-operation.service" in cmdline
@@ -65,6 +82,8 @@ def validate_boot(plan, cmdline, files):
                     for value in [plan["nonce"], plan["key"], plan["app"], plan["lib"], *plan["runtime"].values()]),
             "Unexpected protected test boot")
     helpers = HELPERS | ({"dependency_reuse.py"} if extended else set())
+    if versions:
+        helpers = helpers | {"dependency_versions.py"}
     require(files == helpers | (MEDIA if phase == PHASES[0] else set()), "Unexpected test media")
 
 
@@ -115,6 +134,14 @@ def fixture_policy(old, plan):
                                             package=APP, application=APP))
     new = json.loads(plan_application_grant(json.dumps(new).encode(), publisher=PUBLISHER, key=plan["key"],
                                             package=VIEWER, application=VIEWER))
+    if plan.get("installNext"):
+        new = json.loads(plan_application_grant(
+            json.dumps(new).encode(),
+            publisher=PUBLISHER,
+            key=plan["key"],
+            package=NEXT,
+            application=NEXT,
+        ))
     new["publishers"][PUBLISHER]["grants"].append(
         {"type": "library", "packages": [LIB], "keys": [plan["key"]], "applications": []})
     proposed = (json.dumps(new, indent=2, sort_keys=True) + "\n").encode()
@@ -165,12 +192,23 @@ def verify(mg, user, plan, inventory):
                     (inbox / FILENAME, inbox / (FILENAME + ".sig"), inbox / "Libraries" / LIB)),
             "Fixture still available in Inbox")
     app, = inventory.installed(APP)
-    lib, = inventory.installed(LIB)
+    libraries = inventory.installed(LIB)
+    if plan["phase"] == VERSIONS_PHASE:
+        require(
+            len(libraries) == 2,
+            "Expected two installed library versions",
+        )
+        lib, = [
+            row for row in libraries
+            if row["manifest"]["version"] == "1"
+        ]
+    else:
+        lib, = libraries
     for record, is_app in ((app, True), (lib, False)):
         identity(record, plan, is_app)
         policy.require_installed(record)
     policy.require_library_grant(lib)
-    if plan["phase"] in (PHASES[1], REUSE_PHASE):
+    if plan["phase"] in (PHASES[1], REUSE_PHASE, VERSIONS_PHASE):
         mg.application(dict(plan["request"], phase="verify-install", volume=plan["volume"]))
     lock = json.loads((BUNDLE / RUNTIME / "lock.json").read_bytes())
     pin, = lock["libraries"]
@@ -190,7 +228,7 @@ def verify(mg, user, plan, inventory):
 def probe(user, mode):
     # Read one trusted helper as root. Only its bytes go to the unprivileged
     # Python interpreter. It never has to enumerate a directory under /run.
-    require(mode in ("preflight", "after-reboot", "pair") and min(user.pw_uid, user.pw_gid) > 0,
+    require(mode in ("preflight", "after-reboot", "pair", "versions") and min(user.pw_uid, user.pw_gid) > 0,
             "Expected an unprivileged requester")
     source = SOURCE / "dependency_guest.py"
     require(not source.is_symlink() and source.is_file(), "Missing probe helper")
@@ -201,10 +239,20 @@ def probe(user, mode):
         env=dict(PATH="/usr/sbin:/usr/bin:/sbin:/bin", HOME=user.pw_dir, LANG="C",
                  USER=user.pw_name, LOGNAME=user.pw_name))
     lines = result.stdout.splitlines()
-    label = APP + " " + VIEWER if mode == "pair" else APP
+    label = APP
+    if mode == "pair":
+        label = APP + " " + VIEWER
+    elif mode == "versions":
+        label = APP + " " + VIEWER + " " + NEXT
     require(lines and lines[-1] == f"NORD-PAM-PROBE {mode} {label}".encode(),
             "Missing unprivileged probe confirmation")
-    if mode == "pair":
+    if mode == "versions":
+        print(
+            "PASS  All three apps loaded their pinned "
+            "library versions after reboot.",
+            flush=True,
+        )
+    elif mode == "pair":
         print("PASS  Both apps loaded private v1 in /app after reboot with separate data directories.", flush=True)
     elif mode == "preflight":
         print("PASS  Requester loaded the probe and native launch modules.", flush=True)
@@ -250,6 +298,14 @@ def main():
         from dependency_reuse import verify_pair
         verify_pair(mg, marker, boot_id, plan, inventory)
         probe(user, "pair")
+        marker.unlink()
+        if plan.get("installNext"):
+            from dependency_versions import remember
+            remember(marker, boot_id, plan, inventory)
+    elif plan["phase"] == VERSIONS_PHASE:
+        from dependency_versions import verify_versions
+        verify_versions(mg, marker, boot_id, plan, inventory)
+        probe(user, "versions")
         marker.unlink()
     with mg.RESULT.open("x") as output:
         output.write(f"{plan['phase']} {plan['nonce']}\n")

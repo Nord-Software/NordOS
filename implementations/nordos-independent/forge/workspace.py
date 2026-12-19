@@ -77,6 +77,8 @@ def main():
                               help="test signed installation with a disposable administrator")
     pam.add_argument("--install-viewer", action="store_true",
                      help="also install the viewer with two more approvals and launch both on reboot")
+    pam.add_argument("--install-next", action="store_true",
+                     help="Verify coexistence of two dependency versions")
     commands.add_parser("test-dependency-review", help="build and preview the protected library review on a private disk")
     commands.add_parser("test-protected-dependencies", help="exercise administrative install and removal on a disposable Btrfs desktop")
     commands.add_parser("test-dependencies", help="verify native libraries across two disposable Btrfs boots")
@@ -170,7 +172,11 @@ def main():
             run(desktop, args)
         elif args.command == "test-dependency-pam":
             from dependency_pam import run
-            run(desktop, install_viewer=args.install_viewer)
+            run(
+                desktop,
+                install_viewer=args.install_viewer,
+                install_next=args.install_next,
+            )
         elif args.command == "test-dependency-review":
             from review_preview import run
             run(desktop)
