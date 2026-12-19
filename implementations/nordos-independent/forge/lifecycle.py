@@ -23,9 +23,13 @@ else
     cmdline+=" systemd.unit=rescue.target"
     display=(-display none)
 fi
+volume=()
+if [[ -f vm/application-space.raw ]]; then
+    volume=(-drive if=virtio,format=raw,file=vm/application-space.raw)
+fi
 exec "${qemu[@]}" "${display[@]}" -kernel vm/kernel -append "$cmdline" \
     -drive if=virtio,format=qcow2,file=vm/nordos.qcow2 \
-    -drive if=virtio,format=raw,readonly=on,file=test.tar
+    -drive if=virtio,format=raw,readonly=on,file=test.tar "${volume[@]}"
 """
 
 

@@ -1230,6 +1230,10 @@ bool CompositorShell::initDisplay()
         m_backendSubscriptions.push_back(
                 m_topologyCoordinator->reconciled.connect([this](bool succeeded) {
                     releaseCursor();
+                    if (!updateStartupNotification(succeeded)) {
+                        mainLoop()->quit();
+                        return;
+                    }
                     if (!succeeded)
                         CF_WARNING(cfWayland) << "Display topology recovery failed; waiting for "
                                                 "another hardware event or seat activation";
@@ -1274,13 +1278,27 @@ std::string CompositorShell::socketName() const
 
 bool CompositorShell::notifyReady()
 {
-    if (m_options.readyFd < 0)
-        return true;
-    if (write(m_options.readyFd, "R", 1) != 1) {
-        CF_CRITICAL(cfWayland) << "Cannot notify session that the compositor is ready";
+    m_startupNotification = StartupNotification(m_options.readyFd);
+    return updateStartupNotification(true);
+}
+
+bool CompositorShell::updateStartupNotification(bool succeeded)
+{
+    // Ordinary desktops and headless sessions retain immediate readiness.
+    // During a brokered DRM startup, wait for the final layout before the
+    // launcher can send Install. Never retry a cancelled authorization.
+    const bool brokered = m_authorizationBroker && m_topologyCoordinator;
+    const auto status = m_startupNotification.update(
+            brokered && m_topologyCoordinator->settling(), succeeded,
+            !brokered || !m_secureScene.outputs().empty());
+    if (status == StartupNotification::Result::Failed) {
+        CF_CRITICAL(cfWayland) << "No usable display or failed compositor readiness notification";
         return false;
     }
-    close(m_options.readyFd);
+    if (status == StartupNotification::Result::Waiting)
+        CF_INFO(cfWayland) << "Waiting for initial display configuration before authorization";
+    if (brokered && status == StartupNotification::Result::Sent)
+        CF_INFO(cfWayland) << "Authorization display ready";
     return true;
 }
 

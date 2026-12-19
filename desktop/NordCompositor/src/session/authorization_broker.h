@@ -6,6 +6,7 @@
 
 #include "base/timer.h"
 #include "core/scoped_fd.h"
+#include "session/authorization_review.h"
 
 namespace nord::input {
 class XkbTracker;
@@ -14,15 +15,6 @@ class XkbTracker;
 namespace nord::session {
 
 class SessionController;
-
-struct AuthorizationDetails {
-    std::string account;
-    std::string operation;
-    std::string application;
-    std::string publisher;
-    std::string version;
-    bool preview = true;
-};
 
 // One outstanding request on a private socketpair created by the session
 // launcher. Never expose this channel through the Wayland protocol.

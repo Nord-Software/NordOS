@@ -72,3 +72,6 @@ BR2_PACKAGE_LINUX_PAM=y
 
 # Native account administration
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_NORDOS_PATH)/../configuration/busybox.fragment"
+
+# NordOS Btrfs filesystem infrastructure
+BR2_PACKAGE_BTRFS_PROGS=y

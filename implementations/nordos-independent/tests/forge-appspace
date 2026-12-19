@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Exercise both storage layouts with the real Forge CLI in a private VM root.
+set -Eeuo pipefail
+umask 077
+here="$(cd "$(dirname "$0")" && pwd -P)"
+source "$here/../forge/paths"
+os="$NORD_PROJECTS/NordOS"
+forge="$os/forge"
+root="$NORD_VM_ROOT"
+[[ -L "$root/current" ]] || { echo "Expected an installed Forge VM." >&2; exit 1; }
+for program in python3 blkid btrfs mkfs.btrfs qemu-img qemu-system-x86_64 e2fsck debugfs flock; do
+    command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
+done
+unset NORD_SESSION_UPDATE NORD_VM_IMAGE NORD_DESKTOP_DIR NORD_MIGRATE_APPSPACE
+exec 9>>"$root/.desktop.lock"
+flock -n 9 || { echo "Shut down the active Forge desktop before testing." >&2; exit 1; }
+original="$(readlink -e "$root/current")"
+previous="$(readlink "$root/previous" || true)"
+lab="$(mktemp -d "$root/appspace-forge.XXXXXXXX")"
+echo "Forge trial directory: $lab"
+mkdir "$lab/seed"
+for item in kernel build-info.txt nordos.qcow2 application-space.raw; do
+    if [[ "$item" == application-space.raw && ! -e "$original/$item" ]]; then continue; fi
+    [[ -f "$original/$item" && ! -L "$original/$item" ]] || exit 1
+    cp --reflink=auto --sparse=always -- "$original/$item" "$lab/seed/$item"
+    [[ ! "$original/$item" -ef "$lab/seed/$item" ]]
+done
+ln -s seed "$lab/current"
+export NORD_VM_ROOT="$lab"
+[[ "$NORD_VM_ROOT" != "$root" ]]
+(
+    cd "$here/../forge"
+    python3 -B - <<'PY'
+import desktop
+assert desktop.CURRENT.resolve(strict=True) == (desktop.ROOT / "seed").resolve(strict=True)
+PY
+)
+"$forge" deploy --btrfs
+first="$(readlink -e "$lab/current")"
+[[ "$first" == "$lab"/desktop-*/vm && -s "$first/application-space.raw" ]]
+[[ "$(readlink -e "$lab/previous")" == "$lab/seed" ]]
+"$forge" rollback
+[[ "$(readlink -e "$lab/current")" == "$lab/seed" ]]
+"$forge" rollback
+[[ "$(readlink -e "$lab/current")" == "$first" ]]
+echo "PASS: rollback and restore in isolated VM root"
+"$forge" deploy --rebuild
+second="$(readlink -e "$lab/current")"
+[[ "$second" == "$lab"/desktop-*/vm && "$second" != "$first" ]]
+[[ "$(readlink -e "$lab/previous")" == "$first" ]]
+for file in nordos.qcow2 application-space.raw; do
+    [[ -s "$second/$file" && ! "$first/$file" -ef "$second/$file" ]]
+done
+(
+    cd "$here/../forge"
+    python3 -B - <<'PY'
+import json
+from pathlib import Path
+import tempfile
+import appspace
+import desktop
+import managed
+
+# Test the real managed-copy path and trust reads without enrolling or installing anything.
+source = desktop.CURRENT.resolve(strict=True)
+with tempfile.TemporaryDirectory(dir=desktop.ROOT) as tmp:
+    work = Path(tmp)
+    managed.copy_disk(work, source)
+    if (work / appspace.DISK).samefile(source / appspace.DISK):
+        raise ValueError("Managed test reused its source")
+    policy = json.loads(managed.read_trust(work, appspace.POLICY))
+    if not isinstance(policy, dict) or not managed.read_trust(work, appspace.READER):
+        raise ValueError("Missing managed publisher policy or reader")
+print("PASS: independent managed copy and offline Thor policy access")
+PY
+)
+[[ "$(readlink -e "$root/current")" == "$original" && "$(readlink "$root/previous" || true)" == "$previous" ]]
+printf '%s\n' "$lab" > "$lab/trial.path"
+mv -T "$lab/trial.path" "$root/appspace-forge.path"
+echo "PASS: paired rebuild. Original desktop and rollback pointers unchanged."
+echo "Launching the trial desktop. Shut down using Close in the Dock."
+exec 9>&-
+"$forge" run --gallery 2>&1 | tee "$lab/gallery.log"
+echo "Trial saved at $lab"

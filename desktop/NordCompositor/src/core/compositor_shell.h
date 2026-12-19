@@ -16,6 +16,7 @@
 #include "compositor/output.h"
 #include "core/compositor_options.h"
 #include "core/main_loop.h"
+#include "core/startup_notification.h"
 #include "cursor/cursor.h"
 #include "cursor/output_cursor_router.h"
 #include "cursor/preferences.h"
@@ -206,6 +207,8 @@ private:
     };
 
     const CompositorOptions m_options;
+    StartupNotification m_startupNotification;
+    bool updateStartupNotification(bool succeeded);
 
     // Declared first so they outlive everything holding GL resources.
     std::unique_ptr<backend::LibseatSession> m_session;

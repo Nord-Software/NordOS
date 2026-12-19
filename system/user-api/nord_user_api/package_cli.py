@@ -182,7 +182,7 @@ def prepare(bundle, installer):
     }
 
 
-def publish(transaction, approved_digest):
+def publish(transaction, approved_digest, *, reflink=False):
     api = UserAPI(application_space=SPACE)
 
     destination = publish_snapshot(
@@ -193,7 +193,8 @@ def publish(transaction, approved_digest):
         registered_ids=(
             reserved_identities(api)
             | retired_identities(RETIRED)
-        )
+        ),
+        reflink=reflink,
     )
 
     receipt = verify_published(destination)

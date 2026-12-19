@@ -6,7 +6,7 @@ Software installation, publication, and application discovery.
 ## Usage
 
 ```sh
-./forge test-software /path/to/package.npkg \
+./forge test-software /path/to/artifacts \
     --sha256 ARTIFACT_SHA256 \
     --publisher-key-sha256 PUBLISHER_KEY_SHA256
 ```

@@ -27,6 +27,9 @@ public:
     // displays get defaults.
     void start();
 
+    // A completed operation can already have another probe queued.
+    bool settling() const { return m_pending || m_running; }
+
     base::Signal<bool> reconciled;
 
 private:

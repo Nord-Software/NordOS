@@ -23,20 +23,36 @@ def require(value, message):
 
 def validate(record, digest, key):
     """Pin both identities independently of the transfer directory's contents."""
+    filename = standalone(record, digest, key, APP)
+    manifest = record["manifest"]
+    require(manifest["package"] == APP and manifest["applications"] == [APP],
+            "Expected Nord Software")
+    return filename
+
+
+def standalone(record, digest, key, publisher):
+    """Validate the same standalone native package profile on both sides of the VM."""
     manifest = record["manifest"]
     version = manifest["version"]
-    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}", version)
+    package = manifest["package"]
+    apps = manifest["applications"]
+    require(isinstance(apps, list) and len(apps) == 1
+            and all(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name)
+                    for name in (publisher, package, apps[0]))
+            and isinstance(version, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}", version)
+            and len(f"{package}-{version}-x86_64") <= 201
+            and type(manifest["formatVersion"]) is int
             and manifest == {
-                "formatVersion": 1, "package": APP, "version": version, "publisher": APP,
+                "formatVersion": 1, "package": package, "version": version, "publisher": publisher,
                 "type": "application", "architecture": "x86_64", "environment": "nordos",
-                "dependencies": {}, "applications": [APP],
-            }, "Expected a standalone x86_64 Nord Software application")
+                "dependencies": {}, "applications": apps,
+            }, "Expected one standalone native x86_64 application")
     require(record["integrityVerified"] is True and record["authenticated"] is True
             and record["installationAuthorized"] is False
             and record["signatureAlgorithm"] == "Ed25519"
             and record["artifactSha256"] == digest and record["publisherKeySha256"] == key,
-            "Nord Software package or key does not match the requested SHA-256")
-    return f"{APP}-{version}-x86_64.npkg"
+            "Application package or key does not match the requested SHA-256")
+    return f"{package}-{version}-x86_64.npkg"
 
 
 def authenticate(folder, digest, key):

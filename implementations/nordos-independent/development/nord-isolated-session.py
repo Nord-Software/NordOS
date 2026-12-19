@@ -36,6 +36,7 @@ startup.add_argument("--launch-application", metavar="ID",
                      help="Start a registered application through the User API in place of the gallery")
 parser.add_argument("--desktop-user", default="nordtest",
                     help="Account selected by the development session authority")
+parser.add_argument("--installation-admin", help="Separate PAM account for one request")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument(
     "--exit-with-shell", action="store_true",
@@ -45,11 +46,28 @@ mode.add_argument(
     "--review-installations", action="store_true",
     help="Review pending Heimdall requests for this session using PAM",
 )
+mode.add_argument("--review-request", help="Review one Heimdall request and end the session")
 mode.add_argument(
     "--broker-preview", action="store_true",
     help="Test Install and Publish decisions using dummy input only",
 )
+mode.add_argument(
+    "--dependency-preview", action="store_true",
+    help="Test the protected library review with sample data and dummy digits only",
+)
 options = parser.parse_args()
+if options.dependency_preview and not options.no_gallery:
+    parser.error("Use --no-gallery with the dependency preview")
+previewing = options.broker_preview or options.dependency_preview
+if (options.review_request is None) != (options.installation_admin is None):
+    parser.error("--review-request and --installation-admin must be used together")
+if options.review_request is not None and (
+    not re.fullmatch("[0-9a-f]{32}", options.review_request)
+    or not re.fullmatch("[A-Za-z_][A-Za-z0-9_.-]{0,63}", options.installation_admin)
+    or not options.no_gallery
+):
+    parser.error("A single review requires --no-gallery and valid request and administrator identities")
+reviewing = options.review_installations or options.review_request is not None
 if options.launch_application is not None and not re.fullmatch(
     r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", options.launch_application
 ):
@@ -70,14 +88,27 @@ if (
     raise SystemExit("Invalid isolated session accounts.")
 
 desktop_groups = []
-if options.review_installations:
+review_args = []
+if reviewing:
     request_group = grp.getgrnam("nord-app-request").gr_gid
+    admin_group = grp.getgrnam("nord-admin").gr_gid
     groups = os.getgrouplist(desktop.pw_name, desktop.pw_gid)
-    if request_group not in groups:
+    if request_group <= 0 or admin_group <= 0 or request_group == admin_group or request_group not in groups:
         raise SystemExit("This desktop cannot submit installation requests.")
-    if grp.getgrnam("nord-admin").gr_gid not in groups:
+    if options.review_request is not None:
+        administrator = pwd.getpwnam(options.installation_admin)
+        if (administrator.pw_uid in (0, desktop.pw_uid, authority.pw_uid)
+                or administrator.pw_gid == 0 or admin_group in groups
+                or administrator.pw_name != options.installation_admin
+                or admin_group not in os.getgrouplist(administrator.pw_name, administrator.pw_gid)):
+            raise SystemExit("Expected a separate installation administrator.")
+        review_args = ["--request-id", options.review_request,
+                       "--administrator-uid", str(administrator.pw_uid)]
+    elif admin_group not in groups:
         raise SystemExit("This desktop cannot authorize installations.")
-    desktop_groups.append(request_group)
+    else:
+        # A single review already has a queued request. Its Shell needs no submission rights.
+        desktop_groups.append(request_group)
 
 processes = []
 
@@ -109,6 +140,39 @@ def preview(channel, shell):
         if channel.recv(len(result) + 1) != result:
             raise RuntimeError("Unexpected authorization preview response")
         print(f"PASS: {action} {expected}, nonce and digest matched", flush=True)
+
+
+def dependency_preview(channel, shell):
+    """Fixed data on the dedicated preview channel. No credential fd or PAM."""
+    libraries = ("audio", "canvas", "color", "document", "font", "image", "layout", "text")
+    channel.settimeout(100)
+    for operation, expected in (("Install", "approved"), ("Publish", "cancelled")):
+        account = session_account(shell)
+        nonce = secrets.token_hex(32)
+        installing = operation == "Install"
+        rows = []
+        for i, name in enumerate(libraries):
+            kind = ("install" if i % 2 == 0 else "reuse") if installing else "private"
+            rows.extend([kind, "sample-" + name, "1.0." + str(i),
+                         hashlib.sha256(name.encode("ascii")).hexdigest()])
+        fields = [account.pw_name, operation, "sample-editor", "forge-preview", "1.0",
+                  "sample-editor", hashlib.sha256(b"sample-editor").hexdigest(),
+                  "install" if installing else "private", hashlib.sha256(operation.encode()).hexdigest(),
+                  str(len(libraries)), *rows]
+        body = "\n".join(fields)
+        digest = hashlib.sha256((nonce + "\n" + body).encode("ascii")).hexdigest()
+        packet = f"NORD-AUTH-PREVIEW-3\n{nonce}\n{digest}\n{body}".encode("ascii")
+        result = f"NORD-AUTH-PREVIEW-RESULT-3\n{nonce}\n{digest}\n{operation}\n{expected}".encode("ascii")
+        if channel.send(packet) != len(packet):
+            raise RuntimeError("Incomplete library preview")
+        reply, _, flags, _ = channel.recvmsg(len(result) + 1)
+        if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC) or not reply:
+            raise RuntimeError(f"{operation} preview channel closed or response truncated")
+        if reply != result:
+            if reply == result.rsplit(b"\n", 1)[0] + b"\ncancelled":
+                raise RuntimeError(f"{operation} preview cancelled, timed out, or could not display")
+            raise RuntimeError(f"Unexpected {operation} preview response, expected {expected}")
+        print(f"PASS  {operation} preview {expected}, nonce and digest matched", flush=True)
 
 
 def launch(command, account, environment, groups=(), **options):
@@ -303,11 +367,11 @@ try:
         try:
             arguments = []
             inherited = [ready.fileno(), server.fileno()]
-            if options.broker_preview or options.review_installations:
+            if previewing or reviewing:
                 broker, endpoint = socket.socketpair(
                     socket.AF_UNIX, socket.SOCK_SEQPACKET
                 )
-                if options.broker_preview:
+                if previewing:
                     arguments = ["--authorization-preview", "--authorization-broker-fd"]
                 else:
                     arguments = ["--protected-authorization-fd"]
@@ -435,16 +499,20 @@ try:
             flush=True,
         )
 
+        if options.dependency_preview:
+            dependency_preview(broker, shell)
+            raise SystemExit(0)
+
         if options.broker_preview:
             preview(broker, shell)
             broker.close()
 
-        if options.review_installations:
+        if reviewing:
             account = session_account(shell)
             reviewer = subprocess.Popen(
                 [
                     "/usr/bin/heimdall", "review-session-installations",
-                    str(account.pw_uid), str(broker.fileno()),
+                    str(account.pw_uid), str(broker.fileno()), *review_args,
                 ],
                 pass_fds=(broker.fileno(),),
                 cwd="/",
@@ -458,9 +526,14 @@ try:
                 if shell.poll() is not None:
                     raise RuntimeError("Protected session ended")
                 if reviewer is not None and reviewer.poll() is not None:
+                    if options.review_request is not None:
+                        raise SystemExit(reviewer.returncode)
                     print("Installation review unavailable", flush=True)
                     reviewer = None
                 time.sleep(0.2)
+
+            if options.review_request is not None:
+                raise RuntimeError("Compositor exited during protected review")
 
         if options.exit_with_shell:
             while compositor.poll() is None:

@@ -1,5 +1,6 @@
 """Protected native application publication preparation."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -53,8 +54,13 @@ def validate_source(info, owner, directory=False):
         )
 
 
+def clone_into(source_fd, target_fd):
+    """Strict Linux FICLONE. A requested clone must succeed on this filesystem."""
+    fcntl.ioctl(target_fd, getattr(fcntl, "FICLONE", 0x40049409), source_fd)
+
+
 def copy_tree(source, destination, owner,
-              inventory, budget, prefix="", depth=0):
+              inventory, budget, prefix="", depth=0, *, reflink=False):
     """Copy bytes into a separate protected snapshot.
 
     Source traversal never follows symbolic links.
@@ -117,7 +123,7 @@ def copy_tree(source, destination, owner,
                 copy_tree(
                     descriptor, target, owner,
                     inventory, budget, relative,
-                    depth + 1
+                    depth + 1, reflink=reflink
                 )
 
                 continue
@@ -131,6 +137,10 @@ def copy_tree(source, destination, owner,
             size = 0
 
             with target.open("xb") as output:
+                if reflink:
+                    if opened.st_size > MAX_BYTES - budget["bytes"]:
+                        raise PublicationError("Package size limit exceeded.")
+                    clone_into(descriptor, output.fileno())
                 while True:
                     block = os.read(
                         descriptor, 1024 * 1024
@@ -148,7 +158,8 @@ def copy_tree(source, destination, owner,
                         )
 
                     digest.update(block)
-                    output.write(block)
+                    if not reflink:
+                        output.write(block)
 
                 output.flush()
                 os.fchmod(output.fileno(), mode)
@@ -247,7 +258,7 @@ def validate_native_manifest(payload):
 
 
 def prepare_snapshot(staging, bundle, quarantine,
-                     installer_uid):
+                     installer_uid, *, reflink=False):
     """Prepare, but never publish, a package transaction.
 
     Staging and quarantine are trusted configuration paths.
@@ -317,7 +328,7 @@ def prepare_snapshot(staging, bundle, quarantine,
 
             copy_tree(
                 source, payload,
-                installer_uid, inventory, budget
+                installer_uid, inventory, budget, reflink=reflink
             )
 
             identity = validate_native_manifest(payload)

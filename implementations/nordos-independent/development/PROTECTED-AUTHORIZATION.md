@@ -143,3 +143,12 @@ lacked the native accelerated graphics payload and the in-guest C build tools.
 The protocol probe was cross-compiled with the independent SDK and exercised
 as a signed application. QEMU used software rendering and occasionally reported
 input lag. The prompt supports a single PAM password exchange.
+
+## Separate administrator for a single request
+
+For the managed development desktop, follow the
+[Forge installation procedure](../tests/managed-install.md).
+The privileged launcher accepts `--review-request ID --installation-admin NAME`
+together with `--no-gallery`. This mode keeps an unprivileged desktop and
+selects the PAM account independently. It only processes the named request
+and ends the protected session when that request finishes.

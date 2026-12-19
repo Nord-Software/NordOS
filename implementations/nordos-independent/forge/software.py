@@ -42,17 +42,21 @@ if [[ "$2" == remove || "$2" == provision ]]; then
 else
     cmdline+=" systemd.wants=nord-software-test.service"
 fi
+volume=()
+if [[ -f vm/application-space.raw ]]; then
+    volume=(-drive if=virtio,format=raw,file=vm/application-space.raw)
+fi
 exec "${qemu[@]}" "${display[@]}" -kernel vm/kernel -append "$cmdline" \
     -drive if=virtio,format=qcow2,file=vm/nordos.qcow2 \
-    -drive if=virtio,format=raw,readonly=on,file=software.tar
+    -drive if=virtio,format=raw,readonly=on,file=software.tar "${volume[@]}"
 """
 
 
-def transfer(work, thor, args):
+def snapshot_inputs(work, thor, args, publisher):
     """Snapshot a fixed set of files, authenticate that snapshot, then transfer it."""
-    pins = dict(artifact=args.sha256, key=args.publisher_key_sha256, replace=args.replace_sha256)
-    for item in pins.values():
-        require(item is None or re.fullmatch("[0-9a-f]{64}", item), "Expected a SHA-256 digest")
+    for item in (args.sha256, args.publisher_key_sha256):
+        require(re.fullmatch("[0-9a-f]{64}", item), "Expected a SHA-256 digest")
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", publisher), "Invalid publisher")
     directory = Path(args.artifacts).resolve(strict=True)
     found = list(directory.glob("*.npkg"))
     require(len(found) == 1, "Select a directory with one .npkg")
@@ -70,9 +74,17 @@ def transfer(work, thor, args):
     env.pop("PYTHONHOME", None)
     report = json.loads(subprocess.check_output([
         thor, "verify", snapshot / "package.npkg", "--signature", snapshot / "package.npkg.sig",
-        "--public-key", snapshot / "publisher.pem", "--publisher", APP, "--architecture", "x86_64",
+        "--public-key", snapshot / "publisher.pem", "--publisher", publisher, "--architecture", "x86_64",
     ], cwd=thor.parent, env=env))
-    require(validate(report, pins["artifact"], pins["key"]) == package.name,
+    return snapshot, package.name, report
+
+
+def transfer(work, thor, args):
+    pins = dict(artifact=args.sha256, key=args.publisher_key_sha256, replace=args.replace_sha256)
+    require(args.replace_sha256 is None or re.fullmatch("[0-9a-f]{64}", args.replace_sha256),
+            "Expected a SHA-256 digest")
+    snapshot, filename, report = snapshot_inputs(work, thor, args, APP)
+    require(validate(report, pins["artifact"], pins["key"]) == filename,
             "Package filename and signed version disagree")
     (snapshot / "expected.json").write_text(json.dumps(pins))
     with tarfile.open(work / "software.tar", "w", format=tarfile.USTAR_FORMAT) as tar:
@@ -83,7 +95,7 @@ def transfer(work, thor, args):
                 info = tarfile.TarInfo(path.name)
                 info.size = os.fstat(data.fileno()).st_size
                 tar.addfile(info, data)
-    print(f"PASS: Verified {package.name} ({args.sha256})", flush=True)
+    print(f"PASS: Verified {filename} ({args.sha256})", flush=True)
 
 
 def prepare(desktop, work, image, provision_admin=False):
@@ -254,8 +266,12 @@ def run(desktop, args):
         image = (Path(args.image) if args.image else active / "nordos.qcow2").resolve(strict=True)
         require(image.is_file() and sys.stdin.isatty(), "Expected a qcow2 and an interactive terminal")
 
+        import appspace
+
         def originals():
-            return (identity(image), desktop.CURRENT.resolve(), desktop.PREVIOUS.resolve(),
+            return (identity(image), appspace.identity(image.parent),
+                    appspace.identity(active) if active else (),
+                    desktop.CURRENT.resolve(), desktop.PREVIOUS.resolve(),
                     identity(active / "nordos.qcow2") if active else None)
 
         before = originals()

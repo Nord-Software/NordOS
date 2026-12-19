@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import appspace
 from sources import LOCK, OS, PROJECTS, REQUIRED, checkout, git, revision
 
 BUILD = Path(os.environ["NORD_FORGE_ROOT"])
@@ -63,7 +64,10 @@ def desktop_changes(directory, build=BUILD):
         if (not (repo / ".git").exists() or revision(repo) != record.get(name)
                 or git(repo, "status", "--porcelain")):
             changes.append(name)
+    value = appspace.identify(directory)
     for name, path in FILES.items():
+        if name == "kernel" and value:
+            path = BASE / "images/nordos-appspace-kernel"
         if path.is_relative_to(BUILD):
             path = build / path.relative_to(BUILD)
         if not path.is_file() or digest(path) != record.get(name):
@@ -92,7 +96,7 @@ def verify(directory):
     disk = directory / "nordos.qcow2"
     subprocess.run(["qemu-img", "check", "-q", "-f", "qcow2", disk], check=True)
     info = disk.stat()
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) + appspace.identity(directory)
 
 
 def switch(new, old):
@@ -101,25 +105,44 @@ def switch(new, old):
         if os.path.lexists(link) and not link.is_symlink():
             raise ValueError(f"Refusing to replace existing directory or file {link}")
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        for link, destination in ((PREVIOUS, old), (CURRENT, new)):
-            if destination:
-                staging = Path(tmp) / link.name
-                staging.symlink_to(os.path.relpath(destination, ROOT))
-                staging.replace(link)
+        # Stage both links before moving either. Preserve the old rollback target
+        # if the final rename fails (including on the first managed deployment).
+        current = Path(tmp) / "current"
+        current.symlink_to(os.path.relpath(new, ROOT))
+        backup = Path(tmp) / "saved"
+        if old:
+            previous = Path(tmp) / "previous"
+            previous.symlink_to(os.path.relpath(old, ROOT))
+            if PREVIOUS.is_symlink():
+                backup.symlink_to(os.readlink(PREVIOUS))
+            previous.replace(PREVIOUS)
+        try:
+            current.replace(CURRENT)
+        except OSError:
+            if old:
+                if backup.is_symlink():
+                    backup.replace(PREVIOUS)
+                else:
+                    PREVIOUS.unlink()
+            raise
     print(f"Active desktop: {new}")
     if old:
         print(f"Previous desktop: {old}")
 
 
-def deploy(rebuild=False):
+def deploy(rebuild=False, *, btrfs=False):
     original = selected()
     old = original.resolve(strict=True) if original else None
     before = verify(old) if old else None
     subprocess.run([OS / "forge", "test"], check=True)
-    if old and not rebuild and not desktop_changes(old) and not os.environ.get("NORD_SESSION_UPDATE"):
+    previous_uuid = appspace.identify(old) if old else None
+    migrate = btrfs and not previous_uuid
+    if (old and not rebuild and not migrate and not desktop_changes(old)
+            and not os.environ.get("NORD_SESSION_UPDATE")):
         print("Desktop matches the build record. Keeping the current disk.")
         return
     env = os.environ.copy()
+    env["NORD_MIGRATE_APPSPACE"] = "migrate" if migrate else "keep"
     if old:
         env["NORD_VM_IMAGE"] = str(old / "nordos.qcow2")
     generation = Path(tempfile.mkdtemp(prefix="desktop-", dir=ROOT))
@@ -128,6 +151,9 @@ def deploy(rebuild=False):
     try:
         subprocess.run([SCRIPTS / "stage-desktop", "--create-vm"], env=env, check=True)
         verify(new)
+        value = appspace.identify(new)
+        if (btrfs and not value) or (previous_uuid and previous_uuid != value):
+            raise ValueError("Deployment did not preserve the requested Application Space")
         if old and (before != verify(old) or original.resolve(strict=True) != old):
             raise ValueError("Source VM changed during deployment. Keeping the original active.")
         switch(new, old)

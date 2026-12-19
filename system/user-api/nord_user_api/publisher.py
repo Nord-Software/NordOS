@@ -18,6 +18,7 @@ from .publication import (
     MAX_ENTRIES,
     MAX_DEPTH,
     validate_native_manifest,
+    clone_into,
 )
 
 
@@ -322,9 +323,23 @@ def canonical_manifest(payload, destination, identity):
     path.chmod(0o444)
 
 
+def _clone_snapshot_file(source, destination):
+    """Clone a verified regular file without copying source xattrs or ACLs."""
+    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as src, open(destination, "xb") as dst:
+        info = os.fstat(src.fileno())
+        mode = stat.S_IMODE(info.st_mode)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or mode not in (0o444, 0o555)):
+            raise PublicationError("Unsafe snapshot clone source.")
+        clone_into(src.fileno(), dst.fileno())
+        os.fchmod(dst.fileno(), mode)
+    return destination
+
+
 def publish_snapshot(quarantine, applications,
                      transaction, approved_digest,
-                     registered_ids=(), owner=0):
+                     registered_ids=(), owner=0, *, reflink=False):
     """Publish a new application after explicit digest approval.
 
     No existing installation can be overwritten.
@@ -404,8 +419,10 @@ def publish_snapshot(quarantine, applications,
         shutil.copytree(
             source,
             payload,
-            copy_function=shutil.copy
+            copy_function=_clone_snapshot_file if reflink else shutil.copy
         )
+        if reflink:
+            verify_inventory(payload, receipt, owner)
 
         canonical_manifest(
             payload, destination, identity

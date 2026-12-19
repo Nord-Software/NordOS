@@ -1,6 +1,9 @@
 #!/bin/sh
 # This runs inside the cloned Thor VM only, before the desktop starts.
 set -eu
+if [ -f appspace.uuid ]; then
+    python3 -IB appspace_guest.py check "$(cat appspace.uuid)"
+fi
 tar -C / -xf session.tar
 cp compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
@@ -50,8 +53,8 @@ fi
 su -s /bin/sh nordtest -c 'nord-user-api discover'
 
 if [ -f prepare ]; then
-    # The persistent guest needs neither a second disk nor a one-shot update
-    # on later boots. Keep the existing isolated account and seat policy.
+    # The update archive is transient. A Btrfs Application Space, when present,
+    # remains attached on later boots and is mounted by filesystem UUID.
     cat >/etc/systemd/system/nord-development-desktop.service <<'UNIT'
 [Unit]
 Description=NordOS isolated development desktop

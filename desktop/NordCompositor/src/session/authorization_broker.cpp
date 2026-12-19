@@ -40,42 +40,6 @@ bool privateSocket(int fd, int expectedType)
     return true;
 }
 
-bool hex(const std::string &value, size_t length)
-{
-    return value.size() == length && value.find_first_not_of("0123456789abcdef") == std::string::npos;
-}
-
-bool printable(const std::string &value, size_t limit)
-{
-    return !value.empty() && value.size() <= limit
-            && std::all_of(value.begin(), value.end(), [](unsigned char c) {
-                   return c >= 32 && c <= 126;
-               });
-}
-
-bool identifier(const std::string &value, bool version = false)
-{
-    return !value.empty() && value.size() <= 128
-            && std::all_of(value.begin(), value.end(), [version](unsigned char c) {
-                   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                           || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
-                           || (version && c == '+');
-               });
-}
-
-std::vector<std::string> split(const std::string &packet)
-{
-    std::vector<std::string> fields;
-    size_t start = 0;
-    for (;;) {
-        const auto end = packet.find('\n', start);
-        fields.push_back(packet.substr(start, end - start));
-        if (end == std::string::npos)
-            return fields;
-        start = end + 1;
-    }
-}
-
 // Take ownership of every delivered descriptor even on a rejected packet.
 bool receiveCredential(msghdr &message, ScopedFd &credential)
 {
@@ -121,7 +85,10 @@ bool AuthorizationBroker::start()
         return false;
 
     m_timeout.setSingleShot(true);
-    m_timeout.onTimeout = [this] { respond(false); };
+    m_timeout.onTimeout = [this] {
+        CF_INFO(cfWayland) << "Authorization request timed out";
+        respond(false);
+    };
     m_watch = m_loop.watch(m_channel.get(), EPOLLIN, [this](uint32_t events) {
         if (events & (EPOLLERR | EPOLLHUP))
             disconnect();
@@ -139,7 +106,7 @@ bool AuthorizationBroker::start()
 
 void AuthorizationBroker::receive()
 {
-    std::array<char, 1024> packet {};
+    std::array<char, kMaxAuthorizationPacket> packet {};
     alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] {};
     iovec data {packet.data(), packet.size()};
     msghdr message {};
@@ -157,35 +124,23 @@ void AuthorizationBroker::receive()
         return;
     }
 
-    const auto fields = split(std::string(packet.data(), size_t(length)));
-    if (fields.size() != (m_preview ? 6u : 8u)
-        || fields[0] != (m_preview ? "NORD-AUTH-PREVIEW-1" : "NORD-AUTH-REQUEST-2")
-        || !hex(fields[1], m_preview ? 32 : 64) || !hex(fields[2], 64)
-        || !printable(fields[3], 64) || (fields[4] != "Install" && fields[4] != "Publish")
-        || (m_preview && (!printable(fields[5], 80) || credential.isValid()))
-        || (!m_preview && (!identifier(fields[3]) || !identifier(fields[5])
-                          || !identifier(fields[6]) || !identifier(fields[7], true)
-                          || !privateSocket(credential.get(), SOCK_STREAM)))) {
+    auto request = decodeAuthorization(std::string_view(packet.data(), size_t(length)), m_preview);
+    if (!request || (m_preview ? credential.isValid()
+                              : !privateSocket(credential.get(), SOCK_STREAM))) {
         disconnect();
         return;
     }
-
-    m_response = (m_preview ? "NORD-AUTH-RESULT-1\n" : "NORD-AUTH-RESULT-2\n")
-            + fields[1] + "\n" + fields[2] + "\n";
-    if (!m_preview)
-        m_response += fields[4] + "\n";
-
-    AuthorizationDetails details {fields[3], fields[4], fields[5],
-                                  m_preview ? "" : fields[6], m_preview ? "" : fields[7], m_preview};
+    m_response = std::move(request->response);
     if (m_session.state() != SessionState::Active) {
         respond(false);
         return;
     }
     auto *secure = m_session.secureContainer();
-    secure->setAuthorizationRequest(std::move(details), &m_keyboard);
+    secure->setAuthorizationRequest(std::move(request->details), &m_keyboard);
     m_credential = std::move(credential);
     m_pending = m_session.beginAuthorization(m_preview);
     if (!m_pending || !secure->hasAuthorizationPanel()) {
+        CF_INFO(cfWayland) << "Authorization could not create a protected panel";
         respond(false);
         return;
     }
@@ -199,10 +154,18 @@ void AuthorizationBroker::checkDecision()
     if (!m_pending)
         return;
     auto *secure = m_session.secureContainer();
-    if (!m_session.authorizing() || !secure->hasAuthorizationPanel()
-        || std::chrono::steady_clock::now() >= m_deadline) {
+    if (!m_session.authorizing()) {
+        CF_INFO(cfWayland) << "Authorization interrupted by a session change";
+        respond(false);
+    } else if (!secure->hasAuthorizationPanel()) {
+        CF_INFO(cfWayland) << "Authorization lost the protected panel";
+        respond(false);
+    } else if (std::chrono::steady_clock::now() >= m_deadline) {
+        CF_INFO(cfWayland) << "Authorization deadline reached";
         respond(false);
     } else if (auto decision = secure->takeAuthorizationDecision()) {
+        if (!*decision)
+            CF_INFO(cfWayland) << "Authorization cancelled from the protected panel";
         respond(*decision);
     }
 }

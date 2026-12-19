@@ -71,7 +71,15 @@ def main():
     for command in (info, sync_cmd, update):
         command.add_argument("--all", action="store_true", help="include installed apps and other Nord projects")
     deploy = commands.add_parser("deploy", help="test and deploy a copy of the desktop from local sources")
+    deploy.add_argument("--btrfs", action="store_true", help="migrate Application Space on a new generation")
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
+    pam = commands.add_parser("test-dependency-pam", allow_abbrev=False,
+                              help="test signed installation with a disposable administrator")
+    pam.add_argument("--install-viewer", action="store_true",
+                     help="also install the viewer with two more approvals and launch both on reboot")
+    commands.add_parser("test-dependency-review", help="build and preview the protected library review on a private disk")
+    commands.add_parser("test-protected-dependencies", help="exercise administrative install and removal on a disposable Btrfs desktop")
+    commands.add_parser("test-dependencies", help="verify native libraries across two disposable Btrfs boots")
     lifecycle = commands.add_parser("test-lifecycle", help="test Nord Write on a disposable desktop copy")
     lifecycle.add_argument("--graphical", action="store_true", help="review the reinstall in the protected desktop")
     software = commands.add_parser("test-software", help="review signed Nord Software on a disposable VM")
@@ -86,6 +94,23 @@ def main():
         help="Provision administrative access inside the disposable VM only",
     )
     software.add_argument("--check-only", action="store_true", help="verify transfer inputs without starting QEMU")
+    admin = commands.add_parser("configure-admin", help="create a separate PAM administrator on a desktop copy")
+    admin.add_argument("admin", help="new account name, with no login shell or desktop")
+    install = commands.add_parser("install", help="review a signed native application on a desktop copy")
+    enroll = commands.add_parser("enroll-publisher", allow_abbrev=False,
+                                 help="preview a scoped application signing grant on a desktop copy")
+    for command in (install, enroll):
+        command.add_argument("artifacts", help="directory containing one .npkg, its .sig and publisher.pem")
+        command.add_argument("--publisher", required=True)
+        command.add_argument("--sha256", required=True)
+        command.add_argument("--publisher-key-sha256", required=True)
+    enroll.add_argument("--policy-sha256", required=True, help="expected hash of the current guest policy")
+    enroll.add_argument("--approve-sha256", help="review and apply this exact proposed policy interactively")
+    enroll.set_defaults(admin=None)
+    install.add_argument("--library", action="append", nargs=2, default=[], metavar=("ARCHIVE", "SHA256"),
+                         help="supply a missing native .npkg and its digest, repeat for each missing library")
+    install.add_argument("--admin", help="separate PAM administrator for Install and Publish")
+    install.add_argument("--check-only", action="store_true", help="test package and guest trust on a disposable copy")
     commands.add_parser("rollback", help="swap the active and previous desktops")
     commands.add_parser("run", help="start the active desktop").add_argument("--gallery", action="store_true")
     preview = commands.add_parser("preview", help="boot a disposable desktop")
@@ -103,6 +128,8 @@ def main():
     ]:
         commands.add_parser(name, help=help_text)
     args = parser.parse_args()
+    if args.command == "install" and not args.check_only and not args.admin:
+        install.error("--admin is required for installation")
     here = LOCK.parent
     sdk = here.parent / "development/nord-dev"
     if args.command == "check":
@@ -138,7 +165,22 @@ def main():
             subprocess.run([OS / "forge", "check"], check=True)
         return
     with desktop.exclusive():
-        if args.command == "test-software":
+        if args.command in ("configure-admin", "install", "enroll-publisher"):
+            from managed import run
+            run(desktop, args)
+        elif args.command == "test-dependency-pam":
+            from dependency_pam import run
+            run(desktop, install_viewer=args.install_viewer)
+        elif args.command == "test-dependency-review":
+            from review_preview import run
+            run(desktop)
+        elif args.command == "test-protected-dependencies":
+            from dependencies import run
+            run(desktop, protected=True)
+        elif args.command == "test-dependencies":
+            from dependencies import run
+            run(desktop)
+        elif args.command == "test-software":
             from software import run
             run(desktop, args)
         elif args.command == "test-lifecycle":
@@ -149,7 +191,7 @@ def main():
         elif args.command == "rollback":
             desktop.rollback()
         elif args.command == "deploy":
-            desktop.deploy(args.rebuild)
+            desktop.deploy(args.rebuild, btrfs=args.btrfs)
         elif args.command == "update":
             if args.offline and args.all:
                 parser.error("--all requires an online sync")

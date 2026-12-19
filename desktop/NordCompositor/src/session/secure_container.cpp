@@ -29,6 +29,7 @@
 #include <linux/input-event-codes.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <string_view>
 #include <sys/stat.h>
@@ -360,6 +361,7 @@ public:
         : Node("protected-credential-panel")
         , m_decision(std::move(decision))
         , m_preview(request.preview)
+        , m_review(!request.entries.empty())
         , m_keyboard(keyboard)
     {
         setExcludedFromCapture(true);
@@ -371,23 +373,26 @@ public:
         auto content = std::make_unique<AuthorizationContent>();
 
         const double inner = width - 48;
-        auto *title = content->addChild<ui::Label>(m_preview ? "Authorization preview"
-                                                              : request.operation + " application");
+        const std::string heading = m_preview
+                ? (m_review ? request.operation + " preview    /    Dummy input only"
+                            : std::string("Authorization preview"))
+                : request.operation + " application";
+        auto *title = content->addChild<ui::Label>(heading);
         title->setFontSize(20);
         title->setWeight(600);
         title->setGeometry({24, 20, inner, 32});
 
         const std::string identity = request.account.empty() ? "Development session"
-                : "Current account   " + request.account;
+                : (m_preview ? "Preview account   " : "Administrator   ") + request.account;
         auto *account = content->addChild<ui::Label>(identity);
         account->setGeometry({24, 60, inner, 24});
 
-        const std::string description = m_preview
+        const std::string description = m_preview && !m_review
                 ? (request.application.empty() ? "Test protected input"
                                                : request.operation + "   " + request.application)
                         + std::string("\nEnter four digits to test this prompt.")
                 : "Application   " + request.application + "\nPublisher   " + request.publisher
-                        + "\nVersion   " + request.version;
+                        + "\nVersion   " + request.version + (m_review ? "      x86_64" : "");
         auto *instructions = content->addChild<ui::Label>(description);
         instructions->setWrap(true);
         instructions->setWrapAnywhere(true);
@@ -432,6 +437,7 @@ public:
         auto *authorize = content->addChild<ui::DialogButton>(
                 m_preview ? "Test authorization" : request.operation, true);
 
+        m_submit = authorize;
         authorize->setGeometry({
             double(width - 204),
             double(height - 64),
@@ -448,6 +454,33 @@ public:
             submit();
         };
 
+        ui::Label *summary = nullptr;
+        if (m_review) {
+            summary = content->addChild<ui::Label>(request.summary);
+            summary->setFontSize(13);
+            summary->setWeight(600);
+            summary->setWrap(true);
+            summary->setWrapAnywhere(true);
+            account->setFontSize(13);
+            m_status->setFontSize(13);
+            m_rows = content->addChild<ui::Label>();
+            m_rows->setFontSize(13);
+            m_rows->setWrap(true);
+            m_rows->setWrapAnywhere(true);
+            m_rows->setVerticallyCentered(false);
+            m_counter = content->addChild<ui::Label>();
+            m_counter->setFontSize(13);
+            m_back = content->addChild<ui::DialogButton>("Back");
+            m_next = content->addChild<ui::DialogButton>("Next");
+            m_back->onClicked = [this] { turnPage(false); };
+            m_next->onClicked = [this] { turnPage(true); };
+            m_finalHint = !m_preview ? "Enter your administrator password to continue."
+                    : request.operation == "Install" ? "Type 1234 and press Enter. Never enter a password."
+                                                     : "Press Escape to test cancellation. Do not enter a password.";
+            m_pageHint = m_preview && request.operation == "Publish" ? m_finalHint
+                    : "Review each page with Next or Page Down.";
+        }
+
         m_window->setContentView(std::move(content));
         m_window->setScale(scale);
         m_window->setSize({
@@ -457,7 +490,45 @@ public:
         m_window->setActive(true);
         m_window->setKeyboardFocus(true);
 
-        m_field->setFocus();
+        if (m_review) {
+            // Measure using the embedded window's actual scale. Never elide
+            // identities or let a library row cross the credential area.
+            const double info = std::ceil(instructions->heightForWidth(inner)) + 4;
+            const AuthorizationReviewLayout layout {width, height};
+            const bool compact = layout.compact(info);
+            const double nav = layout.navigationY(info);
+            const double room = layout.room(info);
+            if (compact) {
+                title->setFontSize(18);
+                title->setGeometry({24, 8, inner, 32});
+                account->setGeometry({24, 42, inner, 26});
+                instructions->setVisible(false);
+            } else {
+                instructions->setGeometry({24, 92, inner, info});
+            }
+            summary->setGeometry({24, nav, layout.summaryWidth(), 36});
+            m_counter->setGeometry({double(width - 268), nav, 80, 36});
+            m_back->setGeometry({double(width - 180), nav, 74, 36});
+            m_next->setGeometry({double(width - 98), nav, 74, 36});
+            m_rows->setGeometry({24, layout.rowsY(info), inner, room});
+            const bool headerFits = title->sizeHint().width <= inner && title->sizeHint().height <= 32
+                    && account->sizeHint().width <= inner && account->sizeHint().height <= (compact ? 26 : 24)
+                    && summary->heightForWidth(layout.summaryWidth()) <= 36;
+            const auto entries = layout.rows(info, description, request.entries);
+            m_fits = headerFits && m_pages.layout(entries, [&](const std::string &text) {
+                m_rows->setText(text);
+                return m_rows->heightForWidth(inner) + 4 <= room;
+            });
+            if (m_fits) {
+                showPage();
+            } else {
+                CF_INFO(cfCompositor) << "Authorization review did not fit. Width" << width
+                                      << "height" << height << "header fits" << headerFits
+                                      << "available row height" << room;
+            }
+        } else {
+            m_field->setFocus();
+        }
 
         m_texture = std::make_unique<toolkit::PanelTexture>(
                 m_window.get());
@@ -487,7 +558,10 @@ public:
     }
 
     bool fits() const { return m_fits; }
-    bool sendCredential(int fd) { return !m_preview && m_password.sendTo(fd); }
+    bool sendCredential(int fd)
+    {
+        return !m_preview && (!m_review || m_pages.ready()) && m_password.sendTo(fd);
+    }
 
     void key(uint32_t code, bool pressed)
     {
@@ -498,6 +572,15 @@ public:
                 cancelInput();
             return;
         }
+
+        if (m_review && (code == KEY_PAGEUP || code == KEY_PAGEDOWN)) {
+            if (pressed)
+                turnPage(code == KEY_PAGEDOWN);
+            return;
+        }
+        if (m_review && !m_pages.ready() && code != KEY_TAB
+            && code != KEY_ENTER && code != KEY_KPENTER)
+            return;
 
         ui::KeyEvent event;
         if (code == KEY_ENTER || code == KEY_KPENTER) {
@@ -587,11 +670,46 @@ protected:
         const bool dirty = m_dirty;
         m_dirty = false;
 
-        if (auto *texture = m_texture->texture(renderer, dirty))
+        if (auto *texture = m_texture->texture(renderer, dirty)) {
             renderer.drawTexture(texture, bounds, 1.0f);
+            if (m_review && dirty)
+                m_pages.painted();
+        }
     }
 
 private:
+    void showPage()
+    {
+        m_rows->setText(m_pages.current());
+        m_counter->setText(std::to_string(m_pages.index() + 1) + " / "
+                           + std::to_string(m_pages.count()));
+        const bool multiple = m_pages.count() > 1;
+        m_back->setVisible(multiple);
+        m_next->setVisible(multiple);
+        m_counter->setVisible(multiple);
+        m_back->setEnabled(m_pages.index() != 0);
+        m_next->setEnabled(!m_pages.last());
+        m_field->setEnabled(m_pages.last());
+        m_submit->setEnabled(m_pages.last());
+        m_status->setText(m_pages.last() ? m_finalHint : m_pageHint);
+        if (m_pages.last())
+            m_field->setFocus();
+        else
+            m_next->setFocus();
+        m_dirty = true;
+        if (m_texture)
+            notifyChanged();
+    }
+
+    void turnPage(bool forward)
+    {
+        if (m_done || !m_pages.move(forward))
+            return;
+        m_password.clear();
+        m_field->clear();
+        showPage();
+    }
+
     void cancelInput()
     {
         m_password.clear();
@@ -603,6 +721,8 @@ private:
 
     void submit()
     {
+        if (m_review && !m_pages.ready())
+            return;
         if (m_preview) {
             const bool valid = m_field->text().size() == 4;
             m_field->clear();
@@ -631,7 +751,16 @@ private:
 
     std::function<void(bool)> m_decision;
     bool m_preview;
+    bool m_review;
     const input::XkbTracker *m_keyboard;
+    AuthorizationPages m_pages;
+    std::string m_finalHint;
+    std::string m_pageHint;
+    ui::Label *m_rows = nullptr;
+    ui::Label *m_counter = nullptr;
+    ui::DialogButton *m_back = nullptr;
+    ui::DialogButton *m_next = nullptr;
+    ui::DialogButton *m_submit = nullptr;
     AuthorizationCredential m_password;
     bool m_done = false;
     bool m_fits = false;
@@ -784,11 +913,20 @@ void SecureContainer::rebuildAuthorizationPanel()
             ? m_outputs.front()
             : *primary;
 
-    const int width = std::min(m_request.preview ? 460 : 520, output.bounds.width() - 32);
-    const int height = m_request.preview ? 290 : 342;
-
-    if (width < 340 || output.bounds.height() < height + 32)
+    int width = std::min(m_request.preview ? 460 : 520, output.bounds.width() - 32);
+    int height = m_request.preview ? 290 : 342;
+    if (!m_request.entries.empty()) {
+        const auto layout = AuthorizationReviewLayout::forOutput(output.bounds.width(), output.bounds.height());
+        if (!layout) {
+            CF_INFO(cfCompositor) << "Display too small for authorization review. Width"
+                                  << output.bounds.width() << "height" << output.bounds.height();
+            return;
+        }
+        width = layout->width;
+        height = layout->height;
+    } else if (width < 340 || output.bounds.height() < height + 32) {
         return;
+    }
 
     auto panel = std::make_unique<AuthorizationPanel>(
             width, height, output.scale,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boot the same standalone disk every time. Never rebuild over user files.
+# Boot the same desktop generation every time. Never rebuild over user files.
 set -Eeuo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 source "$here/desktop-qemu"
@@ -15,6 +15,13 @@ if [[ ! -f "$desktop/nordos.qcow2" || ! -f "$desktop/kernel" ]]; then
     exit 1
 fi
 cd "$desktop"
+volume=()
+storage="$here/../../../implementations/nordos-independent/forge/appspace.py"
+uuid="$(python3 -IB "$storage" identify)"
+if [[ -n "$uuid" ]]; then
+    volume=(-drive if=virtio,format=raw,file=application-space.raw)
+    echo "Btrfs Application Space $uuid"
+fi
 echo "Persistent NordOS desktop. Save your work, then click Close in the Dock to shut down."
 exec "${qemu[@]}" -kernel kernel -append "$cmdline" \
-    -drive if=virtio,format=qcow2,file=nordos.qcow2 "${display[@]}"
+    -drive if=virtio,format=qcow2,file=nordos.qcow2 "${volume[@]}" "${display[@]}"
