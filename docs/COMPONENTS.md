@@ -41,7 +41,7 @@ Repository adoption does not imply completion of native migration.
 | [NordWrite](https://github.com/serjykalstryke/NordWrite) | Creative writing and manuscript development | Native preview released |
 | [NordSettings](https://github.com/serjykalstryke/NordSettings) | Operating-system configuration | Native Toolkit integration underway |
 | [NordFiles](https://github.com/serjykalstryke/NordFiles) | User-facing file and content management | Native migration planned |
-| [NordSoftwareCenter](https://github.com/serjykalstryke/NordSoftwareCenter) | Software discovery, installation and management | Independent fork established |
+| [NordSoftwareCenter](https://github.com/serjykalstryke/NordSoftwareCenter) | Software discovery, installation and management | Native NordToolkit frontend and Thor package; installed-app discovery through the User API |
 | [NordTerminal](https://github.com/serjykalstryke/NordTerminal) | Terminal emulation | Native migration planned |
 | [NordCalculator](https://github.com/serjykalstryke/NordCalculator) | Everyday calculations | Native migration planned |
 | [NordVideo](https://github.com/serjykalstryke/NordVideo) | Multimedia playback | Native migration planned |

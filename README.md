@@ -14,7 +14,11 @@ than the technical requirements of the underlying software.
 
 Start with the [Nord Software development dashboard](docs/DEVELOPMENT.md).
 Run `./forge status` here to see the desktop sources, SDK and installed VM.
-Shell and Compositor are part of this checkout.
+Shell and Compositor are part of this checkout. In an initialized Forge
+workspace, `./forge deploy` rebuilds the desktop from local sources,
+and `./forge run --gallery` launches the managed VM with the Toolkit
+Gallery. Shut down the managed desktop before deploying. An existing
+desktop refresh is not a fresh Buildroot foundation build.
 
 ## Philosophy
 
@@ -222,8 +226,15 @@ Application portability is a central objective: transferring an
 application between compatible NordOS installations should not require
 the user to manually reconstruct its dependencies.
 
-The native package format and complete dependency and update
-mechanisms remain active design and engineering work.
+The independent developer VM supports signed native `.npkg`
+installation through Thor and Heimdall. Installation and publication
+are authorized separately; user registration and launch go through the
+Nord User API. Disposable VM tests cover the
+[application lifecycle](implementations/nordos-independent/tests/write-lifecycle.md),
+[software installation and discovery](implementations/nordos-independent/tests/software-lifecycle.md)
+and [Btrfs dependency reuse](implementations/nordos-independent/tests/dependency-reuse.md).
+These are local development workflows, not a production repository or
+general-purpose system updater.
 
 Debian packages and distribution infrastructure are currently used as
 bootstrap mechanisms rather than permanent NordOS platform contracts.
