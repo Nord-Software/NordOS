@@ -40,6 +40,26 @@ def run(desktop, args):
     if args.jobs < 1:
         raise ValueError("--jobs must be positive")
 
+    linux = (
+        Path(args.linux).expanduser()
+        if args.linux
+        else Path(
+            (desktop.BASE / "kernel-btrfs-source.path")
+            .read_text().strip()
+        )
+    ).resolve(strict=True)
+
+    if not (linux / "Makefile").is_file():
+        raise ValueError("Invalid Linux source directory")
+
+    linux_version = subprocess.check_output(
+        ["make", "-s", "-C", linux, "kernelversion"],
+        text=True
+    ).strip()
+
+    print(f"Linux source: {linux}")
+    print(f"Linux version: {linux_version}")
+
     external = BASE / "buildroot-external"
     config = BASE / "configuration/runtime.defconfig"
 
@@ -107,6 +127,24 @@ def run(desktop, args):
 
     subprocess.run(["e2fsck", "-fn", image], check=True)
 
+    kernel_env = os.environ.copy()
+    kernel_env.update({
+        "NORD_RUNTIME_ROOT": str(output),
+        "NORD_KERNEL_OUTPUT_ROOT": str(output),
+        "NORD_KERNEL_JOBS": str(args.jobs),
+    })
+
+    subprocess.run(
+        [BASE / "forge/build-appspace-kernel", linux],
+        env=kernel_env,
+        check=True
+    )
+
+    kernel = output / "images/nordos-appspace-kernel"
+
+    if not kernel.is_file() or not kernel.stat().st_size:
+        raise ValueError("Foundation kernel missing")
+
     for name, revision in revisions.items():
         repo = checkout(name)
         if (
@@ -123,6 +161,12 @@ def run(desktop, args):
         "defconfigSha256": desktop.digest(config),
         "configurationSha256": desktop.digest(output / ".config"),
         "rootfsSha256": desktop.digest(image),
+        "linuxSource": str(linux),
+        "linuxVersion": linux_version,
+        "kernelSha256": desktop.digest(kernel),
+        "kernelConfigSha256": desktop.digest(
+            BASE / "configuration/kernel.config"
+        ),
     }
 
     (output / "foundation.json").write_text(

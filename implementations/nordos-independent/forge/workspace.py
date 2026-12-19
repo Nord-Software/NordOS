@@ -79,6 +79,10 @@ def main():
         help="path to the Buildroot source checkout"
     )
     foundation.add_argument(
+        "--linux",
+        help="path to the Linux kernel source directory"
+    )
+    foundation.add_argument(
         "--check", action="store_true",
         help="validate sources and configuration without compiling"
     )
