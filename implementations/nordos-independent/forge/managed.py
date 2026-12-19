@@ -36,7 +36,12 @@ ExecStart=/bin/sh -ec 'mkdir -m 700 /run/nord-forge && cd /run/nord-forge && tar
 BOOT = r"""
 set -Eeuo pipefail
 source "$1/desktop-qemu"
-cmdline+=" systemd.mask=nord-development-desktop.service systemd.wants=$2 nord.forge=$3"
+cmdline+=" systemd.mask=nord-development-desktop.service nord.forge=$3"
+if [[ "$3" == dependency-reclamation ]]; then
+    cmdline+=" systemd.unit=rescue.target"
+else
+    cmdline+=" systemd.wants=$2"
+fi
 if [[ "$3" != install && "$3" != dependency-review && "$3" != dependency-pam ]]; then display=(-display none); fi
 volume=()
 if [[ -f application-space.raw ]]; then
@@ -141,6 +146,17 @@ def stage_service(work):
 
 
 def boot(scripts, work, phase, request, files):
+    maintenance = phase == "dependency-reclamation"
+    if maintenance:
+        require(
+            sys.stdin.isatty() and sys.stdout.isatty(),
+            "Maintenance operations require an interactive terminal",
+        )
+        require(
+            (work / "application-space.raw").is_file()
+            and not (work / "application-space.raw").is_symlink(),
+            "Maintenance requires private Application Space",
+        )
     nonce = secrets.token_hex(32)
     plan = work / "plan.json"
     plan.write_text(json.dumps(dict(request, phase=phase, nonce=nonce)))
@@ -155,7 +171,8 @@ def boot(scripts, work, phase, request, files):
     try:
         subprocess.run(["bash", "-c", BOOT, "forge", scripts, UNIT.name, phase],
                        cwd=work, check=True, timeout=660,
-                       stdin=None if phase == "configure" else subprocess.DEVNULL)
+                       stdin=None if phase == "configure" or maintenance
+                        else subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f"Guest timed out during {phase}") from exc
     clean_fs(work)

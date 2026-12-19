@@ -29,12 +29,17 @@ BUNDLE = BASE / "Applications" / ("published-" + APP + ".app")
 PHASES = ("dependency-pam", "verify-dependency-pam")
 REUSE_PHASE = "verify-dependency-reuse"
 VERSIONS_PHASE = "verify-dependency-versions"
+RECLAMATION_PHASE = "dependency-reclamation"
+RECLAIMED_PHASE = "verify-dependency-reclamation"
 MODULES = {}
 for project, folder, names in (
     ("thor", "Libraries/thor/nord_thor", (
         "dependency_store", "native_dependencies", "publication", "protected_dependencies",
         "protected_authorization", "dependency_review", "graphical_consent", "installation",
-        "system_install", "trust", "removal")),
+        "system_install", "trust", "removal",
+        "approval", "inventory_lookup", "removal_transaction",
+        "system_removal", "reclamation", "reclamation_transaction",
+        "system_reclamation")),
     ("user", "Libraries/user-api/nord_user_api", ("package_cli", "publisher")),
     ("heimdall", "Services/Heimdall", (
         "heimdall", "installation_requests", "request_review", "system_installation")),
@@ -73,9 +78,27 @@ def validate_boot(plan, cmdline, files):
     phases = (*PHASES, REUSE_PHASE) if extended else PHASES
     if versions:
         phases = (*phases, VERSIONS_PHASE)
+    reclamation = plan.get("reclaimUnused", False)
+    require(
+        type(reclamation) is bool
+        and (not reclamation or versions),
+        "Unexpected reclamation option",
+    )
+    if reclamation:
+        phases = (*phases, RECLAMATION_PHASE, RECLAIMED_PHASE)
+
+    maintenance = phase == RECLAMATION_PHASE
+
     require(phase in phases and [a for a in cmdline if a.startswith("nord.forge=")] == ["nord.forge=" + phase]
             and "systemd.mask=nord-development-desktop.service" in cmdline
-            and "systemd.wants=nord-forge-operation.service" in cmdline
+            and (
+                ("systemd.unit=rescue.target" in cmdline)
+                == maintenance
+            )
+            and (
+                ("systemd.wants=nord-forge-operation.service" in cmdline)
+                == (not maintenance)
+            )
             and re.fullmatch("[a-f0-9]{32}", plan["run"])
             and set(plan["runtime"]) == set(TARGETS)
             and all(re.fullmatch("[a-f0-9]{64}", value)
@@ -84,6 +107,8 @@ def validate_boot(plan, cmdline, files):
     helpers = HELPERS | ({"dependency_reuse.py"} if extended else set())
     if versions:
         helpers = helpers | {"dependency_versions.py"}
+    if reclamation:
+        helpers = helpers | {"dependency_reclamation.py"}
     require(files == helpers | (MEDIA if phase == PHASES[0] else set()), "Unexpected test media")
 
 
@@ -228,7 +253,7 @@ def verify(mg, user, plan, inventory):
 def probe(user, mode):
     # Read one trusted helper as root. Only its bytes go to the unprivileged
     # Python interpreter. It never has to enumerate a directory under /run.
-    require(mode in ("preflight", "after-reboot", "pair", "versions") and min(user.pw_uid, user.pw_gid) > 0,
+    require(mode in ("preflight", "after-reboot", "pair", "versions", "reclaimed") and min(user.pw_uid, user.pw_gid) > 0,
             "Expected an unprivileged requester")
     source = SOURCE / "dependency_guest.py"
     require(not source.is_symlink() and source.is_file(), "Missing probe helper")
@@ -244,9 +269,17 @@ def probe(user, mode):
         label = APP + " " + VIEWER
     elif mode == "versions":
         label = APP + " " + VIEWER + " " + NEXT
+    elif mode == "reclaimed":
+        label = NEXT
     require(lines and lines[-1] == f"NORD-PAM-PROBE {mode} {label}".encode(),
             "Missing unprivileged probe confirmation")
-    if mode == "versions":
+    if mode == "reclaimed":
+        print(
+            "PASS  Removed applications are undiscoverable; "
+            "user data preserved; surviving application loaded v2.",
+            flush=True,
+        )
+    elif mode == "versions":
         print(
             "PASS  All three apps loaded their pinned "
             "library versions after reboot.",
@@ -258,6 +291,34 @@ def probe(user, mode):
         print("PASS  Requester loaded the probe and native launch modules.", flush=True)
     else:
         print(f"PASS  after-reboot {APP} loaded private v1 in /app", flush=True)
+
+
+
+def require_previous_boot(marker, boot_id):
+    info = marker.lstat()
+
+    require(
+        stat.S_ISREG(info.st_mode)
+        and info.st_uid == 0
+        and info.st_nlink == 1
+        and stat.S_IMODE(info.st_mode) == 0o600
+        and info.st_size == 36,
+        "Unsafe reclamation boot marker",
+    )
+
+    previous = marker.read_text()
+
+    pattern = (
+        r"[a-f0-9]{8}-[a-f0-9]{4}-"
+        r"[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+    )
+
+    require(
+        re.fullmatch(pattern, previous)
+        and re.fullmatch(pattern, boot_id)
+        and previous != boot_id,
+        "Expected a distinct previous kernel boot",
+    )
 
 
 def main():
@@ -274,10 +335,62 @@ def main():
     from nord_thor.inventory import PackageInventory
     from nord_thor.staging import validate_staging_root
     validate_staging_root(STORE)
-    require(not os.path.lexists(STORE / "removal-pending"), "Pending Thor removal")
+    for pending in ("removal-pending", "reclamation-pending"):
+        require(
+            not os.path.lexists(STORE / pending),
+            "Pending Thor transaction: " + pending,
+        )
     inventory = PackageInventory(STORE / "inventory.sqlite3")
     marker = STORE / (".forge-pam-" + plan["run"])
     boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    if plan["phase"] == RECLAMATION_PHASE:
+        from dependency_reclamation import exercise
+        from nord_thor.system_removal import require_maintenance
+
+        require_maintenance()
+        require(os.isatty(0), "Expected maintenance console")
+        require_previous_boot(marker, boot_id)
+
+        exercise(mg, user, plan, inventory)
+
+        marker.unlink()
+        with marker.open("x") as output:
+            os.fchmod(output.fileno(), 0o600)
+            output.write(boot_id)
+
+        with mg.RESULT.open("x") as output:
+            output.write(f"{plan['phase']} {plan['nonce']}\n")
+
+        os.sync()
+        return
+
+    if plan["phase"] == RECLAIMED_PHASE:
+        from dependency_reclamation import verify_inventory
+
+        require_previous_boot(marker, boot_id)
+
+        verify_inventory(inventory, plan, {NEXT, "2"})
+
+        require(
+            not os.path.lexists(STORE / "objects" / plan["lib"]),
+            "Reclaimed library returned after reboot",
+        )
+
+        mg.application(dict(
+            plan["nextRequest"],
+            phase="verify-install",
+            volume=plan["volume"],
+        ))
+
+        probe(user, "reclaimed")
+        marker.unlink()
+
+        with mg.RESULT.open("x") as output:
+            output.write(f"{plan['phase']} {plan['nonce']}\n")
+
+        os.sync()
+        return
+
     if first:
         if not os.path.lexists(inventory.path):
             inventory.initialize()
@@ -307,6 +420,10 @@ def main():
         verify_versions(mg, marker, boot_id, plan, inventory)
         probe(user, "versions")
         marker.unlink()
+        if plan.get("reclaimUnused"):
+            with marker.open("x") as output:
+                os.fchmod(output.fileno(), 0o600)
+                output.write(boot_id)
     with mg.RESULT.open("x") as output:
         output.write(f"{plan['phase']} {plan['nonce']}\n")
     os.sync()

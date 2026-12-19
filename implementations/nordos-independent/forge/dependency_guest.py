@@ -307,7 +307,7 @@ def development_test(plan, lab, home, user, create):
 
 def pam_probe(mode, base, app):
     """Read this module from stdin after dropping privileges, just like worker()."""
-    require(os.getuid() == os.geteuid() != 0 and mode in ("preflight", "after-reboot", "pair", "versions")
+    require(os.getuid() == os.geteuid() != 0 and mode in ("preflight", "after-reboot", "pair", "versions", "reclaimed")
             and app == "probe-editor" and base.is_absolute(), "Unexpected PAM probe invocation")
     sys.path[:0] = [str(base / "System/Libraries" / name) for name in ("user-api", "kernel-api")]
     from nord_user_api.api import UserAPI
@@ -318,6 +318,68 @@ def pam_probe(mode, base, app):
             and callable(application_data), "Native probe runtime unavailable")
     if mode == "after-reboot":
         launch(api, app, mode)
+    if mode == "reclaimed":
+        installed = set(api.applications())
+        removed = {"probe-editor", "probe-viewer"}
+        survivor = "probe-next"
+
+        require(
+            not installed.intersection(removed),
+            "Removed applications remain discoverable"
+        )
+        require(
+            survivor in installed,
+            "Surviving application is missing"
+        )
+
+        directories = {
+            name: application_data(api.home, name)
+            for name in APPS
+        }
+
+        for name, version in APPS.items():
+            directory = directories[name]
+            proof = directory / "observed"
+
+            require(
+                directory.is_dir() and not directory.is_symlink(),
+                f"Missing preserved data directory for {name}"
+            )
+
+            info = proof.lstat()
+            require(
+                stat.S_ISREG(info.st_mode)
+                and info.st_uid == os.getuid()
+                and info.st_nlink == 1
+                and info.st_size == 1
+                and proof.read_text() == version,
+                f"Preserved application data changed for {name}"
+            )
+
+        identities = {
+            (path.stat().st_dev, path.stat().st_ino)
+            for path in directories.values()
+        }
+        require(
+            len(identities) == len(APPS),
+            "Application data directories are not independent"
+        )
+
+        launch(api, survivor, "deps-reboot")
+
+        for name in removed:
+            require(
+                (directories[name] / "observed").read_text()
+                == APPS[name],
+                f"Removed application data changed for {name}"
+            )
+
+        print(
+            "NORD-PAM-PROBE reclaimed " + survivor,
+            flush=True
+        )
+        return
+
     if mode == "versions":
         directories = {
             name: application_data(api.home, name)

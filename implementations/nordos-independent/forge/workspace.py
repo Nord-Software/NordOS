@@ -79,6 +79,8 @@ def main():
                      help="also install the viewer with two more approvals and launch both on reboot")
     pam.add_argument("--install-next", action="store_true",
                      help="Verify coexistence of two dependency versions")
+    pam.add_argument("--reclaim-unused", action="store_true",
+                     help="Test removal and reclamation of unused dependencies")
     commands.add_parser("test-dependency-review", help="build and preview the protected library review on a private disk")
     commands.add_parser("test-protected-dependencies", help="exercise administrative install and removal on a disposable Btrfs desktop")
     commands.add_parser("test-dependencies", help="verify native libraries across two disposable Btrfs boots")
@@ -176,6 +178,7 @@ def main():
                 desktop,
                 install_viewer=args.install_viewer,
                 install_next=args.install_next,
+                reclaim_unused=args.reclaim_unused,
             )
         elif args.command == "test-dependency-review":
             from review_preview import run

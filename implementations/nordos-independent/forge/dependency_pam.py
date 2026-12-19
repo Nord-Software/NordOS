@@ -109,6 +109,8 @@ def exercise(desktop, work, plan, files):
         )
     if plan.get("installNext"):
         helpers.append(HERE / "dependency_versions.py")
+    if plan.get("reclaimUnused"):
+        helpers.append(HERE / "dependency_reclamation.py")
     managed.stage_service(work)
     print(f"Disposable administrator only. At the guest prompt type create {ADMIN}.", flush=True)
     print("Choose a NEW throwaway password twice. Never reuse or share any password.", flush=True)
@@ -226,8 +228,86 @@ def check_versions(desktop, work, plan, helpers):
         helpers,
     )
 
+    if plan.get("reclaimUnused"):
+        plan["nextRequest"] = request
 
-def run(desktop, *, install_viewer=False, install_next=False):
+
+
+def check_reclamation(scripts, work, plan, helpers):
+    """Execute authorized reclamation and verify another offline boot."""
+
+    require(
+        plan.get("installViewer")
+        and plan.get("installNext")
+        and plan.get("reclaimUnused"),
+        "Reclamation requires all three installed fixtures",
+    )
+
+    require(
+        isinstance(plan.get("nextRequest"), dict),
+        "Missing surviving application request",
+    )
+
+    (work / "transfer.tar").unlink(missing_ok=True)
+
+    print(
+        "\nPRIVATE VM MAINTENANCE\n"
+        "Press Enter when the guest requests maintenance access.\n"
+        "At the guest root shell, enter the following command:\n",
+        flush=True,
+    )
+
+    print(
+        "mkdir -m 700 /run/nord-forge && "
+        "cd /run/nord-forge && "
+        "tar xf /dev/vdb && "
+        "python3 -IB managed_guest.py && "
+        "systemctl poweroff",
+        flush=True,
+    )
+
+    print(
+        "\nReview each transaction before approving.\n"
+        "Expected operations: remove, remove, reclaim.\n"
+        "Do not enter these approvals before their prompts.",
+        flush=True,
+    )
+
+    managed.boot(
+        scripts,
+        work,
+        "dependency-reclamation",
+        plan,
+        helpers,
+    )
+
+    (work / "transfer.tar").unlink()
+
+    print(
+        "Rebooting without package media to verify reclamation.",
+        flush=True,
+    )
+
+    managed.boot(
+        scripts,
+        work,
+        "verify-dependency-reclamation",
+        plan,
+        helpers,
+    )
+
+    print(
+        "PASS: Authorized reclamation survived reboot.",
+        flush=True,
+    )
+
+
+def run(desktop, *, install_viewer=False, install_next=False,
+        reclaim_unused=False):
+    require(
+        not reclaim_unused or (install_viewer and install_next),
+        "--reclaim-unused requires --install-viewer and --install-next",
+    )
     require(
         not install_next or install_viewer,
         "--install-next requires --install-viewer",
@@ -255,10 +335,16 @@ def run(desktop, *, install_viewer=False, install_next=False):
             plan["installViewer"] = True
         if install_next:
             plan["installNext"] = True
+        if reclaim_unused:
+            plan["reclaimUnused"] = True
         helpers = exercise(desktop, work, plan, files)
         check_reuse(desktop, work, plan, helpers)
         if install_next:
             check_versions(desktop, work, plan, helpers)
+        if reclaim_unused:
+            check_reclamation(
+                desktop.SCRIPTS, work, plan, helpers
+            )
         appspace.verify_root(work, volume)
         require(appspace.volume_id(work / appspace.DISK) == volume, "Application Space UUID changed")
         appspace.check_disk(work / appspace.DISK)
@@ -266,6 +352,7 @@ def run(desktop, *, install_viewer=False, install_next=False):
     if os.environ.get("NORD_PAM_TEST_RECEIPT"):
         with Path(os.environ["NORD_PAM_TEST_RECEIPT"]).open("x") as result:
             milestone = (
+                "dependency-reclamation" if reclaim_unused else
                 "dependency-versions" if install_next else
                 "dependency-reuse" if install_viewer else
                 "dependency-delivery"
