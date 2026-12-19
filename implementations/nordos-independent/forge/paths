@@ -1,6 +1,7 @@
 # Shared by Forge, nord-dev and the installed desktop tools.
 export NORD_PROJECTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)"
 export NORD_BUILD_ROOT="$(realpath -m "${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}")"
+export NORD_RUNTIME_ROOT="$(realpath -m "${NORD_RUNTIME_ROOT:-$NORD_BUILD_ROOT/runtime}")"
 export NORD_FORGE_ROOT="$(realpath -m "${NORD_FORGE_ROOT:-$NORD_PROJECTS/Builds/NordOS/forge}")"
 export NORD_VM_ROOT="$(realpath -m "${NORD_VM_ROOT:-$NORD_PROJECTS/VMs/NordOS}")"
 if [[ -z "${SKIA_SOURCE_DIR:-}" ]]; then

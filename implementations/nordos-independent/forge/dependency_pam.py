@@ -321,7 +321,7 @@ def run(desktop, *, install_viewer=False, install_next=False,
     volume = appspace.identify(source)
     require(volume, "Expected a Btrfs Application Space desktop")
     before = managed.original(desktop, source)
-    cc = desktop.BASE / "runtime/host/bin/x86_64-buildroot-linux-gnu-gcc"
+    cc = desktop.runtime_root() / "host/bin/x86_64-buildroot-linux-gnu-gcc"
     require(os.access(cc, os.X_OK), f"Missing compiler {cc}")
     with tempfile.TemporaryDirectory(dir=desktop.ROOT, prefix="pam-test-") as folder:
         work = Path(folder)

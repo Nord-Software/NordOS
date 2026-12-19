@@ -29,6 +29,12 @@ FILES = {
 }
 
 
+def runtime_root():
+    return Path(os.environ.get(
+        "NORD_RUNTIME_ROOT", str(BASE / "runtime")
+    )).resolve()
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()

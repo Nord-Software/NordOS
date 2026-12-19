@@ -112,7 +112,7 @@ def prepare(desktop, work, image, provision_admin=False):
         unit.size = len(UNIT)
         tar.addfile(unit, io.BytesIO(UNIT))
         if provision_admin:
-            busybox = Path(os.environ["NORD_BUILD_ROOT"]) / "runtime/target/usr/bin/busybox"
+            busybox = Path(os.environ.get("NORD_RUNTIME_ROOT", str(Path(os.environ["NORD_BUILD_ROOT"]) / "runtime"))) / "target/usr/bin/busybox"
             require(busybox.is_file(), "Rebuild the NordOS runtime first")
             entry = tar.gettarinfo(str(busybox), "usr/bin/busybox")
             entry.uid = entry.gid = 0

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build a dedicated guest kernel from the existing out-of-tree Linux sources.
+set -Eeuo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+source "$here/paths"
+work="$NORD_BUILD_ROOT"
+source_dir="${1:-}"
+if [[ -z "$source_dir" ]]; then
+    source_dir="$(cat "$work/kernel-btrfs-source.path")"
+fi
+source_dir="$(realpath -e "$source_dir")"
+config="$here/../configuration/kernel.config"
+toolchain="$NORD_RUNTIME_ROOT/host/bin/x86_64-buildroot-linux-gnu-"
+kernel="$work/images/nordos-appspace-kernel"
+test -f "$source_dir/Makefile"
+test -x "${toolchain}gcc"
+mkdir -p "$work/images"
+out="$(mktemp -d "$work/kernel-appspace.XXXXXXXX")"
+echo "Application Space kernel build directory: $out"
+cp "$config" "$out/.config"
+make_args=(-C "$source_dir" O="$out" ARCH=x86_64 CROSS_COMPILE="$toolchain")
+make "${make_args[@]}" olddefconfig
+for option in BTRFS_FS BTRFS_FS_POSIX_ACL EXT4_FS VIRTIO_BLK FUSE_FS; do
+    grep -qx "CONFIG_$option=y" "$out/.config" || { echo "Missing CONFIG_$option=y" >&2; exit 1; }
+done
+echo "Building guest kernel. Log: $out/build.log"
+make "${make_args[@]}" -j"${NORD_KERNEL_JOBS:-$(nproc)}" bzImage 2>&1 |
+    tee "$out/build.log" | awk '/^  (LD |LINK |BUILD |Kernel:)|error:|Error / { print; fflush() }'
+test -s "$out/arch/x86/boot/bzImage"
+tmp="$(mktemp "$work/images/.appspace-kernel.XXXXXXXX")"
+trap 'rm -f -- "$tmp"' EXIT
+install -m 644 "$out/arch/x86/boot/bzImage" "$tmp"
+mv -T "$tmp" "$kernel"
+printf '%s\n' "$out" > "$work/kernel-appspace.path"
+file "$kernel"

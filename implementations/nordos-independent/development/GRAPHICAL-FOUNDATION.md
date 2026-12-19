@@ -20,7 +20,7 @@ Development builds report local changes and allow them. The Skia checkout
 must match its pin. To advance a dependency, update the lock and run the
 checks before creating a new desktop.
 
-The Buildroot compiler and sysroot come from `NORD_BUILD_ROOT/runtime/host`
+The Buildroot compiler and sysroot come from `NORD_RUNTIME_ROOT/host` (defaulting to `NORD_BUILD_ROOT/runtime/host`)
 under `~/Development/Builds/NordOS` by default. Forge and `nord-dev` use
 `Builds/NordOS/forge/sdk` for NordToolkit. Set `NORD_FORGE_ROOT` to
 choose a different directory for the whole build. Use a new CMake build

@@ -4,7 +4,7 @@ set -Eeuo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 source "$here/../forge/paths"
 WORK="$NORD_BUILD_ROOT"
-HOST="$(realpath "$WORK/runtime/host")"
+HOST="$(realpath "$NORD_RUNTIME_ROOT/host")"
 TARGET="x86_64-buildroot-linux-gnu"
 
 test -x "$HOST/bin/$TARGET-gcc"

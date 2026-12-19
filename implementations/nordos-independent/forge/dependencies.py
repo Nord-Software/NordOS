@@ -126,7 +126,7 @@ def run(desktop, *, protected=False):
     value = appspace.identify(source)
     require(value, "Expected a paired Btrfs Application Space trial")
     before = managed.original(desktop, source)
-    cc = desktop.BASE / "runtime/host/bin/x86_64-buildroot-linux-gnu-gcc"
+    cc = desktop.runtime_root() / "host/bin/x86_64-buildroot-linux-gnu-gcc"
     require(os.access(cc, os.X_OK), f"Missing Buildroot compiler at {cc}")
     with tempfile.TemporaryDirectory(dir=desktop.ROOT, prefix="deps-test-") as tmp:
         work = Path(tmp)

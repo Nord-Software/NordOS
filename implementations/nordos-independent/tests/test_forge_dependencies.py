@@ -24,7 +24,7 @@ class PrivateBootTest(unittest.TestCase):
         (root / "current").symlink_to("seed")
         self.disk = src / "application-space.raw"
         self.disk.write_bytes(b"original")
-        self.vm = SimpleNamespace(CURRENT=root / "current", ROOT=root, BASE=root,
+        self.vm = SimpleNamespace(runtime_root=lambda: Path(root) / 'runtime', CURRENT=root / "current", ROOT=root, BASE=root,
                                   PROJECTS=root, SCRIPTS=root)
         compiler = root / "runtime/host/bin/x86_64-buildroot-linux-gnu-gcc"
         compiler.parent.mkdir(parents=True)

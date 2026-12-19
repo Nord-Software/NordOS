@@ -44,7 +44,7 @@ def status(all_projects, online):
                  "lib/libnord-toolkit-base.so.1.0", "include/nord-toolkit/ui/trusted_connection.h"):
         if not (sdk / item).is_file():
             issues.append(item)
-    compiler = desktop.BASE / "runtime/host/bin/x86_64-buildroot-linux-gnu-g++"
+    compiler = desktop.runtime_root() / "host/bin/x86_64-buildroot-linux-gnu-g++"
     if not os.access(compiler, os.X_OK):
         issues.append("Buildroot compiler")
     print("SDK       ", sdk, "needs attention: " + ", ".join(issues) if issues else "ready")

@@ -57,3 +57,5 @@ build/*
 __pycache__/
 
 *.py[cod]
+
+!/implementations/nordos-independent/forge/build-appspace-kernel
