@@ -70,6 +70,18 @@ def main():
     update.add_argument("--offline", action="store_true", help="verify the local lock without fetching")
     for command in (info, sync_cmd, update):
         command.add_argument("--all", action="store_true", help="include installed apps and other Nord projects")
+    foundation = commands.add_parser(
+        "foundation",
+        help="build a fresh independent NordOS runtime"
+    )
+    foundation.add_argument(
+        "--buildroot",
+        help="path to the Buildroot source checkout"
+    )
+    foundation.add_argument(
+        "--jobs", type=int, default=8,
+        help="parallel build jobs"
+    )
     deploy = commands.add_parser("deploy", help="test and deploy a copy of the desktop from local sources")
     deploy.add_argument("--btrfs", action="store_true", help="migrate Application Space on a new generation")
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
@@ -199,6 +211,9 @@ def main():
             desktop.run(args.gallery)
         elif args.command == "rollback":
             desktop.rollback()
+        elif args.command == "foundation":
+            from foundation import run
+            run(desktop, args)
         elif args.command == "deploy":
             desktop.deploy(args.rebuild, btrfs=args.btrfs)
         elif args.command == "update":
