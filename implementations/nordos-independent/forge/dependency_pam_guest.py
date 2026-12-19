@@ -370,6 +370,11 @@ def main():
         require_previous_boot(marker, boot_id)
 
         verify_inventory(inventory, plan, {NEXT, "2"})
+        from dependency_reclamation import (
+            verify_removed_payloads, verify_surviving_sharing,
+        )
+        verify_removed_payloads(plan)
+        verify_surviving_sharing(plan)
 
         require(
             not os.path.lexists(STORE / "objects" / plan["lib"]),

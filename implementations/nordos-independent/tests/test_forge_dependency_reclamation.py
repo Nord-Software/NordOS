@@ -54,6 +54,11 @@ class ReclamationLifecycleTests(unittest.TestCase):
             return context.start()
 
         self.verify = mock("verify_inventory")
+        self.storage = mock(
+            "data_used", side_effect=[1000000, 750000]
+        )
+        self.payloads = mock("verify_removed_payloads")
+        self.sharing = mock("verify_surviving_sharing")
         self.remove = mock("remove")
         self.command = mock(
             "command", return_value=self.receipt
@@ -84,6 +89,9 @@ class ReclamationLifecycleTests(unittest.TestCase):
         self.exercise()
 
         self.assertEqual(self.remove.call_count, 2)
+        self.assertEqual(self.storage.call_count, 2)
+        self.payloads.assert_called_once_with(self.plan)
+        self.sharing.assert_called_once_with(self.plan)
         self.assertEqual(self.verify.call_count, 4)
 
         self.command.assert_called_once_with(
@@ -95,6 +103,24 @@ class ReclamationLifecycleTests(unittest.TestCase):
             self.verify.call_args.args[-1],
             {dr.NEXT, "2"},
         )
+
+    def test_no_storage_reduction_rejected(self):
+        self.storage.side_effect = [1000000, 1000000]
+
+        with self.assertRaises(ValueError):
+            self.exercise()
+
+    def test_retained_payload_rejected(self):
+        self.payloads.side_effect = ValueError("Retained payload")
+
+        with self.assertRaises(ValueError):
+            self.exercise()
+
+    def test_broken_surviving_sharing_rejected(self):
+        self.sharing.side_effect = ValueError("Lost shared extents")
+
+        with self.assertRaises(ValueError):
+            self.exercise()
 
     def test_initial_orphan_rejected(self):
         self.candidates.side_effect = [[self.orphan]]
