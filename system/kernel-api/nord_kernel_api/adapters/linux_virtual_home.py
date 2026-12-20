@@ -2,7 +2,9 @@
 
 import os
 import stat
+from dataclasses import dataclass
 from pathlib import Path
+from .linux_resources import validate_identities
 from ..api import KernelAPIError
 
 
@@ -20,7 +22,30 @@ PERSONAL_DIRECTORIES = frozenset({
 })
 
 
-def virtual_home_arguments(projection, mounts=None):
+@dataclass(frozen=True)
+class ReadOnlyDirectory:
+    """A broker snapshot which must never receive a writable bind."""
+    source: Path
+
+
+def _validate_mount(source, workspace, session):
+    if (not source.is_absolute()
+            or not workspace.name.startswith(f"nord-working-copy-{session}-")):
+        raise KernelAPIError("Wrong virtual home execution.")
+    try:
+        if source.resolve(strict=True) != source:
+            raise KernelAPIError("Indirect virtual home source.")
+        device = workspace.lstat().st_dev
+        for directory in {source, source.parent, workspace}:
+            info = directory.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_dev != device
+                    or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700):
+                raise KernelAPIError("Untrusted session directory.")
+    except (OSError, RuntimeError) as error:
+        raise KernelAPIError("Virtual home source unavailable.") from error
+
+
+def virtual_home_arguments(projection, mounts=None, *, resource_identities=None):
     """Create conventional paths to broker-owned session copies."""
 
     if not isinstance(projection, dict):
@@ -40,7 +65,7 @@ def virtual_home_arguments(projection, mounts=None):
             relative.is_absolute()
             or len(relative.parts) < 2
             or relative.parts[0] not in PERSONAL_DIRECTORIES
-            or ".." in relative.parts
+            or any(part.startswith(".") for part in relative.parts)
             or source.parent.parent != SESSION_ROOT
             or ".." in source.parts
             or source.name != relative.name
@@ -63,51 +88,51 @@ def virtual_home_arguments(projection, mounts=None):
                 break
             directories.add(parent)
 
-    if set(files).intersection(directories):
-        raise KernelAPIError(
-            "Conflicting virtual home paths."
-        )
-
     if mounts is None:
         mounts = {}
-
     if not isinstance(mounts, dict):
         raise KernelAPIError("Invalid virtual directory mounts.")
 
+    if mounts:
+        _, identity = validate_identities(resource_identities)
+        session = identity.rsplit(".s", 1)[1]
+
     validated_mounts = {}
-
-    for relative, source in mounts.items():
+    libraries = set()
+    parents = {path.parent for path in files}
+    for relative, mount in mounts.items():
         relative = Path(relative)
-        source = Path(source)
-
         destination = VIRTUAL_HOME / relative
+        if (not relative.parts or relative.parts[0] not in PERSONAL_DIRECTORIES
+                or any(part.startswith(".") for part in relative.parts)
+                or destination in validated_mounts):
+            raise KernelAPIError("Invalid virtual home directory.")
 
-        if (
-            relative.is_absolute()
-            or ".." in relative.parts
-            or destination not in directories
-            or not source.is_absolute()
-            or not source.name.startswith("projected-")
-            or not source.parent.name.startswith("nord-working-copy-")
-            or source.resolve(strict=True) != source
-        ):
-            raise KernelAPIError(
-                "Invalid session directory mount."
-            )
+        if isinstance(mount, ReadOnlyDirectory):
+            source = Path(mount.source)
+            if source.name != relative.name or not source.parent.name.startswith("library-"):
+                raise KernelAPIError("Invalid read-only snapshot.")
+            _validate_mount(source, source.parent.parent, session)
+            validated_mounts[destination] = ("--ro-bind", source)
+            libraries.add(destination)
+            directories.add(destination)
+            for parent in destination.parents:
+                if parent == VIRTUAL_HOME:
+                    break
+                directories.add(parent)
+        else:
+            source = Path(mount)
+            if destination not in parents or not source.name.startswith("projected-"):
+                raise KernelAPIError("Invalid writable session directory.")
+            _validate_mount(source, source.parent, session)
+            validated_mounts[destination] = ("--bind", source)
 
-        for directory in (source, source.parent):
-            info = directory.lstat()
-
-            if (
-                not stat.S_ISDIR(info.st_mode)
-                or info.st_uid != os.geteuid()
-                or stat.S_IMODE(info.st_mode) & 0o077
-            ):
-                raise KernelAPIError(
-                    "Untrusted session directory."
-                )
-
-        validated_mounts[destination] = source
+    if set(files).intersection(directories):
+        raise KernelAPIError("Conflicting virtual home paths.")
+    # No mount or document may override a path inside a read-only tree.
+    for path in (*files, *validated_mounts):
+        if libraries.intersection(path.parents):
+            raise KernelAPIError("Overlapping virtual home projections.")
 
     arguments = [
         "--dir", str(VIRTUAL_HOME),
@@ -125,11 +150,8 @@ def virtual_home_arguments(projection, mounts=None):
         key=lambda path: (len(path.parts), str(path)),
     ):
         if directory in validated_mounts:
-            arguments.extend([
-                "--bind",
-                str(validated_mounts[directory]),
-                str(directory),
-            ])
+            mode, source = validated_mounts[directory]
+            arguments.extend([mode, str(source), str(directory)])
         else:
             arguments.extend([
                 "--dir", str(directory),

@@ -43,6 +43,7 @@ class ResourceSession:
         self._storage = None
         self._working_copy_directory = None
         self._projected_directories = {}
+        self._read_only_directories = {}
 
     def share_authorized_file(self, descriptor):
         """Export an already-authorized read-only file."""
@@ -122,7 +123,8 @@ class ResourceSession:
                 )
             else:
                 self._working_copy_directory = tempfile.TemporaryDirectory(
-                    prefix="nord-working-copy-", dir=self._portal_visible_temp_directory()
+                    prefix=f"nord-working-copy-{self.identity.session.hex}-",
+                    dir=self._portal_visible_temp_directory()
                 )
         if directories:
             self._working_copy_directory.validate()
@@ -637,6 +639,7 @@ class ResourceSession:
                 raise ResourcePermissionError("Resource session ended.")
 
             mounts = {}
+            expected = {}
             if projection and self._working_copy_directory is not None:
                 self._ensure_workspace()
 
@@ -666,7 +669,60 @@ class ResourceSession:
                     )
 
                 mounts[relative.parent] = directory
+                expected.setdefault(directory, set()).add(relative.name)
 
+            # Binding a directory exposes every sibling. Fail closed if the
+            # backing tree no longer matches the active document grants.
+            for directory, names in expected.items():
+                if set(os.listdir(directory)) != names:
+                    raise ResourcePermissionError("Unexpected virtual home directory contents.")
+            return mounts
+
+    def _snapshot_directory(self, descriptor, filename, prefix):
+        import shutil
+        from .directory_drop import copy_directory_snapshot
+
+        directories = self._ensure_workspace()
+        container = Path(tempfile.mkdtemp(prefix=prefix, dir=self._working_copy_directory.name))
+        destination = container / filename
+        try:
+            copy_directory_snapshot(
+                descriptor, destination,
+                reflink=(directories is not None
+                         and os.fstat(descriptor).st_dev == container.stat().st_dev),
+            )
+            return destination
+        except Exception:
+            shutil.rmtree(container)
+            raise
+
+    def stage_read_only_directory(self, descriptor, relative, permission_id):
+        """Keep this snapshot out of the writable document portal and writeback set."""
+        from .virtual_user_space import VirtualUserSpace
+
+        with self._lock:
+            relative = Path(relative)
+            if (self._closed or relative.is_absolute() or not relative.parts
+                    or relative.parts[0] not in VirtualUserSpace.PERSONAL_DIRECTORIES
+                    or any(part.startswith(".") for part in relative.parts)
+                    or relative in self._read_only_directories):
+                raise ResourcePermissionError("Invalid read-only directory projection.")
+            source = self._snapshot_directory(descriptor, relative.name, "library-")
+            self._read_only_directories[relative] = (permission_id, source, source.lstat())
+
+    def read_only_mounts(self, home, active):
+        with self._lock:
+            if self._closed:
+                raise ResourcePermissionError("Resource session ended.")
+            if self._read_only_directories:
+                self._ensure_workspace()
+            mounts = {}
+            for relative, (identifier, source, initial) in self._read_only_directories.items():
+                if active.get(identifier) != home / relative:
+                    continue
+                if not os.path.samestat(initial, source.lstat()):
+                    raise ResourcePermissionError("Read-only session directory was replaced.")
+                mounts[relative] = source
             return mounts
 
     def create_directory_snapshot(self, descriptor, filename):
@@ -675,7 +731,6 @@ class ResourceSession:
         import shutil
 
         from dataclasses import replace
-        from .directory_drop import copy_directory_snapshot
         from .resource_grants import ResourceKind
         from .virtual_user_space import VirtualUserSpace
 
@@ -702,23 +757,8 @@ class ResourceSession:
 
             grant.validate_descriptor(descriptor)
 
-            directories = self._ensure_workspace()
-
-            container = Path(tempfile.mkdtemp(
-                prefix="directory-drop-",
-                dir=self._working_copy_directory.name,
-            ))
-
-            destination = container / filename
-
+            destination = self._snapshot_directory(descriptor, filename, "directory-drop-")
             try:
-                copy_directory_snapshot(
-                    descriptor,
-                    destination,
-                    reflink=(directories is not None
-                             and os.fstat(descriptor).st_dev == container.stat().st_dev),
-                )
-
                 copied = os.open(
                     destination,
                     os.O_RDONLY | os.O_DIRECTORY
@@ -731,7 +771,7 @@ class ResourceSession:
                     os.close(copied)
 
             except Exception:
-                shutil.rmtree(container)
+                shutil.rmtree(destination.parent)
                 raise
 
     def withdraw_unpublished_drop(self, identifier):
@@ -889,6 +929,7 @@ class ResourceSession:
 
             self._working_copies.clear()
             self._document_targets.clear()
+            self._read_only_directories.clear()
 
             if self._working_copy_directory is not None:
                 self._working_copy_directory.cleanup()

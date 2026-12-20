@@ -147,6 +147,9 @@ def execute_confined(
             resource_identities
         )
 
+    if virtual_home_mounts is not None and virtual_home is None:
+        raise KernelAPIError("Virtual home mounts require a projection.")
+
     if virtual_home is not None:
         from .linux_virtual_home import virtual_home_arguments
 
@@ -163,6 +166,7 @@ def execute_confined(
         command[position:position] = virtual_home_arguments(
             virtual_home,
             virtual_home_mounts,
+            resource_identities=resource_identities,
         )
 
     if request_channel is not None:

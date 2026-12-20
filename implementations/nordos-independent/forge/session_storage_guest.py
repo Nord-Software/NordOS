@@ -122,7 +122,11 @@ def exercise():
                 "Expected private same-volume storage")
         relative = Path("Documents/sample.txt")
         view = {relative: Path("/run/nord/user-space/Session/abcd/sample.txt")}
-        args = virtual_home_arguments(view, broker.virtual_home_mounts(view))
+        args = virtual_home_arguments(
+            view, broker.virtual_home_mounts(view),
+            resource_identities=(broker.grant.isolation_identity.rsplit(".s", 1)[0],
+                                 broker.grant.isolation_identity),
+        )
         # Exercise the production virtual home mapping in a private mount namespace.
         subprocess.run([
             "/usr/bin/bwrap", "--unshare-user", "--unshare-pid", "--unshare-net",
@@ -151,6 +155,79 @@ def exercise():
     print("PASS: Private User Space session, confined edit and conflict recovery verified", flush=True)
 
 
+def exercise_projection():
+    """Use the real portal and native launcher under the desktop account."""
+    from nord_kernel_api import KernelAPI
+    from nord_user_api.connections import ConnectionRegistry
+    from nord_user_api.linux_resource_execution import LinuxResourceExecution
+    from nord_user_api.permission_manager import PermissionManager
+    from nord_user_api.permission_registry import PermissionRegistry
+
+    name = "forge-music"
+    with tempfile.TemporaryDirectory(dir=Path.home() / "Documents") as personal, \
+            tempfile.TemporaryDirectory() as lab:
+        root = Path(personal)
+        library = root / "Samples"
+        (library / "Kit" / "Empty").mkdir(parents=True)
+        sound = library / "Kit" / "Kick.wav"
+        sound.write_bytes(os.urandom(256 * 1024))
+        (library / ".private").write_text("hidden")
+        (root / "Unshared").write_text("private")
+        project = root / "Project"
+        project.write_text("initial")
+        registry = PermissionRegistry(Path(lab) / "permissions" / "test.db")
+        manager = PermissionManager(lambda request: False, registry)
+        identifier = manager.grant_directory_permission(name, library, read_only=True)
+        manager.grant_document_permission(name, project)
+        app, data = Path(lab) / "app", Path(lab) / "data"
+        app.mkdir(mode=0o700)
+        data.mkdir(mode=0o700)
+        launcher = app / "launch"
+        launcher.write_text("""#!/usr/bin/python3
+import errno
+import os
+from pathlib import Path
+import sys
+root = Path.home() / "Documents" / sys.argv[1]
+assert Path.home() == Path("/home/nord")
+assert all(not Path(p).exists() for p in ("/UserSpace", "/ApplicationSpace", "/KernelSpace"))
+assert not (root / "Unshared").exists()
+library = root / "Samples"
+assert not (library / ".private").exists()
+assert (library / "Kit/Empty").is_dir()
+sound = library / "Kit/Kick.wav"
+assert len(sound.read_bytes()) == 256 * 1024
+for path in (sound, library / "new.wav"):
+    try:
+        path.write_bytes(b"denied")
+    except OSError as error:
+        assert error.errno == errno.EROFS
+    else:
+        raise RuntimeError("Writable library")
+assert (root / "Project").read_text() == "initial"
+(root / "scratch").write_text("mix")
+os.replace(root / "scratch", root / "Project")
+""")
+        launcher.chmod(0o700)
+        def execution():
+            return LinuxResourceExecution(name, permission_manager=manager,
+                                          registry=ConnectionRegistry(Path(lab) / "connections"))
+
+        with execution() as running:
+            options = running.kernel_options()
+            snapshot = options["virtual_home_mounts"][library.relative_to(Path.home())].source
+            check_shared(sound, snapshot / "Kit" / sound.name)
+            status = KernelAPI().execute_confined(app, "launch", data, [root.name], **options)
+            require(status == 0, "Confined virtual home probe failed")
+        require(project.read_text() == "mix" and not snapshot.exists()
+                and not (library / "new.wav").exists(), "Incorrect writeback or cleanup")
+        require(manager.revoke_directory_permission(name, identifier), "Could not revoke library")
+        with execution() as running:
+            mounts = running.kernel_options().get("virtual_home_mounts", {})
+            require(library.relative_to(Path.home()) not in mounts, "Revoked library reappeared")
+    print("PASS: Confined read-only library, project save and revocation verified", flush=True)
+
+
 if __name__ == "__main__":
     account = pwd.getpwnam("nordtest")
     if sys.argv[1:] == ["provision"]:
@@ -163,5 +240,6 @@ if __name__ == "__main__":
                 "Expected a snapshot boot as nordtest")
         exercise()
         exercise_reflinks()
+        exercise_projection()
     else:
         sys.exit("Invalid session storage action")

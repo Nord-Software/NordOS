@@ -136,11 +136,22 @@ class LinuxResourceExecution:
         projection = {}
 
         if self.permission_manager is not None:
+            # A revoked sibling can share a writable directory with an active file.
+            # Withdraw its backing copy before binding the directory into the app.
+            self.permission_manager.reconcile_document_revocations(self)
             projection = self.permission_manager.virtual_home_projection(
                 self
             )
 
         mounts = self.session.virtual_home_mounts(projection)
+
+        if self.permission_manager is not None:
+            from nord_kernel_api.adapters.linux_virtual_home import ReadOnlyDirectory
+
+            for relative, source in self.permission_manager.read_only_projection(self).items():
+                if relative in mounts:
+                    raise ResourcePermissionError("Conflicting virtual home directories.")
+                mounts[relative] = ReadOnlyDirectory(source)
 
         if projection and self._writeback_monitor is None:
             identifiers = {

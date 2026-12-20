@@ -53,8 +53,10 @@ reopen authorized documents and write changes back. On the optional Btrfs
 User Space volume the broker keeps private working copies and recovery files
 outside the user's home. The [storage trial](../implementations/nordos-independent/tests/forge-appspace.md)
 checks a confined edit, a save conflict and Btrfs extent sharing across
-same-volume working copies, directory snapshots and saves. Broader application
-projections remain planned.
+same-volume working copies, directory snapshots and saves. Trusted management
+can grant read-only sample libraries alongside individual writable projects.
+The [virtual home guide](DEVELOPMENT.md#application-facing-virtual-home)
+covers permissions, launch-time snapshots and revocation.
 See the [Platform architecture](architecture/PLATFORM.md)
 and [Nord Write lifecycle test](../implementations/nordos-independent/tests/write-lifecycle.md).
 

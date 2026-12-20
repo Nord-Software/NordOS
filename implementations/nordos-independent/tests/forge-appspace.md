@@ -56,6 +56,14 @@ read-only snapshot kept the original bytes. This exercises logical size and
 copy-on-write isolation. It does not measure throughput for 100 GiB of
 unique sample data.
 
+A further test starts a private D-Bus session with the real document portal.
+The native launcher projects a read-only sample library and a writable
+project into the same virtual home. The confined app must see nested and
+empty directories, receive read-only filesystem errors for writes to the
+library and save the project by atomic replacement. The next launch must
+exclude the revoked library. This test produces the required boot marker
+`PASS: Confined read-only library, project save and revocation verified`.
+
 ## Application Space trial
 
 From the NordOS repository, with the desktop stopped:

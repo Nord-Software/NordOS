@@ -41,7 +41,7 @@ class VirtualUserSpace:
     PERSONAL_DIRECTORIES = frozenset({
         "Documents",
         "Downloads",
-    "Development",
+        "Development",
         "Desktop",
         "Pictures",
         "Music",

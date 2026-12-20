@@ -100,6 +100,38 @@ every eligible file must be cloned. The byte-copy limit remains 512 MiB.
 Both paths retain the limits of 4,096 entries and 32 levels of recursion.
 New data, changed blocks and metadata still require free disk space.
 
+### Application-facing virtual home
+
+The trusted desktop account can grant a library and a separate editable
+project to the same application. For example, use the registered application
+ID and existing paths in the guest in place of these example values.
+
+```bash
+app=music-app
+nord-user-api permissions grant-directory --read-only "$app" "$HOME/Music/Samples"
+nord-user-api permissions grant "$app" "$HOME/Music/Project.song"
+nord-user-api permissions list "$app"
+```
+
+On the next resource-aware launch, the app sees the library at
+`/home/nord/Music/Samples` and the project at `/home/nord/Music/Project.song`.
+The broker builds a private snapshot of the library and the Kernel API binds
+it read-only. Nested folders and empty directories are preserved. Hidden
+entries, links, executable files and other excluded resources stay out.
+No per-sample writeback grants are created. Project saves still use the
+document broker. The same directory size and entry limits apply as for drops.
+
+The trusted CLI can also synchronize existing eligible files in a folder
+with `grant-directory` without `--read-only`. Overlapping read-only and
+writable grants are rejected. Applications can request one-time directory
+snapshots, but cannot issue these persistent management commands through
+their API channel.
+
+Use `nord-user-api permissions revoke-directory "$app" ID` with the folder
+ID from `list`. The broker rechecks the original grant ID at launch.
+An already running app retains its read-only snapshot until exit. Close
+and relaunch it to pick up changes to the library or permissions.
+
 ## Daily workflow
 
 Open `~/Development` on Fedora for both editor and terminal sessions.

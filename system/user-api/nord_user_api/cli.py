@@ -4,6 +4,7 @@ import sys
 
 from .api import API_VERSION, UserAPI
 from .native_authorizer import NativeAuthorizer
+from . import permission_control
 
 
 def main():
@@ -14,6 +15,10 @@ def main():
 
     commands.add_parser("list")
     commands.add_parser("discover")
+    # Host management only. No equivalent operation is added to app requests.
+    permission_control.add_commands(commands.add_parser(
+        "permissions", help="Manage persistent file and folder permissions"
+    ))
 
     provision = commands.add_parser("provision")
     provision.add_argument("application")
@@ -34,6 +39,8 @@ def main():
     args = parser.parse_args()
 
     try:
+        if args.command == "permissions":
+            return permission_control.execute(args)
         if args.command == "request":
             request = json.load(sys.stdin)
         else:

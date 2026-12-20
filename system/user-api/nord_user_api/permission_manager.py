@@ -494,7 +494,7 @@ class PermissionManager:
         ):
             return False
 
-        # Directory access is limited to one-time read-only snapshots.
+        # Requests from applications are limited to one-time read-only snapshots.
         if resource_kind == "directory":
             if not (
                 capability == "directories.read"
@@ -556,36 +556,41 @@ class PermissionManager:
             and permission["state"] == "revoked"
         ]
 
-    def grant_directory_permission(self, application, path):
+    def _check_projection_scope(self, application, path, *, read_only=False):
+        """Do not silently widen a library grant or mask a writable grant."""
+        for record in self._registry().list_permissions(application):
+            if (record["connection_id"] is not None or record["lifetime"] != "persistent"
+                    or record["capability"] not in ("directories.read", "directories.sync", "documents.sync")):
+                continue
+            other = Path(record["resource_scope"])
+            library = record["capability"] == "directories.read"
+            if not read_only and not library:
+                continue
+            if read_only and library and path == other:
+                continue
+            if path.is_relative_to(other) or other.is_relative_to(path):
+                raise ResourcePermissionError("Overlapping read-only directory permission.")
+
+    def grant_directory_permission(self, application, path, *, read_only=False):
         """Record authorization from trusted system management."""
 
-        from .directory_permissions import selected_directory
-
+        if type(read_only) is not bool:
+            raise ResourcePermissionError("Invalid directory access mode.")
         path = Path(path)
 
         with selected_directory(self._home, path):
             pass
 
+        self._check_projection_scope(application, path, read_only=read_only)
         registry = self._registry()
-
-        previous = registry.find(
-            application,
-            "directories.sync",
-            "directory",
-            str(path),
-            "write",
-        )
+        capability, access = (("directories.read", "read") if read_only
+                              else ("directories.sync", "write"))
+        previous = registry.find(application, capability, "directory", str(path), access)
 
         if previous is not None and previous["connection_id"] is None:
             return previous["id"]
 
-        return registry.grant(
-            application,
-            "directories.sync",
-            "directory",
-            str(path),
-            "write",
-        )
+        return registry.grant(application, capability, "directory", str(path), access)
 
     def revoke_directory_permission(self, application, identifier):
         registry = self._registry()
@@ -593,7 +598,7 @@ class PermissionManager:
         for record in registry.list_permissions(application):
             if (
                 record["id"] == identifier
-                and record["capability"] == "directories.sync"
+                and record["capability"] in ("directories.sync", "directories.read")
                 and record["resource_kind"] == "directory"
                 and record["connection_id"] is None
             ):
@@ -601,14 +606,16 @@ class PermissionManager:
 
         return False
 
-    def _directory_permissions(self, application):
+    def _directory_permissions(self, application, *, read_only=False):
+        capability = "directories.read" if read_only else "directories.sync"
+        modes = ("read",) if read_only else ("write", "read_write")
         return [
             record
             for record in self._registry().list_permissions(application)
             if (
-                record["capability"] == "directories.sync"
+                record["capability"] == capability
                 and record["resource_kind"] == "directory"
-                and record["access"] in ("write", "read_write")
+                and record["access"] in modes
                 and record["lifetime"] == "persistent"
                 and record["state"] == "active"
                 and record["connection_id"] is None
@@ -625,6 +632,17 @@ class PermissionManager:
         home = self._home.resolve(strict=True)
 
         execution.directory_documents = {}
+        for permission in self._directory_permissions(identity.application, read_only=True):
+            root = Path(permission["resource_scope"])
+            self._check_projection_scope(identity.application, root, read_only=True)
+            try:
+                with selected_directory(home, root) as descriptor:
+                    execution.session.stage_read_only_directory(
+                        descriptor, root.relative_to(home), permission["id"]
+                    )
+            except FileNotFoundError:
+                # A removed library cannot prevent the rest of the app from launching.
+                continue
 
         for permission in self._directory_permissions(
             identity.application
@@ -715,6 +733,7 @@ class PermissionManager:
                 "An absolute User Space document path is required."
             )
 
+        self._check_projection_scope(application, path)
         # Validate the resource using the same protections
         # as the existing document synchronization workflow.
         with selected_file(path, self._home) as (descriptor, parent_fd):
@@ -746,6 +765,14 @@ class PermissionManager:
                 str(path),
                 "write",
             )
+
+    def read_only_projection(self, execution):
+        """Recheck the exact grant ID after snapshotting, including revoke/regrant."""
+        active = {
+            record["id"]: Path(record["resource_scope"])
+            for record in self._directory_permissions(execution.identity.application, read_only=True)
+        }
+        return execution.session.read_only_mounts(self._home.resolve(strict=True), active)
 
     def virtual_home_projection(self, execution):
         """Return runtime-relative names for authorized working copies."""
@@ -1065,6 +1092,7 @@ class PermissionManager:
 
             with selection as (descriptor, parent_fd):
                 if remember:
+                    self._check_projection_scope(identity.application, path)
                     self._lock_document_selection(
                         path, descriptor, parent_fd
                     )
