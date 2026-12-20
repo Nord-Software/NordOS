@@ -7,7 +7,7 @@ case "$#:${1:-}" in
     0:) ;;
     1:--gallery) cmdline+=" nord.gallery" ;;
     1:--smoke)
-        # Forge checks the exported pair without persisting this boot.
+        # Forge checks the exported disks without persisting this boot.
         : "${NORD_DESKTOP_DIR:?Expected a staged desktop}"
         cmdline+=" nord.forge-smoke"
         display=(-snapshot -display none -device virtio-vga,xres=1024,yres=768)
@@ -23,10 +23,15 @@ fi
 cd "$desktop"
 volume=()
 storage="$here/../../../implementations/nordos-independent/forge/appspace.py"
-uuid="$(python3 -IB "$storage" identify)"
+layout="$(python3 -IB "$storage" volumes)"
+read -r uuid user_uuid <<<"$layout"
 if [[ -n "$uuid" ]]; then
     volume=(-drive if=virtio,format=raw,file=application-space.raw)
     echo "Btrfs Application Space $uuid"
+fi
+if [[ -n "$user_uuid" ]]; then
+    volume+=(-drive if=virtio,format=raw,file=user-space.raw)
+    echo "Btrfs User Space $user_uuid"
 fi
 if [[ "${1:-}" != --smoke ]]; then
     echo "Persistent NordOS desktop. Save your work, then click Close in the Dock to shut down."

@@ -46,6 +46,9 @@ if [[ "$3" != install && "$3" != dependency-review && "$3" != dependency-pam ]];
 volume=()
 if [[ -f application-space.raw ]]; then
     volume=(-drive if=virtio,format=raw,file=application-space.raw)
+    if [[ -f user-space.raw ]]; then
+        volume+=(-drive if=virtio,format=raw,file=user-space.raw)
+    fi
 fi
 exec "${qemu[@]}" "${display[@]}" -kernel kernel -append "$cmdline" \
     -drive if=virtio,format=raw,file=guest.raw \
@@ -133,6 +136,7 @@ def copy_disk(work, old):
     rc = subprocess.run(["e2fsck", "-pf", "guest.raw"], cwd=work).returncode
     require(rc in (0, 1), "Failed to recover the desktop copy")
     appspace.clone(old, work)
+    appspace.clone(old, work, user=True)
 
 
 def stage_service(work):
@@ -198,10 +202,11 @@ def promote(desktop, work, old, before):
         subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", "qcow2",
                         work / "guest.raw", disk], check=True)
         require(not disk.is_symlink() and not disk.samefile(old / disk.name), "Invalid new disk")
-        value = appspace.identify(old)
+        value, user = appspace.volumes(old)
         appspace.export(work, vm, value)
+        appspace.export(work, vm, user, user=True)
         desktop.verify(vm)
-        require(appspace.identify(vm) == value, "Lost Application Space during promotion")
+        require(appspace.volumes(vm) == (value, user), "Lost a Btrfs disk during promotion")
         require(original(desktop, old) == before,
                 "Source desktop changed during the operation")
         desktop.switch(vm, old)

@@ -1,4 +1,4 @@
-"""Forge's optional raw Btrfs disk. All host operations are offline and unprivileged."""
+"""Forge's Application Space and User Space Btrfs disks. All host operations are offline and unprivileged."""
 import os
 from pathlib import Path
 import stat
@@ -9,6 +9,9 @@ import uuid
 
 DISK = "application-space.raw"
 KEY = "ApplicationSpaceUUID"
+USER_DISK = "user-space.raw"
+USER_KEY = "UserSpaceUUID"
+USER_OPTIONS = "nosuid,nodev,noexec,compress=zstd:3"
 POLICY = "/ApplicationSpace/NordOS/System/Resources/Thor/publisher-trust.json"
 READER = "/ApplicationSpace/NordOS/System/Libraries/thor/nord_thor/trust.py"
 
@@ -21,32 +24,43 @@ def require(condition, message):
 def volume_id(disk):
     st = disk.lstat()
     require(stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_size,
-            f"Expected a private application disk at {disk}")
+            f"Expected a private volume at {disk}")
     props = subprocess.check_output(["blkid", "-p", "-o", "export", disk], text=True)
     fields = dict(line.split("=", 1) for line in props.splitlines() if "=" in line)
-    require(fields.get("TYPE") == "btrfs" and fields.get("UUID"), "Invalid Application Space volume")
+    require(fields.get("TYPE") == "btrfs" and fields.get("UUID"), "Invalid Btrfs volume")
     return str(uuid.UUID(fields["UUID"]))
 
 
-def identify(directory):
+def identify(directory, *, user=False):
     record = directory / "build-info.txt"
-    disk = directory / DISK
+    name, key, space = ((USER_DISK, USER_KEY, "User Space") if user
+                        else (DISK, KEY, "Application Space"))
+    disk = directory / name
     ids = [line.split() for line in (record.read_text().splitlines() if record.is_file() else [])
-           if line.split()[:1] == [KEY]]
+           if line.split()[:1] == [key]]
     if not ids and not os.path.lexists(disk):
         return None
     require(len(ids) == 1 and len(ids[0]) == 2 and disk.is_file(),
-            f"Missing or ambiguous Application Space disk or record in {directory}")
+            f"Missing or ambiguous {space} disk or record in {directory}")
     value = volume_id(disk)
-    require(ids == [[KEY, value]], "Application Space UUID differs from this VM's build record")
+    require(ids == [[key, value]], f"{space} UUID differs from this VM's build record")
     return value
 
 
+def volumes(directory):
+    app = identify(directory)
+    user = identify(directory, user=True)
+    require(not user or (app and app != user), "Expected distinct Application Space and User Space")
+    return app, user
+
+
 def identity(directory):
-    if not identify(directory):
-        return ()
-    st = (directory / DISK).stat()
-    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+    result = ()
+    for name, value in zip((DISK, USER_DISK), volumes(directory)):
+        if value:
+            st = (directory / name).stat()
+            result += (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+    return result
 
 
 def check_disk(disk):
@@ -58,44 +72,49 @@ def debug(work, command, write=False):
                                     "guest.raw"], cwd=work, stderr=subprocess.PIPE)
 
 
-def verify_root(work, value):
+def verify_root(work, value, *, user=False):
     data = debug(work, "cat /etc/fstab").decode()
     require(data.strip(), "Could not read the private root filesystem's fstab")
+    mount = "/UserSpace" if user else "/ApplicationSpace"
     rows = [row for line in data.splitlines() if len(row := line.split("#")[0].split()) >= 2
-            and row[1] == "/ApplicationSpace"]
+            and row[1].rstrip("/") == mount]
     if value is None:
-        require(not rows, "Missing companion for the root disk's /ApplicationSpace mount")
+        require(not rows, f"Missing companion for the root disk's {mount} mount")
     else:
-        require(len(rows) == 1 and rows[0][:3] == [f"UUID={value}", "/ApplicationSpace", "btrfs"]
+        require(len(rows) == 1 and rows[0][:3] == [f"UUID={value}", mount, "btrfs"]
                 and len(rows[0]) >= 4 and not {"noauto", "nofail", "ro"}.intersection(rows[0][3].split(",")),
-                "Root mount and Application Space disk disagree")
+                f"Root mount and {mount} disk disagree")
+        if user:
+            require(rows[0][3] == USER_OPTIONS, "Unexpected User Space mount options")
 
 
-def clone(source, work):
+def clone(source, work, *, user=False):
     """Only a newly created private disk may be attached to a staging VM."""
-    value = identify(source)
-    verify_root(work, value)
+    value = identify(source, user=user)
+    verify_root(work, value, user=user)
     if value:
-        src, dst = source / DISK, work / DISK
-        require(not os.path.lexists(dst), "Application Space destination already exists")
+        name = USER_DISK if user else DISK
+        src, dst = source / name, work / name
+        require(not os.path.lexists(dst), f"{name} destination already exists")
         subprocess.run(["cp", "--reflink=auto", "--sparse=always", "--", src, dst], check=True)
-        require(not src.samefile(dst) and volume_id(dst) == value, "Application Space copy failed")
+        require(not src.samefile(dst) and volume_id(dst) == value, f"{name} copy failed")
     return value
 
 
-def export(work, destination, value):
+def export(work, destination, value, *, user=False):
     if not value:
         return
-    src, dst = work / DISK, destination / DISK
-    verify_root(work, value)
-    require(volume_id(src) == value and not os.path.lexists(dst), "Wrong Application Space export")
+    name = USER_DISK if user else DISK
+    src, dst = work / name, destination / name
+    verify_root(work, value, user=user)
+    require(volume_id(src) == value and not os.path.lexists(dst), f"Wrong {name} export")
     check_disk(src)
     # Host temporary storage and the VM directory may use different filesystems.
     if src.stat().st_dev == destination.stat().st_dev:
         src.rename(dst)
     else:
         subprocess.run(["cp", "--sparse=always", "--", src, dst], check=True)
-        require(volume_id(dst) == value, "Application Space export mismatch")
+        require(volume_id(dst) == value, f"{name} export mismatch")
         check_disk(dst)
 
 
@@ -116,12 +135,14 @@ def read_trust(work, path):
         return file.read_bytes()
 
 
-def install_migration(work):
+def install_migration(work, *, user=False):
     """Only invoked with a recovered raw clone and an empty work directory for this volume."""
-    disk = work / DISK
+    disk = work / (USER_DISK if user else DISK)
+    label = "NordUserSpace" if user else "NordAppSpace"
+    action = "migrate-user" if user else "migrate"
     with disk.open("xb") as stream:
         stream.truncate(8 * 1024**3)
-    subprocess.run(["mkfs.btrfs", "-L", "NordAppSpace", "-d", "single", "-m", "dup", disk],
+    subprocess.run(["mkfs.btrfs", "-L", label, "-d", "single", "-m", "dup", disk],
                    stdout=sys.stderr, check=True)
     value = volume_id(disk)
     unit = "/etc/systemd/system/nord-migrate."
@@ -134,7 +155,7 @@ def install_migration(work):
             "\nSuccessAction=poweroff\nFailureAction=poweroff\n"
             "[Service]\nType=oneshot\nTimeoutStartSec=240\nStandardOutput=tty\n"
             "StandardError=tty\nTTYPath=/dev/ttyS0\n"
-            f"ExecStart=/usr/bin/python3 -IB {script} migrate {value}\n").encode(),
+            f"ExecStart=/usr/bin/python3 -IB {script} {action} {value}\n").encode(),
     }
     for target, data in files.items():
         require(b"Inode:" not in debug(work, f"stat {target}"), f"Unexpected guest file {target}")
@@ -144,9 +165,9 @@ def install_migration(work):
     return value
 
 
-def finish_migration(work, value):
-    verify_root(work, value)
-    require(volume_id(work / DISK) == value, "Migrated volume UUID changed")
+def finish_migration(work, value, *, user=False):
+    verify_root(work, value, user=user)
+    require(volume_id(work / (USER_DISK if user else DISK)) == value, "Migrated volume UUID changed")
     for path in ("/usr/libexec/nord-appspace-migrate.py", "/etc/systemd/system/nord-migrate.service",
                  "/etc/systemd/system/nord-migrate.target"):
         debug(work, f"rm {path}", True)
@@ -171,6 +192,30 @@ def main(action, *args):
             print("new", install_migration(work))
         else:
             print("legacy")
+    elif action == "prepare-user":
+        image, mode, request, app = args
+        require(request in ("migrate", "keep"), "Invalid User Space request")
+        if mode == "foundation":
+            verify_root(work, None, user=True)
+            value = None
+        else:
+            value = clone(Path(image).resolve(strict=True).parent, work, user=True)
+        if value or request == "migrate":
+            require(app and app != value and volume_id(work / DISK) == app,
+                    "User Space requires a distinct Btrfs Application Space")
+            verify_root(work, app)
+            if value:
+                print("existing", value)
+            else:
+                print("new", install_migration(work, user=True))
+        else:
+            print("legacy")
+    elif action == "finish-user":
+        finish_migration(work, *args, user=True)
+    elif action == "export-user":
+        export(work, Path(args[0]), args[1], user=True)
+    elif action == "volumes":
+        print(*(value or "" for value in volumes(work)))
     elif action == "finish":
         finish_migration(work, *args)
     elif action == "export":

@@ -12,6 +12,8 @@ import tempfile
 import uuid
 
 ROOT = Path("/ApplicationSpace")
+USER_ROOT = Path("/UserSpace")
+USER_OPTIONS = "nosuid,nodev,noexec,compress=zstd:3"
 FICLONE = 0x40049409  # Linux x86-64, _IOW(0x94, 9, int)
 
 
@@ -84,14 +86,17 @@ def copy_tree(source, target):
     copy(source, target)
 
 
-def mounted(path, disk, value):
+def mounted(path, disk, value, *, user=False):
     rows = [line.split() for line in Path("/proc/mounts").read_text().splitlines()
             if line.split()[1] == str(path)]
     require(len(rows) == 1 and rows[0][2] == "btrfs" and "rw" in rows[0][3].split(",")
             and os.path.samefile(rows[0][0], "/dev/" + disk)
             and (Path("/sys/fs/btrfs") / value / "devices" / disk).exists(),
             f"Expected Btrfs {value} on {path} from {disk}")
-    print("Application Space mount:", *rows[0], flush=True)
+    if user:
+        require({"nosuid", "nodev", "noexec"} <= set(rows[0][3].split(",")),
+                "User Space is missing required mount restrictions")
+    print(f"{path} mount:", *rows[0], flush=True)
 
 
 def probe(path):
@@ -116,35 +121,42 @@ def probe(path):
                 "Isolated write failed")
 
 
-def migrate(value):
+def migrate(value, *, user=False):
+    # Application Space is already mounted from vdb during User Space migration.
+    root = USER_ROOT if user else ROOT
+    disk = "vdc" if user else "vdb"
+    options = USER_OPTIONS if user else "compress=zstd:3"
     cmdline = Path("/proc/cmdline").read_text().split()
     require("systemd.unit=nord-migrate.target" in cmdline and "nord.migrate=" + value in cmdline,
             "Migration boot only")
-    require(ROOT.is_dir() and not ROOT.is_symlink() and not ROOT.is_mount()
-            and ROOT.stat().st_dev == Path("/").stat().st_dev, "Unexpected source")
+    require(root.is_dir() and not root.is_symlink() and not root.is_mount()
+            and root.stat().st_dev == Path("/").stat().st_dev, "Unexpected source")
     fstab = Path("/etc/fstab")
     old = fstab.read_text()
-    require(not fstab.is_symlink() and not any(str(ROOT) in row.split("#")[0].split()
+    require(not fstab.is_symlink() and not any(str(root) in row.split("#")[0].split()
             for row in old.splitlines()), "Unexpected fstab")
-    target = Path("/mnt/nord-appspace")
+    if user:
+        require(ROOT.is_mount() and (root / "Home").is_dir() and not (root / "Home").is_symlink(),
+                "Expected mounted Application Space and a real User Space home tree")
+    target = Path("/mnt/nord-userspace" if user else "/mnt/nord-appspace")
     target.mkdir(mode=0o700)
-    expected = inventory(ROOT)
+    expected = inventory(root)
     for attempt in range(2):
-        subprocess.run(["mount", "-t", "btrfs", "-o", "compress=zstd:3", "/dev/vdb", target], check=True)
+        subprocess.run(["mount", "-t", "btrfs", "-o", options, "/dev/" + disk, target], check=True)
         try:
-            mounted(target, "vdb", value)
+            mounted(target, disk, value, user=user)
             if attempt == 0:
                 require(not any(target.iterdir()), "Refusing a nonempty volume")
-                copy_tree(ROOT, target)
-            require(inventory(target) == expected, "Application Space copy differs")
+                copy_tree(root, target)
+            require(inventory(target) == expected, f"{root} copy differs")
         finally:
             subprocess.run(["umount", target], check=True)
     target.rmdir()
-    require(inventory(ROOT) == expected, "Source changed during migration")
+    require(inventory(root) == expected, "Source changed during migration")
     # This root image is a disposable conversion. The previous generation is untouched.
-    shutil.rmtree(ROOT)
-    ROOT.mkdir(mode=0o755)
-    fstab.write_text(old.rstrip() + f"\nUUID={value} /ApplicationSpace btrfs defaults,compress=zstd:3 0 0\n")
+    shutil.rmtree(root)
+    root.mkdir(mode=0o700 if user else 0o755)
+    fstab.write_text(old.rstrip() + f"\nUUID={value} {root} btrfs {options} 0 0\n")
     os.sync()
     print(f"PASS: migrated {len(expected)} entries to {value}", flush=True)
 
@@ -154,6 +166,14 @@ if __name__ == "__main__":
     require(os.geteuid() == 0 and str(uuid.UUID(value)) == value, "Invalid staging request")
     if mode == "migrate":
         migrate(value)
+    elif mode == "migrate-user":
+        migrate(value, user=True)
+    elif mode in ("check-user", "boot-user"):
+        # The read-only transfer archive takes vdb only on preparation boots.
+        mounted(USER_ROOT, "vdd" if mode == "check-user" else "vdc", value, user=True)
+        require((USER_ROOT / "Home").is_dir(), "User Space home tree missing")
+        probe(USER_ROOT)
+        print(f"PASS: User Space mounted and reflink verified {value}", flush=True)
     elif mode == "check":
         mounted(ROOT, "vdc", value)
         probe(ROOT)

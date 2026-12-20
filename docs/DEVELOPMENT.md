@@ -31,7 +31,7 @@ Replace `foundation-XXXXXXXX` with the actual build name. Keep the same
 default VM. Every explicit `--foundation` deployment starts with empty user
 data and a new Application Space. An existing managed desktop in the chosen
 VM root becomes the rollback target only after the new desktop passes.
-Use plain `./forge deploy` to refresh the current pair and preserve its data.
+Use plain `./forge deploy` to refresh the current generation and preserve its data.
 Use `./forge rollback` to swap complete generations.
 
 Forge checks the manifest, configuration, lock, kernel and root filesystem,
@@ -53,6 +53,19 @@ disappears with the snapshot. The cache under
 The `nordtest` desktop can request installations. No administrator, signing
 grant or example application is imported. For approvals, follow the
 [managed installation workflow](../implementations/nordos-independent/tests/managed-install.md).
+
+## User Space on Btrfs
+
+To migrate the selected desktop on a private copy, stop it and run the
+[storage trial](../implementations/nordos-independent/tests/forge-appspace.md)
+with `--user-space --headless`. It prints a separate VM root and leaves the
+original desktop selected. Use `./forge deploy --user-space` to migrate the
+selected generation in place via a verified replacement. For a new empty
+desktop, combine `--user-space` with `--foundation DIR`.
+
+Plain rebuilds preserve the storage layout. `./forge status` reports the
+User Space UUID or indicates that it lives on the root disk. Rollback
+switches the entire generation, including personal files.
 
 ## Daily workflow
 

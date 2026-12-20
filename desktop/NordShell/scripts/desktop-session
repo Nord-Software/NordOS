@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 if grep -Fqw nord.forge-smoke /proc/cmdline; then
+    if [ -f /etc/nord-userspace.uuid ]; then
+        python3 -IB /usr/libexec/nord-volume-check.py boot-user "$(cat /etc/nord-userspace.uuid)"
+    fi
     # Only on Forge's throwaway snapshot. No package, grant or approval is supplied.
     python3 -IB - <<'PY'
 import grp

@@ -108,17 +108,34 @@ if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
     kernel="$tmp/kernel"
 fi
 test -f "$kernel" || { echo "Missing $kernel" >&2; exit 1; }
-if [[ "$state" == new ]]; then
+migrate_volume() {
+    local id="$1" action="$2" log="$3"
     e2fsck -fn guest.raw
     timeout --foreground --kill-after=5s 300s \
         "${qemu[@]}" -kernel "$kernel" -display none \
-        -append "$cmdline systemd.unit=nord-migrate.target nord.migrate=$uuid" \
+        -append "$cmdline systemd.unit=nord-migrate.target nord.migrate=$id" \
         -drive if=virtio,format=raw,file=guest.raw "${volume[@]}" \
-        </dev/null 2>&1 | tee migrate.log "$build/appspace-migrate.log"
-    grep -F 'PASS: migrated ' migrate.log | grep -F "entries to $uuid" >/dev/null
+        </dev/null 2>&1 | tee migrate.log "$build/$log"
+    grep -F 'PASS: migrated ' migrate.log | grep -F "entries to $id" >/dev/null
     e2fsck -fn guest.raw
-    python3 -IB "$storage" finish "$uuid"
+    python3 -IB "$storage" "$action" "$id"
+}
+if [[ "$state" == new ]]; then
+    migrate_volume "$uuid" finish appspace-migrate.log
 fi
+# Complete the Application Space migration first so vdb and vdc are stable.
+user_layout="$(python3 -IB "$storage" prepare-user "$image" "$mode" "${NORD_MIGRATE_USERSPACE:-keep}" "$uuid")"
+read -r user_state user_uuid <<<"$user_layout"
+case "$user_state" in
+    legacy) ;;
+    new|existing)
+        volume+=(-drive if=virtio,format=raw,file=user-space.raw)
+        if [[ "$user_state" == new ]]; then
+            migrate_volume "$user_uuid" finish-user userspace-migrate.log
+        fi
+        ;;
+    *) echo "Invalid User Space result" >&2; exit 1 ;;
+esac
 cat > nord-preview.service <<'UNIT'
 [Unit]
 Description=Nord Shell development preview
@@ -159,6 +176,10 @@ if [[ -n "$uuid" ]]; then
     printf '%s\n' "$uuid" > appspace.uuid
     files+=(appspace_guest.py appspace.uuid)
 fi
+if [[ -n "$user_uuid" ]]; then
+    printf '%s\n' "$user_uuid" > userspace.uuid
+    files+=(userspace.uuid)
+fi
 if "$fixtures"; then touch with-test-apps; files+=(with-test-apps); fi
 if "$prepare"; then touch prepare; files+=(prepare); fi
 tar --owner=0 --group=0 -cf update.tar "${files[@]}" -C "$build/shell" nord-shell application-catalog-test dock-group-test \
@@ -185,6 +206,9 @@ fi
 if [[ -n "$uuid" ]]; then
     grep -qF "PASS: Application Space mounted and reflink verified $uuid" prepare.log
 fi
+if [[ -n "$user_uuid" ]]; then
+    grep -qF "PASS: User Space mounted and reflink verified $user_uuid" prepare.log
+fi
 e2fsck -fn guest.raw
 debugfs -R 'cat /etc/systemd/system/nord-development-desktop.service' guest.raw | \
     grep -q '^ExecStart=/bin/sh /usr/libexec/nord-development-desktop$'
@@ -195,8 +219,10 @@ qemu-img convert -f raw -O qcow2 guest.raw "$out/nordos.qcow2"
 qemu-img check "$out/nordos.qcow2"
 cp "$kernel" "$out/kernel"
 if [[ -n "$uuid" ]]; then python3 -IB "$storage" export "$out" "$uuid"; fi
+if [[ -n "$user_uuid" ]]; then python3 -IB "$storage" export-user "$out" "$user_uuid"; fi
 {
     if [[ -n "$uuid" ]]; then echo "ApplicationSpaceUUID $uuid"; fi
+    if [[ -n "$user_uuid" ]]; then echo "UserSpaceUUID $user_uuid"; fi
     for project in NordOS NordToolkit NordThor NordHeimdall; do
         if git -C "$projects/$project" rev-parse --verify HEAD >/dev/null 2>&1; then
             rev="$(git -C "$projects/$project" rev-parse HEAD)"

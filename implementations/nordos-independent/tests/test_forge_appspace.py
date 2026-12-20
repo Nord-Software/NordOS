@@ -17,6 +17,8 @@ import appspace as storage
 import appspace_guest as guest
 
 UUID = "de9052ec-d659-4618-822f-2e0243c54321"
+USER = "c2436712-b857-4fa4-afea-94a5a8dda531"
+USER_ROW = f"UUID={USER} /UserSpace btrfs {storage.USER_OPTIONS} 0 0\n".encode()
 FSTAB = f"UUID={UUID} /ApplicationSpace btrfs defaults,compress=zstd:3 0 0\n".encode()
 
 
@@ -91,6 +93,55 @@ class ApplicationSpaceTest(unittest.TestCase):
                 storage.export(self.src, self.new, UUID)
         self.assertFalse((self.new / storage.DISK).exists())
 
+    def test_user_volume_record_and_filesystem_are_required_together(self):
+        user = self.src / storage.USER_DISK
+        with patch.object(storage, "volume_id", side_effect=lambda path: path.read_text()):
+            self.disk.write_text(UUID)
+            self.assertEqual(storage.volumes(self.src), (UUID, None))
+            user.write_text(USER)
+            with self.assertRaisesRegex(ValueError, "User Space"):
+                storage.volumes(self.src)
+            self.record.write_text(f"{storage.KEY} {UUID}\n{storage.USER_KEY} {USER}\n")
+            self.assertEqual(storage.volumes(self.src), (UUID, USER))
+            before = storage.identity(self.src)
+            os.utime(user, ns=(1, 1))
+            self.assertNotEqual(before, storage.identity(self.src))
+            user.write_text(UUID)
+            with self.assertRaisesRegex(ValueError, "User Space"):
+                storage.volumes(self.src)
+            self.record.write_text(f"{storage.KEY} {UUID}\n{storage.USER_KEY} {UUID}\n")
+            with self.assertRaisesRegex(ValueError, "distinct"):
+                storage.volumes(self.src)
+            user.unlink()
+            with self.assertRaisesRegex(ValueError, "User Space"):
+                storage.volumes(self.src)
+
+    def test_user_mount_must_be_required_and_restricted(self):
+        for row in (b"", USER_ROW * 2, USER_ROW.replace(USER.encode(), UUID.encode()),
+                    USER_ROW.replace(b"noexec", b"exec"), USER_ROW.replace(b"nodev", b"dev"),
+                    USER_ROW.replace(b"nosuid", b"suid"), USER_ROW.replace(b"noexec", b"noexec,nofail")):
+            with self.subTest(row=row), patch.object(storage, "debug", return_value=FSTAB + row), \
+                    self.assertRaises(ValueError):
+                storage.verify_root(self.work, USER, user=True)
+        with patch.object(storage, "debug", return_value=FSTAB + USER_ROW), self.assertRaises(ValueError):
+            storage.verify_root(self.work, None, user=True)
+
+    def test_private_user_disk_and_export(self):
+        disk = self.src / storage.USER_DISK
+        disk.write_bytes(b"personal")
+        self.record.write_text(f"{storage.KEY} {UUID}\n{storage.USER_KEY} {USER}\n")
+        with patch.object(storage, "volume_id", return_value=USER), \
+                patch.object(storage, "debug", return_value=FSTAB + USER_ROW), \
+                patch.object(storage, "check_disk") as checked:
+            self.assertEqual(storage.clone(self.src, self.work, user=True), USER)
+            copy = self.work / storage.USER_DISK
+            self.assertFalse(copy.samefile(disk))
+            copy.write_bytes(b"edit")
+            storage.export(self.work, self.new, USER, user=True)
+            checked.assert_called_once_with(copy)
+            self.assertEqual(disk.read_bytes(), b"personal")
+            self.assertEqual((self.new / storage.USER_DISK).read_bytes(), b"edit")
+
     def test_trust_extraction(self):
         for name in (storage.READER, storage.POLICY):
             relative = Path(name).relative_to("/ApplicationSpace")
@@ -140,17 +191,22 @@ class ApplicationSpaceTest(unittest.TestCase):
             boot = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
                         and n.targets[0].id == "BOOT")
             image = (self.work if name == "managed" else self.work / "vm") / storage.DISK
-            for paired in (False, True):
-                if paired:
+            for count in range(3):
+                if count == 1:
                     image.touch()
+                if count == 2:
+                    (image.parent / storage.USER_DISK).touch()
                 args = subprocess.check_output(["bash", "-c", boot, "forge", self.root, "review", "yes"],
                                                cwd=self.work, text=True).splitlines()
                 drives = [arg for arg in args if arg.startswith("if=virtio")]
-                self.assertEqual(len(drives), 2 + int(paired))
+                self.assertEqual(len(drives), 2 + count)
                 self.assertIn("readonly=on,file=" + archive + ".tar", drives[1])
-                if paired:
+                if count:
                     self.assertTrue(drives[2].endswith(storage.DISK))
+                if count == 2:
+                    self.assertTrue(drives[3].endswith(storage.USER_DISK))
             image.unlink()
+            (image.parent / storage.USER_DISK).unlink()
 
     def test_rollback_preserves_pair(self):
         desktop = load_desktop(self.root)
@@ -236,6 +292,7 @@ class FoundationDeploymentTest(unittest.TestCase):
             "rootfsSha256": dig(images / "rootfs.ext4"),
         }))
         self.volume = UUID
+        self.user_volume = None
         self.kernel = b"matching kernel"
         self.calls = []
         self.enterContext(patch.object(storage, "volume_id", side_effect=lambda disk: disk.read_text()))
@@ -256,6 +313,43 @@ class FoundationDeploymentTest(unittest.TestCase):
         (vm / "nordos.qcow2").write_bytes(b"staged")
         (vm / storage.DISK).write_text(self.volume)
         (vm / "build-info.txt").write_text(f"{storage.KEY} {self.volume}\n")
+
+        if self.user_volume:
+            (vm / storage.USER_DISK).write_text(self.user_volume)
+            with (vm / "build-info.txt").open("a") as record:
+                print(storage.USER_KEY, self.user_volume, file=record)
+
+    def test_user_migration_refresh_and_rollback(self):
+        desktop = self.desktop
+        desktop.deploy(foundation=self.base)
+        first = desktop.CURRENT.resolve()
+        with self.assertRaisesRegex(ValueError, "new Btrfs User Space"):
+            desktop.deploy(user_space=True)
+        self.assertEqual(first, desktop.CURRENT.resolve())
+        self.user_volume = USER
+        with patch.object(desktop, "desktop_changes", return_value=[]):
+            desktop.deploy(user_space=True)
+        second = desktop.CURRENT.resolve()
+        self.assertEqual(self.calls[-1][1]["NORD_MIGRATE_USERSPACE"], "migrate")
+        self.assertEqual(storage.volumes(second), (UUID, USER))
+        desktop.rollback()
+        self.assertEqual(desktop.CURRENT.resolve(), first)
+        desktop.rollback()
+        self.assertEqual(desktop.CURRENT.resolve(), second)
+        for bad in (None, "a697a719-44bc-4a1b-bde5-c6b7910f8a4f"):
+            self.user_volume = bad
+            with self.assertRaisesRegex(ValueError, "preserve User Space"):
+                desktop.deploy(rebuild=True)
+            self.assertEqual(desktop.CURRENT.resolve(), second)
+            self.assertEqual(desktop.PREVIOUS.resolve(), first)
+        self.user_volume = USER
+        desktop.deploy(rebuild=True)
+        self.assertEqual(self.calls[-1][1]["NORD_MIGRATE_USERSPACE"], "keep")
+        self.assertEqual(storage.volumes(desktop.CURRENT), (UUID, USER))
+        (second / storage.USER_DISK).unlink()
+        with self.assertRaisesRegex(ValueError, "User Space"):
+            desktop.rollback()
+        self.assertNotEqual(desktop.CURRENT.resolve(), second)
 
     def test_bootstrap_refresh_and_rollback(self):
         desktop = self.desktop

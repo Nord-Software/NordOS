@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 
+import appspace
 import desktop
 from sources import LOCK, OS, PROJECTS, check, checkout, git, pins, revision
 from sync import names, sync
@@ -55,6 +56,9 @@ def status(all_projects, online):
     print("SDK       ", sdk, "needs attention: " + ", ".join(issues) if issues else "ready")
     changes = desktop.desktop_changes(machine)
     print("Desktop   ", machine.resolve() if machine else "not installed")
+    if machine:
+        _, user = appspace.volumes(machine)
+        print("User Space", f"Btrfs {user}" if user else "on root disk")
     print("VM record ", "differs: " + ", ".join(changes) if changes else "matches sources and desktop binaries")
     if desktop.PREVIOUS.is_symlink():
         print("Rollback  ", desktop.PREVIOUS.resolve())
@@ -100,6 +104,8 @@ def main():
         "create a fresh Btrfs desktop from a completed Forge foundation, "
         "leaving existing user data on the previous generation"))
     deploy.add_argument("--btrfs", action="store_true", help="migrate Application Space on a new generation")
+    deploy.add_argument("--user-space", action="store_true",
+                        help="migrate User Space to a private Btrfs disk, enabling Btrfs Application Space if needed")
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
     pam = commands.add_parser("test-dependency-pam", allow_abbrev=False,
                               help="test signed installation with a disposable administrator")
@@ -231,7 +237,8 @@ def main():
             from foundation import run
             run(desktop, args)
         elif args.command == "deploy":
-            desktop.deploy(args.rebuild, btrfs=args.btrfs, foundation=args.foundation)
+            desktop.deploy(args.rebuild, btrfs=args.btrfs, foundation=args.foundation,
+                           user_space=args.user_space)
         elif args.command == "update":
             if args.offline and args.all:
                 parser.error("--all requires an online sync")

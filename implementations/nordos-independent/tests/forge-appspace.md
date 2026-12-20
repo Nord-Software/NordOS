@@ -1,11 +1,45 @@
-# Forge Application Space
+# Forge storage trials
 
 The first migration is explicit. A desktop generation then consists of the
 root qcow2, its own raw Btrfs volume, the kernel and build-info.txt. Keep them
 together. Do not attach copies from the same lineage to one guest, as their
 filesystem UUIDs match. The UUID check catches missing and unrelated volumes.
 It cannot distinguish an older clone of the same filesystem. Use Forge to
-switch whole directories. User Space and the base system remain on ext4.
+switch whole directories. The root stays on ext4. User Space stays on
+that disk until a migration is requested.
+
+## User Space trial
+
+Shut down the source desktop. Run this from the NordOS checkout with
+`NORD_VM_ROOT` set to the source VM root, or unset for the daily desktop.
+
+```bash
+implementations/nordos-independent/tests/forge-appspace --user-space --headless
+```
+
+The trial creates a new directory under the selected root, copies the source,
+runs `forge deploy --btrfs --user-space`, rolls back, restores and rebuilds.
+It checks both volume UUIDs and takes a private copy through the managed
+installation path. The headless option skips the interactive Gallery.
+To open the trial later, set `NORD_VM_ROOT` to the printed trial directory
+and run `./forge run --gallery`. Keep the whole directory together.
+
+The User Space disk is a sparse 8 GiB development image named `user-space.raw`.
+On the private migration boot the guest copies `/UserSpace`, compares
+contents, ownership, modes, links, modification times and extended attributes,
+then remounts and checks again before replacing the private root's old tree.
+Unsupported file types or a failed comparison stop deployment. The original
+generation remains available. Do not mix disk copies between generations.
+
+The mount is required by UUID with `nosuid,nodev,noexec,compress=zstd:3`.
+With the transfer archive attached, User Space follows Application Space
+on vdd. Normal boots use vdc for User Space. The guest checks the mount
+restrictions, ACLs and reflink isolation during preparation and again on
+the exported desktop in a boot snapshot. See `userspace-migrate.log` in
+the desktop build directory. This storage change leaves User API grants,
+working copies and writeback unchanged.
+
+## Application Space trial
 
 From the NordOS repository, with the desktop stopped:
 
@@ -32,7 +66,7 @@ After checking the trial, to deploy from the then-current desktop:
     ./forge run --gallery
 
 Run ./forge rollback with the desktop stopped to switch the entire VM to the
-previous generation. Rollback includes user data on the root disk. Later
+previous generation. Rollback includes user data on either storage layout. Later
 deployments or approved installations replace the previous pointer. The
 older directories remain on disk. Neither this migration nor rollback merges
 changes between generations.

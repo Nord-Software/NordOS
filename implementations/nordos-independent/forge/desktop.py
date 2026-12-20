@@ -91,7 +91,7 @@ def desktop_changes(directory, build=None):
         if (not (repo / ".git").exists() or revision(repo) != record.get(name)
                 or git(repo, "status", "--porcelain")):
             changes.append(name)
-    value = appspace.identify(directory)
+    value, _ = appspace.volumes(directory)
     for name, path in FILES.items():
         if name == "kernel" and value:
             source = runtime if "FoundationRoot" in record else BASE
@@ -166,6 +166,9 @@ def smoke(directory, log):
                b"PASS: Ordinary client cannot acquire dock role",
                b"===== ISOLATED SESSION STARTED =====",
                b"PASS: Fixed-buffer animated Dock ready")
+    user = appspace.identify(directory, user=True)
+    if user:
+        markers += (f"PASS: User Space mounted and reflink verified {user}".encode(),)
     print(f"Checking graphical boot in a snapshot. Log: {log}", flush=True)
     with log.open("wb") as output, subprocess.Popen(
             [SCRIPTS / "run-desktop", "--smoke"], env=env, stdin=subprocess.DEVNULL,
@@ -203,14 +206,17 @@ def foundation_environment(env, runtime, expected=None):
     return record
 
 
-def deploy(rebuild=False, *, btrfs=False, foundation=None):
+def deploy(rebuild=False, *, btrfs=False, foundation=None, user_space=False):
     original = selected()
     old = original.resolve(strict=True) if original else None
     before = verify(old) if old else None
-    previous_uuid = appspace.identify(old) if old else None
+    previous_uuid, previous_user = appspace.volumes(old) if old else (None, None)
     fresh = foundation is not None
-    migrate = btrfs and not previous_uuid
+    # Keep Application Space first in the drive order on every boot.
+    migrate = (btrfs or user_space) and not previous_uuid
+    migrate_user = user_space and (fresh or not previous_user)
     env = os.environ.copy()
+    env["NORD_MIGRATE_USERSPACE"] = "migrate" if migrate_user else "keep"
     env["NORD_MIGRATE_APPSPACE"] = "migrate" if migrate else "keep"
     provenance = {}
     if fresh:
@@ -228,7 +234,8 @@ def deploy(rebuild=False, *, btrfs=False, foundation=None):
             provenance = foundation_environment(env, runtime, record["FoundationManifest"])
 
     subprocess.run([OS / "forge", "test"], env=env, check=True)
-    if (old and not fresh and not rebuild and not migrate and not desktop_changes(old)
+    if (old and not fresh and not rebuild and not migrate and not migrate_user
+            and not desktop_changes(old)
             and not os.environ.get("NORD_SESSION_UPDATE")):
         print("Desktop matches the build record. Keeping the current disk.")
         return
@@ -238,7 +245,12 @@ def deploy(rebuild=False, *, btrfs=False, foundation=None):
     try:
         subprocess.run([SCRIPTS / "stage-desktop", "--create-vm"], env=env, check=True)
         staged = verify(new)
-        value = appspace.identify(new)
+        value, user = appspace.volumes(new)
+        if migrate_user:
+            if not user or user == previous_user:
+                raise ValueError("Expected a new Btrfs User Space")
+        elif not fresh and old and previous_user != user:
+            raise ValueError("Deployment did not preserve User Space")
         if fresh:
             if not value or value == previous_uuid:
                 raise ValueError("Expected a new Btrfs Application Space")
@@ -250,6 +262,7 @@ def deploy(rebuild=False, *, btrfs=False, foundation=None):
             with (new / "build-info.txt").open("a") as info:
                 for key, item in provenance.items():
                     print(key, item, file=info)
+        if provenance or user:
             smoke(new, Path(env["NORD_FORGE_ROOT"]) / "desktop-boot.log")
             if verify(new) != staged:
                 raise ValueError("Graphical boot modified the staged disks")

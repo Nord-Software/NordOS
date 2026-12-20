@@ -4,6 +4,13 @@ set -eu
 if [ -f appspace.uuid ]; then
     python3 -IB appspace_guest.py check "$(cat appspace.uuid)"
 fi
+if [ -f userspace.uuid ]; then
+    python3 -IB appspace_guest.py check-user "$(cat userspace.uuid)"
+    if [ -f prepare ]; then
+        install -m644 appspace_guest.py /usr/libexec/nord-volume-check.py
+        install -m644 userspace.uuid /etc/nord-userspace.uuid
+    fi
+fi
 tar -C / -xf session.tar
 if [ -f install-isolated-session ]; then
     # Fresh foundations have the native authorities and an empty user home tree.

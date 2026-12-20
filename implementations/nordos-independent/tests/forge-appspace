@@ -2,6 +2,16 @@
 # Exercise both storage layouts with the real Forge CLI in a private VM root.
 set -Eeuo pipefail
 umask 077
+deploy=(--btrfs)
+user_space=false
+headless=false
+for option in "$@"; do
+    case "$option" in
+        --user-space) deploy+=(--user-space); user_space=true ;;
+        --headless) headless=true ;;
+        *) echo "Usage: $0 [--user-space] [--headless]" >&2; exit 2 ;;
+    esac
+done
 here="$(cd "$(dirname "$0")" && pwd -P)"
 source "$here/../forge/paths"
 os="$NORD_PROJECTS/NordOS"
@@ -11,7 +21,7 @@ root="$NORD_VM_ROOT"
 for program in python3 blkid btrfs mkfs.btrfs qemu-img qemu-system-x86_64 e2fsck debugfs flock; do
     command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
 done
-unset NORD_SESSION_UPDATE NORD_VM_IMAGE NORD_DESKTOP_DIR NORD_MIGRATE_APPSPACE
+unset NORD_SESSION_UPDATE NORD_VM_IMAGE NORD_DESKTOP_DIR NORD_MIGRATE_APPSPACE NORD_MIGRATE_USERSPACE
 exec 9>>"$root/.desktop.lock"
 flock -n 9 || { echo "Shut down the active Forge desktop before testing." >&2; exit 1; }
 original="$(readlink -e "$root/current")"
@@ -19,8 +29,8 @@ previous="$(readlink "$root/previous" || true)"
 lab="$(mktemp -d "$root/appspace-forge.XXXXXXXX")"
 echo "Forge trial directory: $lab"
 mkdir "$lab/seed"
-for item in kernel build-info.txt nordos.qcow2 application-space.raw; do
-    if [[ "$item" == application-space.raw && ! -e "$original/$item" ]]; then continue; fi
+for item in kernel build-info.txt nordos.qcow2 application-space.raw user-space.raw; do
+    if [[ "$item" == *-space.raw && ! -e "$original/$item" && ! -L "$original/$item" ]]; then continue; fi
     [[ -f "$original/$item" && ! -L "$original/$item" ]] || exit 1
     cp --reflink=auto --sparse=always -- "$original/$item" "$lab/seed/$item"
     [[ ! "$original/$item" -ef "$lab/seed/$item" ]]
@@ -35,10 +45,15 @@ import desktop
 assert desktop.CURRENT.resolve(strict=True) == (desktop.ROOT / "seed").resolve(strict=True)
 PY
 )
-"$forge" deploy --btrfs
+"$forge" deploy "${deploy[@]}"
 first="$(readlink -e "$lab/current")"
 [[ "$first" == "$lab"/desktop-*/vm && -s "$first/application-space.raw" ]]
 [[ "$(readlink -e "$lab/previous")" == "$lab/seed" ]]
+disks=(nordos.qcow2 application-space.raw)
+if "$user_space" || [[ -f "$lab/seed/user-space.raw" ]]; then
+    [[ -s "$first/user-space.raw" ]]
+    disks+=(user-space.raw)
+fi
 "$forge" rollback
 [[ "$(readlink -e "$lab/current")" == "$lab/seed" ]]
 "$forge" rollback
@@ -48,7 +63,7 @@ echo "PASS: rollback and restore in isolated VM root"
 second="$(readlink -e "$lab/current")"
 [[ "$second" == "$lab"/desktop-*/vm && "$second" != "$first" ]]
 [[ "$(readlink -e "$lab/previous")" == "$first" ]]
-for file in nordos.qcow2 application-space.raw; do
+for file in "${disks[@]}"; do
     [[ -s "$second/$file" && ! "$first/$file" -ef "$second/$file" ]]
 done
 (
@@ -63,11 +78,17 @@ import managed
 
 # Test the real managed-copy path and trust reads without enrolling or installing anything.
 source = desktop.CURRENT.resolve(strict=True)
+expected = appspace.volumes(source)
+if expected != appspace.volumes(desktop.PREVIOUS.resolve(strict=True)):
+    raise ValueError("Rebuild changed the filesystem UUIDs")
 with tempfile.TemporaryDirectory(dir=desktop.ROOT) as tmp:
     work = Path(tmp)
     managed.copy_disk(work, source)
-    if (work / appspace.DISK).samefile(source / appspace.DISK):
-        raise ValueError("Managed test reused its source")
+    if appspace.volumes(work) != expected:
+        raise ValueError("Managed copy lost a filesystem")
+    for name, value in zip((appspace.DISK, appspace.USER_DISK), expected):
+        if value and (work / name).samefile(source / name):
+            raise ValueError("Managed test reused its source")
     policy = json.loads(managed.read_trust(work, appspace.POLICY))
     if not isinstance(policy, dict) or not managed.read_trust(work, appspace.READER):
         raise ValueError("Missing managed publisher policy or reader")
@@ -75,6 +96,10 @@ print("PASS: independent managed copy and offline Thor policy access")
 PY
 )
 [[ "$(readlink -e "$root/current")" == "$original" && "$(readlink "$root/previous" || true)" == "$previous" ]]
+if "$headless"; then
+    echo "PASS: Private desktop rebuilt and checked. Trial saved at $lab"
+    exit 0
+fi
 printf '%s\n' "$lab" > "$lab/trial.path"
 mv -T "$lab/trial.path" "$root/appspace-forge.path"
 echo "PASS: paired rebuild. Original desktop and rollback pointers unchanged."

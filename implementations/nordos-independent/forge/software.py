@@ -45,6 +45,9 @@ fi
 volume=()
 if [[ -f vm/application-space.raw ]]; then
     volume=(-drive if=virtio,format=raw,file=vm/application-space.raw)
+    if [[ -f vm/user-space.raw ]]; then
+        volume+=(-drive if=virtio,format=raw,file=vm/user-space.raw)
+    fi
 fi
 exec "${qemu[@]}" "${display[@]}" -kernel vm/kernel -append "$cmdline" \
     -drive if=virtio,format=qcow2,file=vm/nordos.qcow2 \
