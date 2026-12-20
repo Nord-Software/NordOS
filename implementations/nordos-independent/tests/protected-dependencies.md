@@ -32,7 +32,11 @@ The protected dependency staging directory is temporary. Committed objects remai
 available after a declined publication or app removal. To retry a declined publication,
 request the same app again. App removal compares the reconstructed publication with
 the installed digest and preserves other apps, library versions and private user data.
-No garbage collection or in-place update is included.
+This trial does not reclaim unused libraries or update apps in place.
+Explicit, authorized reclamation is covered separately by the
+[reclamation integration test](test_forge_dependency_reclamation.py)
+and the `--reclaim-unused` option in `./forge test-dependency-pam --help`.
+This is not automatic garbage collection.
 
 ## Verification
 

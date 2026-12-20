@@ -15,8 +15,10 @@ These specifications describe architectural requirements
 and development direction, not claims of completed
 implementation.
 
-Thor and Heimdall are adopted project identities.
-Bifrost and Forge are proposed infrastructure identities.
+Thor and Heimdall have working developer-VM application workflows.
+Forge is implemented in NordOS for the [independent desktop and
+foundation](../DEVELOPMENT.md). The broader distribution design and
+Bifrost subsystem management remain proposals.
 
 Specific implementation technologies remain open unless
 explicitly established through later architectural decisions.

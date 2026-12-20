@@ -1,5 +1,7 @@
 # Nord Software development dashboard
 
+See [Current project state](PROJECT-STATE.md) for release and component readiness. This guide covers the developer workflow.
+
 The independent NordOS desktop is the active integration target.
 Use this page for milestones and `./forge status --all` for live local revisions.
 Add `--online` to query Git remotes. The status command never changes a checkout.
