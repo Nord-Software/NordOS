@@ -8,7 +8,51 @@ Add `--online` to query Git remotes. The status command never changes a checkout
 | --- | --- | --- |
 | Current | One workspace, one desktop build, one recoverable development VM | `./forge update` twice. The second run keeps the same disk. |
 | Next | Complete the installed application workflow | Install Nord Write with Thor. Verify Heimdall publication, User API registration, Dashboard launch, save and reopen after reboot. |
-| Later | Reproducible foundation provisioning | Build a new base image from a clean host and boot it without an existing development disk. |
+| Foundation | Provision an independent desktop from a completed build | `./forge deploy --foundation DIR` checks the exported VM in a graphical snapshot before activation. |
+
+## Fresh foundation desktop
+
+Use the output directory printed by `./forge foundation --jobs 8`. A completed
+build has a `foundation.json`, its Buildroot SDK, an ext4 root image and a
+matching Btrfs kernel. A configuration-only run cannot be deployed.
+Use a separate VM root to try the new desktop alongside the daily VM.
+
+```bash
+cd ~/Development/NordOS
+foundation="$HOME/Development/Builds/NordOS/foundation-XXXXXXXX"
+export NORD_VM_ROOT="$HOME/Development/VMs/NordOS/$(basename "$foundation")"
+./forge deploy --foundation "$foundation"
+./forge status
+./forge run --gallery
+```
+
+Replace `foundation-XXXXXXXX` with the actual build name. Keep the same
+`NORD_VM_ROOT` for later commands on this VM. Unset it to return to the
+default VM. Every explicit `--foundation` deployment starts with empty user
+data and a new Application Space. An existing managed desktop in the chosen
+VM root becomes the rollback target only after the new desktop passes.
+Use plain `./forge deploy` to refresh the current pair and preserve its data.
+Use `./forge rollback` to swap complete generations.
+
+Forge checks the manifest, configuration, lock, kernel and root filesystem,
+then tests the desktop using the foundation SDK in a separate CMake cache.
+Keep the trusted build directory in place for refreshes. The manifest records
+input hashes for integrity checks. It does not establish bit-for-bit
+reproducibility. Staging needs the usual desktop tools plus `mkfs.btrfs`,
+`blkid` and `btrfs`. Only private copies are booted. The migration checks the
+copied tree and mounts by UUID. Provisioning runs the ACL, reflink, Dashboard
+and Dock tests. Fresh deployments and refreshes install Heimdall's socket and
+per-connection service and establish a private request queue on Application
+Space. The final QEMU snapshot checks that an unprivileged desktop request
+reaches Heimdall and remains pending without approval, then starts the
+isolated graphical session with the normal disk order. The test request
+disappears with the snapshot. The cache under
+`Builds/NordOS/forge/foundations/<manifest-prefix>` contains
+`appspace-migrate.log`, `desktop-prepare.log` and `desktop-boot.log`.
+
+The `nordtest` desktop can request installations. No administrator, signing
+grant or example application is imported. For approvals, follow the
+[managed installation workflow](../implementations/nordos-independent/tests/managed-install.md).
 
 ## Daily workflow
 
@@ -43,7 +87,7 @@ commands also work from the NordOS repository.
 
 `NORD_BUILD_ROOT` selects the existing Buildroot tree. `NORD_FORGE_ROOT` and
 `NORD_VM_ROOT` select separate build and VM directories. `SKIA_SOURCE_DIR`
-selects a pinned checkout. The first deployment uses the previous Shell
+selects a pinned checkout. Without `--foundation`, the first deployment uses the previous Shell
 desktop if present, then `NORD_VM_IMAGE` or the configured Thor installation
 image. It needs the independent SDK, Skia sources, QEMU, debugfs, CMake,
 Ninja, Git and Python 3.11 or newer. A desktop refresh keeps the base

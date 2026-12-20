@@ -1,5 +1,31 @@
 #!/bin/sh
 set -eu
+if grep -Fqw nord.forge-smoke /proc/cmdline; then
+    # Only on Forge's throwaway snapshot. No package, grant or approval is supplied.
+    python3 -IB - <<'PY'
+import grp
+import json
+import os
+import pwd
+import subprocess
+
+user = pwd.getpwnam("nordtest")
+groups = os.getgrouplist(user.pw_name, user.pw_gid)
+request_group = grp.getgrnam("nord-app-request").gr_gid
+if request_group not in groups or grp.getgrnam("nord-admin").gr_gid in groups:
+    raise SystemExit("Expected an unprivileged desktop requester")
+cli = "/usr/bin/heimdall"
+request = json.loads(subprocess.check_output(
+    [cli, "request-installation", "forge-smoke.npkg", "--publisher", "forge-smoke"],
+    user=user.pw_uid, group=user.pw_gid, extra_groups=[request_group], cwd="/"))
+pending = json.loads(subprocess.check_output([cli, "installation-requests"]))
+if (request["uid"] != user.pw_uid or request["state"] != "pending"
+        or request["package"] != "forge-smoke.npkg" or request["publisher"] != "forge-smoke"
+        or request["installationAuthorized"] is not False or request not in pending):
+    raise SystemExit("Invalid Heimdall installation request")
+print("PASS: Heimdall queued an unapproved desktop request", flush=True)
+PY
+fi
 set -- --desktop-user nordtest --exit-with-shell
 if ! grep -qw nord.gallery /proc/cmdline; then set -- "$@" --no-gallery; fi
 exec python3 -I /usr/libexec/nord-isolated-session.py "$@"

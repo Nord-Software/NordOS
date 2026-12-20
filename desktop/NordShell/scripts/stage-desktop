@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the development desktop on a private copy of the Thor installation VM.
+# Stage a private desktop from a Buildroot foundation or an installed VM.
 set -Eeuo pipefail
 
 shell_root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -32,12 +32,16 @@ if "$prepare"; then
     fi
 fi
 
+mode="${NORD_MIGRATE_APPSPACE:-keep}"
 image="${NORD_VM_IMAGE:-}"
-if [[ -z "$image" && -f "$work/thor-installation-vm.path" ]]; then
+if [[ "$mode" == foundation ]]; then
+    "$prepare" || { echo "Fresh provisioning requires --create-vm" >&2; exit 1; }
+    image="$NORD_RUNTIME_ROOT/images/rootfs.ext4"
+elif [[ -z "$image" && -f "$work/thor-installation-vm.path" ]]; then
     image="$(cat "$work/thor-installation-vm.path")/nordos.qcow2"
 fi
 if [[ ! -f "$image" ]]; then
-    echo "Set NORD_VM_IMAGE to a compatible Thor installation VM (.qcow2)." >&2
+    echo "Missing desktop source: $image. Use forge deploy --foundation DIR or set NORD_VM_IMAGE." >&2
     exit 1
 fi
 image="$(realpath -e "$image")"
@@ -62,8 +66,17 @@ cleanup() {
     if [[ -n "$out" ]]; then rm -rf -- "$out"; fi
 }
 trap cleanup EXIT
-# Flatten the backing chain without mounting a host filesystem or writing to the source.
-qemu-img convert -f qcow2 -O raw "$image" "$tmp/guest.raw"
+# Verify private foundation copies before e2fsck or a guest can change them.
+if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
+    cp "$NORD_RUNTIME_ROOT/images/nordos-appspace-kernel" "$tmp/kernel"
+    (cd "$tmp" && printf '%s  kernel\n' "$NORD_FOUNDATION_KERNEL_SHA256" | sha256sum -c -)
+fi
+if [[ "$mode" == foundation ]]; then
+    cp --reflink=auto --sparse=always -- "$image" "$tmp/guest.raw"
+    (cd "$tmp" && printf '%s  guest.raw\n' "$NORD_FOUNDATION_ROOTFS_SHA256" | sha256sum -c -)
+else
+    qemu-img convert -f qcow2 -O raw "$image" "$tmp/guest.raw"
+fi
 # Recover the offline copy before debugfs changes its metadata.
 fsck_rc=0
 e2fsck -pf "$tmp/guest.raw" || fsck_rc=$?
@@ -79,7 +92,7 @@ if debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/nord-development
 fi
 cp "$update" "$tmp/session.tar"
 cd "$tmp"
-layout="$(python3 -IB "$storage" prepare "$image" "${NORD_MIGRATE_APPSPACE:-keep}")"
+layout="$(python3 -IB "$storage" prepare "$image" "$mode")"
 read -r state uuid <<<"$layout"
 volume=()
 case "$state" in
@@ -90,6 +103,10 @@ case "$state" in
         ;;
     *) echo "Invalid Application Space result" >&2; exit 1 ;;
 esac
+if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
+    [[ -n "$uuid" ]] || { echo "Foundation requires Btrfs Application Space" >&2; exit 1; }
+    kernel="$tmp/kernel"
+fi
 test -f "$kernel" || { echo "Missing $kernel" >&2; exit 1; }
 if [[ "$state" == new ]]; then
     e2fsck -fn guest.raw
@@ -122,6 +139,21 @@ e2fsck -fn guest.raw
 cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
+if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
+    # Older foundations shipped the Heimdall CLI without its activation units.
+    for unit in nord-heimdall-install.socket nord-heimdall-install@.service; do
+        cp "$projects/NordHeimdall/distribution/systemd/$unit" .
+        files+=("$unit")
+    done
+fi
+if [[ "$mode" == foundation ]]; then
+    cp "$dev"/{install-isolated-session,nord-isolated-session.py,seatd-authority.conf} .
+    files+=(install-isolated-session nord-isolated-session.py seatd-authority.conf)
+    # Include runtime resources and SONAME links absent from a bare Buildroot image.
+    cp -a "$build/sdk/share" .
+    cp -a "$build"/sdk/lib/libnord-toolkit{,-base}.so.1 .
+    files+=(share libnord-toolkit.so.1 libnord-toolkit-base.so.1)
+fi
 if [[ -n "$uuid" ]]; then
     cp "$dev/../forge/appspace_guest.py" .
     printf '%s\n' "$uuid" > appspace.uuid
@@ -147,6 +179,9 @@ timeout --foreground --kill-after=5s 180s \
     "${qemu[@]}" -display none </dev/null 2>&1 | \
     tee prepare.log "$build/desktop-prepare.log"
 grep -q 'PASS: NordOS desktop prepared' prepare.log
+if [[ "$mode" == foundation ]]; then
+    grep -qF 'PASS: Fresh desktop provisioned' prepare.log
+fi
 if [[ -n "$uuid" ]]; then
     grep -qF "PASS: Application Space mounted and reflink verified $uuid" prepare.log
 fi

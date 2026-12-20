@@ -4,10 +4,14 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import tempfile
+import time
 
 import appspace
+from foundation import verify_inputs
 from sources import LOCK, OS, PROJECTS, REQUIRED, checkout, git, revision
 
 BUILD = Path(os.environ["NORD_FORGE_ROOT"])
@@ -55,16 +59,33 @@ def read_record(path):
 def selected():
     if os.path.lexists(CURRENT):
         return CURRENT
-    if os.path.lexists(LEGACY):
+    # The legacy symlink belongs to the default workspace, never to an isolated VM root.
+    if ROOT == PROJECTS / "VMs/NordOS" and LEGACY.exists():
         return LEGACY
     return None
 
 
-def desktop_changes(directory, build=BUILD):
+def desktop_paths(record):
+    if "FoundationRoot" not in record and "FoundationManifest" not in record:
+        return runtime_root(), BUILD
+    manifest = record.get("FoundationManifest", "")
+    runtime = Path(record.get("FoundationRoot", ""))
+    if not runtime.is_absolute() or not re.fullmatch("[0-9a-f]{64}", manifest):
+        raise ValueError("Incomplete foundation build record")
+    return runtime, BUILD / "foundations" / manifest[:16]
+
+
+def desktop_changes(directory, build=None):
     if directory is None or not (directory / "nordos.qcow2").is_file():
         return ["missing desktop disk"]
     record = read_record(directory / "build-info.txt")
+    runtime, cache = desktop_paths(record)
+    build = build or cache
     changes = []
+    if "FoundationRoot" in record:
+        manifest = runtime / "foundation.json"
+        if not manifest.is_file() or digest(manifest) != record["FoundationManifest"]:
+            changes.append("foundation manifest")
     for name in ("NordOS", *REQUIRED):
         repo = checkout(name)
         if (not (repo / ".git").exists() or revision(repo) != record.get(name)
@@ -73,7 +94,8 @@ def desktop_changes(directory, build=BUILD):
     value = appspace.identify(directory)
     for name, path in FILES.items():
         if name == "kernel" and value:
-            path = BASE / "images/nordos-appspace-kernel"
+            source = runtime if "FoundationRoot" in record else BASE
+            path = source / "images/nordos-appspace-kernel"
         if path.is_relative_to(BUILD):
             path = build / path.relative_to(BUILD)
         if not path.is_file() or digest(path) != record.get(name):
@@ -136,36 +158,108 @@ def switch(new, old):
         print(f"Previous desktop: {old}")
 
 
-def deploy(rebuild=False, *, btrfs=False):
+def smoke(directory, log):
+    """Start the exported VM with its normal disk order in throwaway overlays."""
+    env = dict(os.environ, NORD_DESKTOP_DIR=str(directory), TMPDIR=str(directory.parent))
+    markers = (b"PASS: Heimdall queued an unapproved desktop request",
+               b"PASS: Protected seat authority ready",
+               b"PASS: Ordinary client cannot acquire dock role",
+               b"===== ISOLATED SESSION STARTED =====",
+               b"PASS: Fixed-buffer animated Dock ready")
+    print(f"Checking graphical boot in a snapshot. Log: {log}", flush=True)
+    with log.open("wb") as output, subprocess.Popen(
+            [SCRIPTS / "run-desktop", "--smoke"], env=env, stdin=subprocess.DEVNULL,
+            stdout=output, stderr=subprocess.STDOUT) as guest:
+        try:
+            deadline = time.monotonic() + 180
+            while guest.poll() is None and time.monotonic() < deadline:
+                serial = log.read_bytes()
+                if all(marker in serial for marker in markers):
+                    print("PASS: Heimdall request queue, isolated compositor and Dock verified")
+                    return
+                time.sleep(0.5)
+            raise ValueError(f"Graphical boot failed or timed out. See {log}")
+        finally:
+            guest.terminate()
+            try:
+                guest.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                guest.kill()
+
+
+def foundation_environment(env, runtime, expected=None):
+    """Keep CMake caches and both staging boots on the selected Buildroot SDK."""
+    if any(c in str(runtime) for c in "\r\n"):
+        raise ValueError("Invalid foundation path")
+    manifest, inputs = verify_inputs(runtime, digest, expected)
+    record = {"FoundationRoot": str(runtime), "FoundationManifest": manifest,
+              "FoundationRootfs": inputs["rootfsSha256"],
+              "FoundationNordOS": inputs["sourceRevisions"]["NordOS"]}
+    _, build = desktop_paths(record)
+    env.update(NORD_RUNTIME_ROOT=str(runtime), NORD_FORGE_ROOT=str(build),
+               NORD_FOUNDATION_KERNEL_SHA256=inputs["kernelSha256"],
+               NORD_FOUNDATION_ROOTFS_SHA256=inputs["rootfsSha256"])
+    print(f"Verified foundation: {runtime}\nDesktop build: {build}", flush=True)
+    return record
+
+
+def deploy(rebuild=False, *, btrfs=False, foundation=None):
     original = selected()
     old = original.resolve(strict=True) if original else None
     before = verify(old) if old else None
-    subprocess.run([OS / "forge", "test"], check=True)
     previous_uuid = appspace.identify(old) if old else None
+    fresh = foundation is not None
     migrate = btrfs and not previous_uuid
-    if (old and not rebuild and not migrate and not desktop_changes(old)
+    env = os.environ.copy()
+    env["NORD_MIGRATE_APPSPACE"] = "migrate" if migrate else "keep"
+    provenance = {}
+    if fresh:
+        # The active desktop is only a rollback target. Do not seed from it.
+        env.pop("NORD_VM_IMAGE", None)
+        env.pop("NORD_SESSION_UPDATE", None)
+        env["NORD_MIGRATE_APPSPACE"] = "foundation"
+        provenance = foundation_environment(env, Path(foundation).expanduser().resolve(strict=True))
+    elif old:
+        env["NORD_VM_IMAGE"] = str(old / "nordos.qcow2")
+        record = read_record(old / "build-info.txt")
+        runtime, _ = desktop_paths(record)
+        if "FoundationRoot" in record:
+            env["NORD_MIGRATE_APPSPACE"] = "refresh-foundation"
+            provenance = foundation_environment(env, runtime, record["FoundationManifest"])
+
+    subprocess.run([OS / "forge", "test"], env=env, check=True)
+    if (old and not fresh and not rebuild and not migrate and not desktop_changes(old)
             and not os.environ.get("NORD_SESSION_UPDATE")):
         print("Desktop matches the build record. Keeping the current disk.")
         return
-    env = os.environ.copy()
-    env["NORD_MIGRATE_APPSPACE"] = "migrate" if migrate else "keep"
-    if old:
-        env["NORD_VM_IMAGE"] = str(old / "nordos.qcow2")
     generation = Path(tempfile.mkdtemp(prefix="desktop-", dir=ROOT))
     new = generation / "vm"
     env["NORD_DESKTOP_DIR"] = str(new)
     try:
         subprocess.run([SCRIPTS / "stage-desktop", "--create-vm"], env=env, check=True)
-        verify(new)
+        staged = verify(new)
         value = appspace.identify(new)
-        if (btrfs and not value) or (previous_uuid and previous_uuid != value):
+        if fresh:
+            if not value or value == previous_uuid:
+                raise ValueError("Expected a new Btrfs Application Space")
+        elif (btrfs and not value) or (previous_uuid and previous_uuid != value):
             raise ValueError("Deployment did not preserve the requested Application Space")
-        if old and (before != verify(old) or original.resolve(strict=True) != old):
+        if provenance:
+            if not value or digest(new / "kernel") != env["NORD_FOUNDATION_KERNEL_SHA256"]:
+                raise ValueError("Deployment lost the foundation kernel or Application Space")
+            with (new / "build-info.txt").open("a") as info:
+                for key, item in provenance.items():
+                    print(key, item, file=info)
+            smoke(new, Path(env["NORD_FORGE_ROOT"]) / "desktop-boot.log")
+            if verify(new) != staged:
+                raise ValueError("Graphical boot modified the staged disks")
+        if selected() != original or (old and (
+                before != verify(old) or original.resolve(strict=True) != old)):
             raise ValueError("Source VM changed during deployment. Keeping the original active.")
         switch(new, old)
     finally:
-        if not new.exists() and not any(generation.iterdir()):
-            generation.rmdir()
+        if new.resolve() not in (CURRENT.resolve(), PREVIOUS.resolve()):
+            shutil.rmtree(generation)
 
 
 def rollback():

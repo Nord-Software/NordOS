@@ -6,6 +6,12 @@ source "$here/desktop-qemu"
 case "$#:${1:-}" in
     0:) ;;
     1:--gallery) cmdline+=" nord.gallery" ;;
+    1:--smoke)
+        # Forge checks the exported pair without persisting this boot.
+        : "${NORD_DESKTOP_DIR:?Expected a staged desktop}"
+        cmdline+=" nord.forge-smoke"
+        display=(-snapshot -display none -device virtio-vga,xres=1024,yres=768)
+        ;;
     *) echo "Usage: $0 [--gallery]" >&2; exit 2 ;;
 esac
 if [[ -z "${NORD_DESKTOP_DIR:-}" ]]; then exec "$here/../../../forge" run "$@"; fi
@@ -22,6 +28,8 @@ if [[ -n "$uuid" ]]; then
     volume=(-drive if=virtio,format=raw,file=application-space.raw)
     echo "Btrfs Application Space $uuid"
 fi
-echo "Persistent NordOS desktop. Save your work, then click Close in the Dock to shut down."
+if [[ "${1:-}" != --smoke ]]; then
+    echo "Persistent NordOS desktop. Save your work, then click Close in the Dock to shut down."
+fi
 exec "${qemu[@]}" -kernel kernel -append "$cmdline" \
     -drive if=virtio,format=qcow2,file=nordos.qcow2 "${volume[@]}" "${display[@]}"

@@ -157,6 +157,11 @@ def main(action, *args):
     work = Path.cwd()
     if action == "prepare":
         image, mode = args
+        if mode == "foundation":
+            # A Buildroot images directory is never a source for a companion disk.
+            verify_root(work, None)
+            print("new", install_migration(work))
+            return
         src = Path(image).resolve(strict=True)
         value = clone(src.parent, work)
         if value:

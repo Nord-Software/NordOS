@@ -35,7 +35,12 @@ def status(all_projects, online):
                 if ref and ref != head:
                     details.append(f"cached origin/main {ref[:10]}")
         print(f"{name:22} {branch:33} {head[:10]:13} {', '.join(details)}")
-    sdk = desktop.BUILD / "sdk"
+    machine = desktop.selected()
+    record = desktop.read_record(machine / "build-info.txt") if machine else {}
+    runtime, build = desktop.desktop_paths(record)
+    if "FoundationRoot" in record:
+        print("Foundation", runtime)
+    sdk = build / "sdk"
     built = desktop.read_record(sdk / "sources.txt")
     issues = [name for name in ("NordToolkit", "Skia")
               if not (checkout(name) / ".git").exists() or built.get(name) != revision(checkout(name))
@@ -44,11 +49,10 @@ def status(all_projects, online):
                  "lib/libnord-toolkit-base.so.1.0", "include/nord-toolkit/ui/trusted_connection.h"):
         if not (sdk / item).is_file():
             issues.append(item)
-    compiler = desktop.runtime_root() / "host/bin/x86_64-buildroot-linux-gnu-g++"
+    compiler = runtime / "host/bin/x86_64-buildroot-linux-gnu-g++"
     if not os.access(compiler, os.X_OK):
         issues.append("Buildroot compiler")
     print("SDK       ", sdk, "needs attention: " + ", ".join(issues) if issues else "ready")
-    machine = desktop.selected()
     changes = desktop.desktop_changes(machine)
     print("Desktop   ", machine.resolve() if machine else "not installed")
     print("VM record ", "differs: " + ", ".join(changes) if changes else "matches sources and desktop binaries")
@@ -90,7 +94,11 @@ def main():
         "--jobs", type=int, default=8,
         help="parallel build jobs"
     )
-    deploy = commands.add_parser("deploy", help="test and deploy a copy of the desktop from local sources")
+    deploy = commands.add_parser("deploy", allow_abbrev=False,
+                                 help="deploy a fresh foundation or refresh the installed desktop")
+    deploy.add_argument("--foundation", metavar="DIR", help=(
+        "create a fresh Btrfs desktop from a completed Forge foundation, "
+        "leaving existing user data on the previous generation"))
     deploy.add_argument("--btrfs", action="store_true", help="migrate Application Space on a new generation")
     deploy.add_argument("--rebuild", action="store_true", help="prepare a new disk even if the record matches")
     pam = commands.add_parser("test-dependency-pam", allow_abbrev=False,
@@ -223,7 +231,7 @@ def main():
             from foundation import run
             run(desktop, args)
         elif args.command == "deploy":
-            desktop.deploy(args.rebuild, btrfs=args.btrfs)
+            desktop.deploy(args.rebuild, btrfs=args.btrfs, foundation=args.foundation)
         elif args.command == "update":
             if args.offline and args.all:
                 parser.error("--all requires an online sync")

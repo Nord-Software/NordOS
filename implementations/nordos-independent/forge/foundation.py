@@ -1,14 +1,50 @@
 """Build an independent NordOS runtime from locked native sources."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
 from sources import LOCK, OS, PROJECTS, checkout, git, pins
 
 BASE = Path(__file__).resolve().parents[1]
+
+
+def verify_inputs(root, digest, expected=None):
+    """Consume only the fixed layout written by run(), never paths from the JSON."""
+    raw = (root / "foundation.json").read_bytes()
+    manifest = hashlib.sha256(raw).hexdigest()
+    if expected is not None and expected != manifest:
+        raise ValueError("Foundation manifest changed since deployment")
+    data = json.loads(raw)
+    if (not isinstance(data, dict) or type(data.get("formatVersion")) is not int
+            or data["formatVersion"] != 1):
+        raise ValueError("Unsupported foundation manifest")
+    revisions = data.get("sourceRevisions")
+    lock = pins(LOCK.read_text())
+    if (not isinstance(revisions, dict)
+            or not re.fullmatch("[0-9a-f]{40}", str(revisions.get("NordOS")))
+            or any(revisions.get(name) != lock[name] for name in ("NordThor", "NordHeimdall"))):
+        raise ValueError("Invalid or incompatible foundation source revisions")
+    files = {
+        "sourceLockSha256": LOCK,
+        "defconfigSha256": BASE / "configuration/runtime.defconfig",
+        "kernelConfigSha256": BASE / "configuration/kernel.config",
+        "configurationSha256": root / ".config",
+        "kernelSha256": root / "images/nordos-appspace-kernel",
+        "rootfsSha256": root / "images/rootfs.ext4",  # Buildroot links this to rootfs.ext2.
+    }
+    for key, path in files.items():
+        if not path.is_file() or not path.stat().st_size or digest(path) != data.get(key):
+            raise ValueError(f"Missing or mismatched foundation input: {path}")
+    for name in ("gcc", "g++"):
+        compiler = root / f"host/bin/x86_64-buildroot-linux-gnu-{name}"
+        if not compiler.is_file() or not os.access(compiler, os.X_OK):
+            raise ValueError(f"Missing foundation compiler: {compiler}")
+    return manifest, data
 
 
 def run(desktop, args):

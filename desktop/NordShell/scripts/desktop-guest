@@ -1,10 +1,39 @@
 #!/bin/sh
-# This runs inside the cloned Thor VM only, before the desktop starts.
+# Runs only on the private guest before the desktop starts.
 set -eu
 if [ -f appspace.uuid ]; then
     python3 -IB appspace_guest.py check "$(cat appspace.uuid)"
 fi
 tar -C / -xf session.tar
+if [ -f install-isolated-session ]; then
+    # Fresh foundations have the native authorities and an empty user home tree.
+    # The desktop can submit requests. Approval stays with a separate administrator.
+    test -f prepare
+    test -f appspace.uuid
+    addgroup -S nord-app-request
+    addgroup -S nord-admin
+    adduser -D -h /UserSpace/Home/nordtest -s /bin/sh nordtest
+    addgroup nordtest nord-app-request
+    test -d /UserSpace/Home/nordtest/Applications
+    /bin/sh ./install-isolated-session
+    install -d -m755 /ApplicationSpace/NordOS/System/Services/NordShell \
+        /ApplicationSpace/NordOS/Applications/NordToolkitGallery
+    cp -a share/. /usr/share/
+    cp -a libnord-toolkit*.so.1 /usr/lib/
+    echo "PASS: Fresh desktop provisioned"
+fi
+if [ -f nord-heimdall-install.socket ]; then
+    # The request group exists only after desktop account provisioning.
+    # Preserve queued decisions and reject an unsafe pre-existing queue.
+    queue=/ApplicationSpace/NordOS/System/Services/Heimdall/Requests
+    if [ ! -e "$queue" ]; then mkdir -m 0700 "$queue"; fi
+    /usr/bin/heimdall installation-requests >/dev/null
+    install -m644 nord-heimdall-install.socket nord-heimdall-install@.service /usr/lib/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --now nord-heimdall-install.socket
+    systemctl is-enabled --quiet nord-heimdall-install.socket
+    systemctl is-active --quiet nord-heimdall-install.socket
+fi
 cp compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
 cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
@@ -12,7 +41,7 @@ cp toolkit/examples/nord-toolkit-gallery /ApplicationSpace/NordOS/Applications/N
 su -s /bin/sh nordtest -c /run/nord-preview/application-catalog-test
 su -s /bin/sh nordtest -c /run/nord-preview/dock-group-test
 
-if [ ! -f with-test-apps ]; then
+if [ ! -f with-test-apps ] && [ ! -f install-isolated-session ]; then
     # Only retire the two specific installation fixtures from the Thor test
     # image. A different package with the same ID must remain installed.
     python3 -IB - <<'PY'

@@ -1,6 +1,7 @@
 """Host-only tests, no QEMU, device privileges or real VM files required."""
 import ast
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
@@ -168,6 +169,26 @@ class ApplicationSpaceTest(unittest.TestCase):
             self.assertEqual(desktop.CURRENT.resolve(), self.new)
             self.assertEqual(desktop.PREVIOUS.resolve(), self.src)
 
+    def test_graphical_boot_requires_heimdall_request(self):
+        desktop = load_desktop(self.root)
+        log = self.root / "boot.log"
+        graphical = (b"PASS: Protected seat authority ready\n"
+                     b"PASS: Ordinary client cannot acquire dock role\n"
+                     b"===== ISOLATED SESSION STARTED =====\n"
+                     b"PASS: Fixed-buffer animated Dock ready\n")
+        for ready in (False, True):
+            serial = graphical + (b"PASS: Heimdall queued an unapproved desktop request\n" if ready else b"")
+            with self.subTest(ready=ready), patch.object(subprocess, "Popen") as boot, \
+                    patch.object(desktop.time, "sleep"), patch.object(Path, "read_bytes", return_value=serial):
+                guest = boot.return_value.__enter__.return_value
+                guest.poll.side_effect = [None, 0]
+                if ready:
+                    desktop.smoke(self.new, log)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Graphical boot failed"):
+                        desktop.smoke(self.new, log)
+                guest.terminate.assert_called_once()
+
     def test_lost_volume_stops_switch(self):
         desktop = load_desktop(self.root)
         desktop.CURRENT.symlink_to(self.src)
@@ -177,6 +198,147 @@ class ApplicationSpaceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "did not preserve"):
                 desktop.deploy(rebuild=True)
             switch.assert_not_called()
+
+
+class FoundationDeploymentTest(unittest.TestCase):
+    """Use the actual Forge manifest and deployment code with lightweight guest stand-ins."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="fresh desktop ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.desktop = load_desktop(self.root)
+        self.base = self.root / "foundation"
+        self.base.mkdir()
+        images = self.base / "images"
+        images.mkdir()
+        (images / "rootfs.ext2").write_bytes(b"fresh")
+        (images / "rootfs.ext4").symlink_to("rootfs.ext2")
+        (images / "nordos-appspace-kernel").write_bytes(b"matching kernel")
+        (self.base / ".config").write_bytes(b"configuration")
+        for compiler in ("gcc", "g++"):
+            path = self.base / f"host/bin/x86_64-buildroot-linux-gnu-{compiler}"
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.touch(mode=0o755)
+        dig = self.desktop.digest
+        pins = json.loads(self.desktop.LOCK.read_text())
+        config = FORGE.parent / "configuration"
+        self.manifest = self.base / "foundation.json"
+        self.manifest.write_text(json.dumps({
+            "formatVersion": 1,
+            "sourceRevisions": {"NordOS": "a" * 40, "NordThor": pins["NordThor"],
+                                "NordHeimdall": pins["NordHeimdall"]},
+            "sourceLockSha256": dig(self.desktop.LOCK),
+            "defconfigSha256": dig(config / "runtime.defconfig"),
+            "kernelConfigSha256": dig(config / "kernel.config"),
+            "configurationSha256": dig(self.base / ".config"),
+            "kernelSha256": dig(images / "nordos-appspace-kernel"),
+            "rootfsSha256": dig(images / "rootfs.ext4"),
+        }))
+        self.volume = UUID
+        self.kernel = b"matching kernel"
+        self.calls = []
+        self.enterContext(patch.object(storage, "volume_id", side_effect=lambda disk: disk.read_text()))
+        self.enterContext(patch.object(subprocess, "run", side_effect=self.run_command))
+        self.smoke = self.enterContext(patch.object(self.desktop, "smoke"))
+
+    def run_command(self, command, **kwargs):
+        if command[0] == "qemu-img":
+            return
+        env = kwargs["env"]
+        self.calls.append((command, env.copy()))
+        if command[1] == "test":
+            return
+        self.assertEqual(command, [self.desktop.SCRIPTS / "stage-desktop", "--create-vm"])
+        vm = Path(env["NORD_DESKTOP_DIR"])
+        vm.mkdir()
+        (vm / "kernel").write_bytes(self.kernel)
+        (vm / "nordos.qcow2").write_bytes(b"staged")
+        (vm / storage.DISK).write_text(self.volume)
+        (vm / "build-info.txt").write_text(f"{storage.KEY} {self.volume}\n")
+
+    def test_bootstrap_refresh_and_rollback(self):
+        desktop = self.desktop
+        with patch.dict(os.environ, NORD_SESSION_UPDATE="/unrelated", NORD_VM_IMAGE="/unrelated",
+                        NORD_RUNTIME_ROOT="/wrong"):
+            desktop.deploy(foundation=self.base)
+        first = desktop.CURRENT.resolve(strict=True)
+        self.smoke.assert_called_once()
+        self.assertFalse(desktop.PREVIOUS.is_symlink())
+        record = desktop.read_record(first / "build-info.txt")
+        self.assertEqual(record["FoundationManifest"], desktop.digest(self.manifest))
+        self.assertEqual(record["FoundationRoot"], str(self.base))
+        self.assertEqual(len(self.calls), 2)
+        for _, env in self.calls:
+            self.assertNotIn("NORD_VM_IMAGE", env)
+            self.assertNotIn("NORD_SESSION_UPDATE", env)
+            self.assertEqual(env["NORD_RUNTIME_ROOT"], str(self.base))
+            self.assertEqual(env["NORD_MIGRATE_APPSPACE"], "foundation")
+            self.assertEqual(Path(env["NORD_FORGE_ROOT"]), desktop.desktop_paths(record)[1])
+            self.assertNotEqual(Path(env["NORD_FORGE_ROOT"]), desktop.BUILD)
+        desktop.deploy(rebuild=True)
+        self.assertEqual(self.calls[-1][1]["NORD_VM_IMAGE"], str(first / "nordos.qcow2"))
+        self.assertEqual(self.calls[-1][1]["NORD_MIGRATE_APPSPACE"], "refresh-foundation")
+        self.assertEqual(desktop.read_record(desktop.CURRENT / "build-info.txt"), record)
+        self.assertEqual(desktop.PREVIOUS.resolve(), first)
+        self.volume = "d98541f5-b96b-41e8-bb6a-75c6ab65e277"
+        desktop.deploy(foundation=self.base)
+        self.assertNotIn("NORD_VM_IMAGE", self.calls[-1][1])
+        self.assertEqual(storage.identify(desktop.CURRENT), self.volume)
+        desktop.rollback()
+        self.assertEqual(storage.identify(desktop.CURRENT), UUID)
+        self.assertEqual((self.base / "images/rootfs.ext4").read_bytes(), b"fresh")
+
+    def test_reject_damaged_inputs_before_build(self):
+        for name in ("images/rootfs.ext4", "images/nordos-appspace-kernel", ".config", "foundation.json"):
+            with self.subTest(name=name):
+                path = self.base / name
+                contents = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    self.desktop.deploy(foundation=self.base)
+                path.write_bytes(contents)
+        (self.base / "host/bin/x86_64-buildroot-linux-gnu-g++").unlink()
+        with self.assertRaisesRegex(ValueError, "compiler"):
+            self.desktop.deploy(foundation=self.base)
+        self.assertFalse(self.calls)
+        self.assertFalse(self.desktop.CURRENT.is_symlink())
+
+    def test_no_promotion_on_mixed_kernel_cloned_uuid_or_boot_failure(self):
+        desktop = self.desktop
+        desktop.deploy(foundation=self.base)
+        first = desktop.CURRENT.resolve()
+        desktop.deploy(rebuild=True)
+        second = desktop.CURRENT.resolve()
+        with self.assertRaisesRegex(ValueError, "new Btrfs"):
+            desktop.deploy(foundation=self.base)
+        self.kernel = b"unrelated kernel"
+        with self.assertRaisesRegex(ValueError, "kernel"):
+            desktop.deploy(rebuild=True)
+        self.kernel = b"matching kernel"
+        self.smoke.side_effect = ValueError("Dock unavailable")
+        with self.assertRaisesRegex(ValueError, "Dock"):
+            desktop.deploy(rebuild=True)
+        self.assertEqual(desktop.CURRENT.resolve(), second)
+        self.assertEqual(desktop.PREVIOUS.resolve(), first)
+        self.assertEqual(len(list(self.root.glob("desktop-*"))), 2)
+
+    def test_refresh_cannot_silently_change_foundations(self):
+        self.desktop.deploy(foundation=self.base)
+        self.manifest.write_text(self.manifest.read_text() + "\n")
+        with self.assertRaisesRegex(ValueError, "manifest changed"):
+            self.desktop.deploy(rebuild=True)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_fresh_migration_does_not_scan_for_an_existing_companion(self):
+        with patch.object(storage, "clone") as clone, patch.object(storage, "verify_root") as verify, \
+                patch.object(storage, "install_migration", return_value=UUID) as install, \
+                patch("builtins.print") as output:
+            storage.main("prepare", str(self.base / "images/rootfs.ext4"), "foundation")
+            verify.assert_called_once_with(Path.cwd(), None)
+            install.assert_called_once_with(Path.cwd())
+            clone.assert_not_called()
+            output.assert_called_once_with("new", UUID)
 
 
 if __name__ == "__main__":
