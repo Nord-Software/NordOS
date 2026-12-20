@@ -1,5 +1,7 @@
 # NordOS
 
+See [Current project state](docs/PROJECT-STATE.md) for what is implemented, published, experimental and planned.
+
 **A human-centered operating system and universal application development platform.**
 
 NordOS is an independent Unix-like operating system project developed by
