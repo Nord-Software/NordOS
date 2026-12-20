@@ -910,7 +910,7 @@ TEST_F(ServerResizeTest, OnlyAWindowThatAsksGetsHandles)
     manager.eventHandler()->completeDrag(ToplevelEventHandler::DragResult::Revert);
 }
 
-TEST_F(ServerResizeTest, TheHandlesReachOutsideAndOnePixelIn)
+TEST_F(ServerResizeTest, TheHandlesReachOutsideTheWindow)
 {
     Window *window = makeWindow();
     const base::Rect bounds = window->bounds();
@@ -918,12 +918,29 @@ TEST_F(ServerResizeTest, TheHandlesReachOutsideAndOnePixelIn)
 
     EXPECT_EQ(ResizeEdge::Right, edgeAt(base::PointF(bounds.right() - 1 + kResizeOutsideBoundsSize, y)));
     EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(bounds.right() + kResizeOutsideBoundsSize, y)));
-    EXPECT_EQ(ResizeEdge::Right, edgeAt(base::PointF(bounds.right() - 1, y)));
-    EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(bounds.right() - 2, y)));
     EXPECT_EQ(ResizeEdge::Left, edgeAt(base::PointF(bounds.left() - 1, y)));
     EXPECT_EQ(ResizeEdge::Top, edgeAt(base::PointF(wm::centerPixel(bounds).x(), bounds.top() - 1)));
     EXPECT_EQ(ResizeEdge::Bottom, edgeAt(base::PointF(wm::centerPixel(bounds).x(), bounds.bottom())));
     EXPECT_EQ(ResizeEdge::Left, edgeAt(base::PointF(bounds.left() - 20, y), /*touch=*/true));
+}
+
+TEST_F(ServerResizeTest, TheHandlesCoverFivePixelsInsideEachEdge)
+{
+    const base::Rect bounds = makeWindow()->bounds();
+    const base::Point center = wm::centerPixel(bounds);
+    constexpr int inside = 5;
+    for (int inset = 0; inset < inside; ++inset) {
+        SCOPED_TRACE(inset);
+        EXPECT_EQ(ResizeEdge::Left, edgeAt(base::PointF(bounds.left() + inset, center.y())));
+        EXPECT_EQ(ResizeEdge::Right, edgeAt(base::PointF(bounds.right() - 1 - inset, center.y())));
+        EXPECT_EQ(ResizeEdge::Top, edgeAt(base::PointF(center.x(), bounds.top() + inset)));
+        EXPECT_EQ(ResizeEdge::Bottom, edgeAt(base::PointF(center.x(), bounds.bottom() - 1 - inset)));
+    }
+
+    EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(bounds.left() + inside, center.y())));
+    EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(bounds.right() - 1 - inside, center.y())));
+    EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(center.x(), bounds.top() + inside)));
+    EXPECT_EQ(ResizeEdge::None, edgeAt(base::PointF(center.x(), bounds.bottom() - 1 - inside)));
 }
 
 TEST_F(ServerResizeTest, TheCornersFollowTheRoundedOutline)

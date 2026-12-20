@@ -20,7 +20,8 @@ enum class SnapType {
     Maximize,
 };
 
-// The tolerance is only added on edges where the work area reaches the output.
+// The left snap zone follows the work area, including a reserved dock edge.
+// Top and right tolerances apply only at the output edges when the output is known.
 base::Rect nonSnapArea(const base::Rect &workArea, const base::Rect &outputBounds);
 
 // `location` is in output coordinates.

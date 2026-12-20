@@ -1536,14 +1536,33 @@ TEST_F(WmTest, TheEdgeTolerancesFollowTheWorkArea)
 {
     EXPECT_EQ(base::Rect(32, 8, 936, 792), nonSnapArea(kOutput, kOutput));
 
-    const base::Rect withLeftDock(60, 0, 940, 800);
-    EXPECT_EQ(base::Rect(60, 8, 908, 792), nonSnapArea(withLeftDock, kOutput));
-
     EXPECT_EQ(SnapType::Primary, snapTypeAt(base::PointF(20, 400), kOutput, kOutput));
     EXPECT_EQ(SnapType::Secondary, snapTypeAt(base::PointF(980, 400), kOutput, kOutput));
     EXPECT_EQ(SnapType::Maximize, snapTypeAt(base::PointF(500, 4), kOutput, kOutput));
     EXPECT_EQ(SnapType::None, snapTypeAt(base::PointF(500, 400), kOutput, kOutput));
     EXPECT_EQ(SnapType::Primary, snapTypeAt(base::PointF(4, 2), kOutput, kOutput));
+}
+
+TEST_F(WmTest, DraggingToTheLeftDockSnapsWithinTheWorkArea)
+{
+    manager.setExclusiveZone(this, ScreenEdge::Left, 60);
+    Window *window = makeWindow(base::Rect(300, 300, 300, 200));
+    const base::Rect workArea = manager.workAreaFor(window);
+    ASSERT_EQ(base::Rect(60, 0, 940, 800), workArea);
+    EXPECT_EQ(base::Rect(92, 8, 876, 792), nonSnapArea(workArea, kOutput));
+
+    const int snapLimit = workArea.left() + 32;
+    auto *handler = manager.eventHandler();
+    ASSERT_TRUE(handler->beginMove(window, base::PointF(350, 320)));
+    handler->onPointerMotion(base::PointF(snapLimit + 1, 400));
+    EXPECT_EQ(SnapType::None, handler->snapController()->snapType());
+    handler->onPointerMotion(base::PointF(snapLimit, 400));
+    EXPECT_EQ(SnapType::Primary, handler->snapController()->snapType());
+    handler->onPointerButtonReleased();
+
+    EXPECT_EQ(WindowStateType::PrimarySnapped, window->stateType());
+    EXPECT_EQ(base::Rect(60, 0, 470, 800), window->bounds());
+    manager.clearExclusiveZone(this);
 }
 
 TEST_F(WmTest, DraggingToTheLeftEdgeSnapsTheWindowToThatHalf)

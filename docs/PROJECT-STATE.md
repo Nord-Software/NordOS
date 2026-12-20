@@ -99,9 +99,11 @@ and [Heimdall](architecture/HEIMDALL.md).
 ## Verification and release limits
 
 The [December 19 hosted main run](https://github.com/serjykalstryke/NordOS/actions/runs/50558001184)
-passed the desktop build and Shell tests. Compositor edge-tolerance and resize-handle
-assertions failed, so the final NordOS build/test step did not run. That is an
-open hosted validation gap, separate from successful local VM workflows.
+passed the desktop build and Shell tests, then stopped at two outdated compositor
+assertions. The updated tests check the 32-pixel snap threshold from the left
+Dock and the five-pixel resize area inside each window edge. See the
+[latest main builds](https://github.com/serjykalstryke/NordOS/actions/workflows/build.yml?query=branch%3Amain)
+for the full NordOS build and test results.
 
 ## Current priorities
 
