@@ -46,6 +46,16 @@ the projected copy without seeing `/UserSpace`. A competing edit must survive
 in the original, the app edit must reach private recovery and the session
 must be removed. The test files disappear with the snapshot.
 
+The same boot requires
+`PASS: User Space reflinks verified for 100 GiB sparse snapshot, edit and save`.
+The broker snapshots a 100 GiB sparse file with an allocated random prefix
+on the 8 GiB test disk. It also opens, edits and commits a separate 256 KiB
+sample. The guest checks distinct inodes and a shared first extent with
+FIEMAP, compares contents before and after the save and verifies that the
+read-only snapshot kept the original bytes. This exercises logical size and
+copy-on-write isolation. It does not measure throughput for 100 GiB of
+unique sample data.
+
 ## Application Space trial
 
 From the NordOS repository, with the desktop stopped:

@@ -87,8 +87,18 @@ edit cannot be preserved, keep the working directory for recovery. The broker
 does not sweep abandoned sessions. Desktops without a dedicated volume keep
 their existing temporary storage and home-directory recovery paths.
 
-These working files are still byte copies. Moving them onto the same Btrfs
-volume as the originals prepares for a later reflink implementation.
+For a source on the verified User Space volume, the broker creates a
+separate file with a Btrfs reflink. Working copies, imports, directory
+snapshots, staged saves and recovery files can share unchanged extents.
+A failed clone stops the operation. Legacy desktops and transfers across
+filesystems use byte copies. The broker still checks authorization, detects
+conflicts and hashes writable documents for change detection. Large editable
+files can therefore take time to open or synchronize.
+
+A read-only directory drop can include up to 128 GiB of logical data when
+every eligible file must be cloned. The byte-copy limit remains 512 MiB.
+Both paths retain the limits of 4,096 entries and 32 levels of recursion.
+New data, changed blocks and metadata still require free disk space.
 
 ## Daily workflow
 

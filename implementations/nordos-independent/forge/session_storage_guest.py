@@ -1,8 +1,10 @@
 """Provision the desktop broker, or exercise it in Forge's throwaway boot."""
+import fcntl
 import os
 from pathlib import Path
 import pwd
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -36,6 +38,67 @@ class ProbeAdapter:
 
     def revoke_connection(self, grant, identifier):
         self.active = False
+
+
+def first_shared_extent(path):
+    """Read the first extent with Linux FS_IOC_FIEMAP and FIEMAP_FLAG_SYNC."""
+    header = struct.Struct("=QQIIII")
+    extent = struct.Struct("=QQQQQIIII")
+    buf = bytearray(header.size + extent.size)
+    header.pack_into(buf, 0, 0, (1 << 64) - 1, 1, 0, 1, 0)
+    with path.open("rb") as stream:
+        fcntl.ioctl(stream.fileno(), 0xC020660B, buf, True)
+    logical, address, length, _, _, flags, *_ = extent.unpack_from(buf, header.size)
+    require(header.unpack_from(buf)[3] == 1 and logical == 0 and address and length
+            and flags & 0x2000 and not flags & (2 | 4 | 0x200 | 0x800),
+            "Expected a shared, allocated first extent")
+    return address
+
+
+def check_shared(source, copy):
+    a, b = source.stat(), copy.stat()
+    require(a.st_dev == b.st_dev and a.st_ino != b.st_ino and a.st_nlink == b.st_nlink == 1
+            and a.st_size == b.st_size and first_shared_extent(source) == first_shared_extent(copy),
+            "Expected independent files sharing Btrfs data")
+
+
+def exercise_reflinks():
+    # Test the large logical size on the small development disk. The nonzero
+    # prefix exercises real extents as well as the sparse tail.
+    with tempfile.TemporaryDirectory(dir=Path.home() / "Documents") as folder:
+        sample = Path(folder) / "sample.wav"
+        data = os.urandom(256 * 1024)
+        sample.write_bytes(data)
+        sample.chmod(0o640)
+        library = Path(folder) / "library.wav"
+        with library.open("xb") as stream:
+            stream.write(data)
+            stream.truncate(100 * 1024 ** 3)
+        snapshot = ResourceSession(ExecutionIdentity.create("forge-library"), ProbeAdapter())
+        editor = ResourceSession(ExecutionIdentity.create("forge-editor"), ProbeAdapter())
+        parent = os.open(folder, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            snapshot.create_directory_snapshot(parent, "Samples")
+            with sample.open("rb") as source:
+                target = DocumentTarget.capture(Path.home(), sample, source.fileno(), parent)
+                editor.create_working_copy(source.fileno(), sample.name, target=target)
+        finally:
+            os.close(parent)
+        tree = snapshot.adapter.path
+        work = editor.adapter.path
+        check_shared(library, tree / library.name)
+        check_shared(sample, work)
+        with work.open("r+b") as stream:
+            stream.write(b"mix")
+        require(sample.read_bytes() == data, "Unsaved edit reached original")
+        editor.commit_document("abcd")
+        check_shared(work, sample)
+        require(sample.read_bytes() == b"mix" + data[3:] and (tree / sample.name).read_bytes() == data
+                and stat.S_IMODE(sample.stat().st_mode) == 0o640, "Save changed snapshot or metadata")
+        editor.close()
+        snapshot.close()
+        require(not work.exists() and not tree.exists(), "Reflink session cleanup failed")
+    print("PASS: User Space reflinks verified for 100 GiB sparse snapshot, edit and save", flush=True)
 
 
 def exercise():
@@ -99,5 +162,6 @@ if __name__ == "__main__":
                 and "nord.forge-smoke" in Path("/proc/cmdline").read_text().split(),
                 "Expected a snapshot boot as nordtest")
         exercise()
+        exercise_reflinks()
     else:
         sys.exit("Invalid session storage action")

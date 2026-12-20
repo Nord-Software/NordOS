@@ -179,7 +179,8 @@ class ResourceSession:
             if target is not None and file_version(before) != target.version:
                 raise ResourcePermissionError("Selected document changed before copying.")
 
-            self._ensure_workspace()
+            directories = self._ensure_workspace()
+            reflink = directories is not None and before.st_dev == directories[0].stat().st_dev
 
             # Give every working copy a unique private directory while
             # preserving the original document's basename.
@@ -227,10 +228,11 @@ class ResourceSession:
 
             try:
                 working_copy = open(copy_path, "x+b")
-                os.chmod(copy_path, 0o600)
+                os.fchmod(working_copy.fileno(), 0o600)
                 copy_document(
                     descriptor, working_copy, before,
                     "Selected document changed during copying.",
+                    reflink=reflink,
                 )
 
                 working_copy.flush()
@@ -266,6 +268,7 @@ class ResourceSession:
                 if target is not None:
                     self._document_targets[resource.document_id] = {
                         "target": target,
+                        "reflink": reflink,
                         "path": copy_path,
                         "working_copy": working_copy,
                         "sync_on_close": sync_on_close,
@@ -279,17 +282,20 @@ class ResourceSession:
             except Exception:
                 if working_copy not in self._working_copies:
                     if working_copy is not None:
-                        working_copy.close()
+                        try:
+                            if os.path.samestat(os.fstat(working_copy.fileno()), os.lstat(copy_path)):
+                                os.unlink(copy_path)
+                        except OSError:
+                            pass
+                        finally:
+                            working_copy.close()
 
-                    try:
-                        os.unlink(copy_path)
-                    except OSError:
-                        pass
-
-                    try:
-                        os.rmdir(copy_directory)
-                    except OSError:
-                        pass
+                    # A projected parent can already be mounted or reused on retry.
+                    if projection_parent is None:
+                        try:
+                            os.rmdir(copy_directory)
+                        except OSError:
+                            pass
 
                 raise
 
@@ -495,6 +501,7 @@ class ResourceSession:
                         output,
                         initial,
                         "The working copy changed during recovery.",
+                        reflink=directories is not None,
                     )
 
                     output.flush()
@@ -559,7 +566,7 @@ class ResourceSession:
                 )
 
             version = self._working_copy_version(record)
-            record["target"].commit(record["path"])
+            record["target"].commit(record["path"], reflink=record["reflink"])
             record["synced_version"] = version
             return True
 
@@ -695,7 +702,7 @@ class ResourceSession:
 
             grant.validate_descriptor(descriptor)
 
-            self._ensure_workspace()
+            directories = self._ensure_workspace()
 
             container = Path(tempfile.mkdtemp(
                 prefix="directory-drop-",
@@ -708,6 +715,8 @@ class ResourceSession:
                 copy_directory_snapshot(
                     descriptor,
                     destination,
+                    reflink=(directories is not None
+                             and os.fstat(descriptor).st_dev == container.stat().st_dev),
                 )
 
                 copied = os.open(

@@ -23,9 +23,11 @@ FILE_FLAGS = (
 MAX_ENTRIES = 4096
 MAX_DEPTH = 32
 MAX_BYTES = 512 * 1024 * 1024
+# Bound logical size even when a large sample library shares its data extents.
+MAX_REFLINK_BYTES = 128 * 1024 ** 3
 
 
-def copy_directory_snapshot(source, destination):
+def copy_directory_snapshot(source, destination, *, reflink=False):
     """Recreate an authorized directory without exporting its originals."""
 
     from .document_writeback import copy_document, file_version
@@ -35,6 +37,7 @@ def copy_directory_snapshot(source, destination):
     if not stat.S_ISDIR(root.st_mode):
         raise ResourcePermissionError("Directory required.")
 
+    byte_limit = MAX_REFLINK_BYTES if reflink else MAX_BYTES
     entries = 0
     total_bytes = 0
 
@@ -121,7 +124,7 @@ def copy_directory_snapshot(source, destination):
 
                     total_bytes += opened.st_size
 
-                    if total_bytes > MAX_BYTES:
+                    if total_bytes > byte_limit:
                         raise ResourcePermissionError(
                             "Directory exceeds snapshot size limit."
                         )
@@ -134,6 +137,7 @@ def copy_directory_snapshot(source, destination):
                             stream,
                             opened,
                             "File changed during directory copying.",
+                            reflink=reflink,
                         )
 
                         stream.flush()

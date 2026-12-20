@@ -245,6 +245,28 @@ class ApplicationSpaceTest(unittest.TestCase):
                         desktop.smoke(self.new, log)
                 guest.terminate.assert_called_once()
 
+    def test_user_space_boot_requires_reflink_evidence(self):
+        desktop = load_desktop(self.root)
+        serial = (f"PASS: User Space mounted and reflink verified {USER}\n"
+                  "PASS: Private User Space session, confined edit and conflict recovery verified\n"
+                  "PASS: Heimdall queued an unapproved desktop request\n"
+                  "PASS: Protected seat authority ready\n"
+                  "PASS: Ordinary client cannot acquire dock role\n"
+                  "===== ISOLATED SESSION STARTED =====\n"
+                  "PASS: Fixed-buffer animated Dock ready\n").encode()
+        marker = b"PASS: User Space reflinks verified for 100 GiB sparse snapshot, edit and save"
+        for evidence in (b"", marker):
+            with self.subTest(evidence=evidence), patch.object(storage, "identify", return_value=USER), \
+                    patch.object(subprocess, "Popen") as boot, patch.object(desktop.time, "sleep"), \
+                    patch.object(Path, "read_bytes", return_value=serial + evidence):
+                guest = boot.return_value.__enter__.return_value
+                guest.poll.side_effect = [None, 0]
+                if evidence:
+                    desktop.smoke(self.new, self.root / "boot.log")
+                else:
+                    with self.assertRaisesRegex(ValueError, "Graphical boot failed"):
+                        desktop.smoke(self.new, self.root / "boot.log")
+
     def test_lost_volume_stops_switch(self):
         desktop = load_desktop(self.root)
         desktop.CURRENT.symlink_to(self.src)

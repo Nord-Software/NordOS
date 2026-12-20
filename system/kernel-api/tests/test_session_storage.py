@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from nord_user_api import directory_drop, document_writeback
 from nord_user_api import session_storage as store
 from nord_user_api.document_writeback import DocumentTarget
 from nord_user_api.resource_grants import ExecutionIdentity, ResourcePermissionError
@@ -65,8 +66,17 @@ class StorageTest(unittest.TestCase):
         self.volume = self.enterContext(patch.object(store, "_volume", return_value="disk"))
         self.layout = self.enterContext(patch.object(
             store, "_layout", return_value=(self.sessions, self.recovery)))
+        # Host fixtures may live on tmpfs. Forge checks actual Btrfs extents in the guest.
+        self.clone = self.enterContext(patch.object(
+            document_writeback, "clone_into", side_effect=self.clone_fixture))
         self.enterContext(patch.object(ResourceSession, "_portal_visible_temp_directory",
                                        side_effect=AssertionError("unexpected fallback")))
+
+    @staticmethod
+    def clone_fixture(source, destination):
+        size = os.fstat(source).st_size
+        assert 0 < size <= 4096
+        os.pwrite(destination, os.pread(source, size, 0), 0)
 
     def session(self):
         return ResourceSession(ExecutionIdentity.create("nord-write"), MockAdapter())
@@ -108,6 +118,7 @@ class StorageTest(unittest.TestCase):
         saved, = self.recovery.iterdir()
         self.assertIn(b.identity.session.hex, saved.name)
         self.assertEqual(saved.read_bytes(), b"later edit")
+        self.assertEqual(self.clone.call_count, 4)  # Two opens, one save and one recovery.
         self.assertEqual(stat.S_IMODE(saved.stat().st_mode), 0o600)
 
     def test_revocation_does_not_commit(self):
@@ -131,6 +142,105 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(copy.read_bytes(), b"original")
         session.close()
         self.assertFalse(copy.exists())
+
+    def test_clone_failure_never_exports_partial_file_and_allows_retry(self):
+        session = self.session()
+
+        def failed_clone(source, destination):
+            os.write(destination, b"partial")
+            raise OSError("clone unavailable")
+
+        self.clone.side_effect = failed_clone
+        with self.assertRaisesRegex(ResourcePermissionError, "reflink failed"):
+            self.edit(session)
+        self.assertFalse(session.adapter.resources)
+        self.assertFalse(list(self.sessions.rglob(self.doc.name)))
+        self.clone.side_effect = self.clone_fixture
+        _, path = self.edit(session)
+        self.assertEqual(path.read_bytes(), b"original")
+        session.close()
+
+    def test_incomplete_or_raced_clone_is_rejected(self):
+        session = self.session()
+        self.clone.side_effect = lambda src, dst: os.write(dst, b"part")
+        with self.assertRaisesRegex(ResourcePermissionError, "Incomplete"):
+            self.edit(session)
+
+        def mutate(source, destination):
+            self.clone_fixture(source, destination)
+            self.doc.write_bytes(b"outside edit")
+
+        self.clone.side_effect = mutate
+        with self.assertRaisesRegex(ResourcePermissionError, "changed during copying"):
+            self.edit(session)
+        self.assertFalse(session.adapter.resources)
+        self.assertFalse(list(self.sessions.rglob(self.doc.name)))
+        session.close()
+
+    def test_save_and_recovery_clone_failure_keep_pending_edit(self):
+        session = self.session()
+        key, path = self.edit(session)
+        path.write_bytes(b"pending")
+        self.clone.side_effect = OSError("out of space")
+        with self.assertRaisesRegex(ResourcePermissionError, "reflink failed"):
+            session.commit_document(key)
+        with self.assertRaisesRegex(ResourcePermissionError, "recovery incomplete"):
+            session.close()
+        self.assertEqual(path.read_bytes(), b"pending")
+        self.assertEqual(self.doc.read_bytes(), b"original")
+        self.assertFalse(list(self.home.glob(".nord-save-*")))
+        self.assertFalse(list(self.recovery.iterdir()))
+        self.clone.side_effect = self.clone_fixture
+        session.close()
+        self.assertEqual(self.doc.read_bytes(), b"pending")
+
+    def test_read_only_and_import_clone_without_a_writeback_target(self):
+        session = self.session()
+        with self.doc.open("rb") as source:
+            for read_only in (True, False):
+                resource = session.create_working_copy(source.fileno(), self.doc.name, read_only=read_only)
+                with self.assertRaises(ResourcePermissionError):
+                    session.commit_document(resource.document_id)
+        self.assertEqual(self.clone.call_count, 2)
+        session.close()
+
+    def test_empty_file_needs_no_clone_and_can_grow(self):
+        self.doc.write_bytes(b"")
+        session = self.session()
+        _, path = self.edit(session)
+        self.clone.assert_not_called()
+        path.write_bytes(b"first recording")
+        session.close()
+        self.clone.assert_called_once()
+        self.assertEqual(self.doc.read_bytes(), b"first recording")
+
+    def test_snapshot_budgets_and_failed_clone_cleanup(self):
+        session = self.session()
+        fd = os.open(self.home, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            with patch.object(directory_drop, "MAX_BYTES", 1):
+                with self.assertRaisesRegex(ResourcePermissionError, "size limit"):
+                    directory_drop.copy_directory_snapshot(fd, self.root / "legacy")
+                session.create_directory_snapshot(fd, "samples")
+            self.clone.assert_called_once()
+            with patch.object(directory_drop, "MAX_REFLINK_BYTES", 1):
+                with self.assertRaisesRegex(ResourcePermissionError, "size limit"):
+                    session.create_directory_snapshot(fd, "large")
+            self.clone.side_effect = OSError("clone unavailable")
+            with self.assertRaisesRegex(ResourcePermissionError, "reflink failed"):
+                session.create_directory_snapshot(fd, "failed")
+            self.assertEqual(len(session.adapter.resources), 1)
+            self.assertEqual(len(list(self.sessions.rglob("directory-drop-*"))), 1)
+        finally:
+            os.close(fd)
+            session.close()
+
+    def test_legacy_copy_uses_bytes(self):
+        with self.doc.open("rb") as source, (self.root / "legacy").open("xb") as output:
+            fd = source.fileno()
+            document_writeback.copy_document(fd, output, os.fstat(fd), "changed")
+        self.clone.assert_not_called()
+        self.assertEqual((self.root / "legacy").read_bytes(), b"original")
 
     def test_disk_change_rejected_no_fallback(self):
         session = self.session()

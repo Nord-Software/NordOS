@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .file_transfer import selected_file
+from .publication import clone_into
 from .resource_grants import ResourcePermissionError
 
 
@@ -19,10 +20,35 @@ def file_version(info):
     )
 
 
-def copy_document(source, output, initial, conflict):
+def copy_document(source, output, initial, conflict, *, reflink=False):
+    """Populate a fresh file. A required reflink must never become a byte copy."""
+    if reflink:
+        destination = output.fileno()
+        target = os.fstat(destination)
+        if (not stat.S_ISREG(initial.st_mode) or not stat.S_ISREG(target.st_mode)
+                or initial.st_dev != target.st_dev or initial.st_ino == target.st_ino
+                or target.st_nlink != 1 or target.st_size):
+            raise ResourcePermissionError("Expected a new file on the same User Space volume.")
+        if file_version(os.fstat(source)) != file_version(initial):
+            raise ResourcePermissionError(conflict)
+        if initial.st_size:
+            try:
+                clone_into(source, destination)
+            except OSError as error:
+                raise ResourcePermissionError("User Space reflink failed.") from error
+        if os.fstat(destination).st_size != initial.st_size:
+            raise ResourcePermissionError("Incomplete User Space reflink.")
+    else:
+        _copy_bytes(source, output, initial.st_size, conflict)
+
+    if file_version(os.fstat(source)) != file_version(initial):
+        raise ResourcePermissionError(conflict)
+
+
+def _copy_bytes(source, output, size, conflict):
     offset = 0
-    while offset < initial.st_size:
-        chunk = os.pread(source, min(1024 * 1024, initial.st_size - offset), offset)
+    while offset < size:
+        chunk = os.pread(source, min(1024 * 1024, size - offset), offset)
         if not chunk:
             raise ResourcePermissionError(conflict)
         remaining = memoryview(chunk)
@@ -32,9 +58,6 @@ def copy_document(source, output, initial, conflict):
                 raise OSError("Could not write the document.")
             remaining = remaining[written:]
         offset += len(chunk)
-
-    if file_version(os.fstat(source)) != file_version(initial):
-        raise ResourcePermissionError(conflict)
 
 
 def preserve_metadata(source, destination, info):
@@ -78,7 +101,7 @@ class DocumentTarget:
             raise ResourcePermissionError("The original document changed in User Space.")
         return info
 
-    def commit(self, working_copy):
+    def commit(self, working_copy, *, reflink=False):
         try:
             with selected_file(self.path, self.home) as (original, directory):
                 try:
@@ -108,14 +131,14 @@ class DocumentTarget:
                 ):
                     raise ResourcePermissionError("The original document is read-only.")
 
-                self._replace_from_copy(working_copy, original, directory, info)
+                self._replace_from_copy(working_copy, original, directory, info, reflink=reflink)
 
         except OSError as error:
             raise ResourcePermissionError(
                 "The original or working copy is unavailable, or the save failed."
             ) from error
 
-    def _replace_from_copy(self, working_copy, original, directory, info):
+    def _replace_from_copy(self, working_copy, original, directory, info, *, reflink):
         with tempfile.TemporaryDirectory(
             prefix=".nord-save-", dir=f"/proc/self/fd/{directory}"
         ) as scratch:
@@ -129,6 +152,7 @@ class DocumentTarget:
                     copy_document(
                         copy_fd, output, copy_info,
                         "The working copy changed during the save. Try again.",
+                        reflink=reflink,
                     )
                     output.flush()
                     preserve_metadata(original, output.fileno(), info)
