@@ -1576,7 +1576,7 @@ Window *WindowManager::resizeHandleAt(const base::PointF &location, bool touch, 
         if (!window->isVisible())
             continue;
 
-        // Checked before the window's own area: the handles reach a pixel in.
+        // Check handles first because they overlap the window's input area.
         const bool inPlace = window->presentationOffset().isOrigin();
         const ResizeEdge hit = inPlace ? serverResizeEdgeAt(*window, m_visualStyle, location, touch)
                                        : ResizeEdge::None;
