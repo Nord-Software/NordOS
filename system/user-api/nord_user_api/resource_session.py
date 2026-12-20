@@ -15,6 +15,7 @@ from .resource_grants import (
     ResourcePermissionError,
 )
 from .resource_grants import AccessMode
+from .session_storage import SessionStorage, WorkingDirectory
 
 
 class ResourceSession:
@@ -39,6 +40,7 @@ class ResourceSession:
         self._closed = False
         self._working_copies = []
         self._document_targets = {}
+        self._storage = None
         self._working_copy_directory = None
         self._projected_directories = {}
 
@@ -109,6 +111,23 @@ class ResourceSession:
 
         return shared_tmp
 
+    def _ensure_workspace(self):
+        if self._storage is None:
+            self._storage = SessionStorage()
+        directories = self._storage.directories()
+        if self._working_copy_directory is None:
+            if directories:
+                self._working_copy_directory = WorkingDirectory(
+                    directories[0], self.identity.session
+                )
+            else:
+                self._working_copy_directory = tempfile.TemporaryDirectory(
+                    prefix="nord-working-copy-", dir=self._portal_visible_temp_directory()
+                )
+        if directories:
+            self._working_copy_directory.validate()
+        return directories
+
     def create_working_copy(self, descriptor, filename=None, *, target=None, sync_on_close=False, read_only=False, projection_parent=None):
         """Export a private writable copy of an authorized regular file."""
 
@@ -160,13 +179,7 @@ class ResourceSession:
             if target is not None and file_version(before) != target.version:
                 raise ResourcePermissionError("Selected document changed before copying.")
 
-            if self._working_copy_directory is None:
-                self._working_copy_directory = (
-                    tempfile.TemporaryDirectory(
-                        prefix="nord-working-copy-",
-                        dir=self._portal_visible_temp_directory(),
-                    )
-                )
+            self._ensure_workspace()
 
             # Give every working copy a unique private directory while
             # preserving the original document's basename.
@@ -329,6 +342,7 @@ class ResourceSession:
         working_copy = record["working_copy"]
 
         try:
+            self._ensure_workspace()
             working_copy.flush()
 
             old_info = os.fstat(working_copy.fileno())
@@ -437,33 +451,29 @@ class ResourceSession:
                 "The session working copy is unavailable."
             ) from error
 
-    @staticmethod
-    def _preserve_recovery_copy(record):
+    def _preserve_recovery_copy(self, record):
         target = record["target"]
-        recovery_directory = (
-            Path(target.home)
-            / ".local" / "share" / "nordos" / "recovery"
-        )
-
         try:
-            recovery_directory.mkdir(
-                parents=True, exist_ok=True, mode=0o700
-            )
-
-            directory_info = os.lstat(recovery_directory)
-
-            if (
-                not stat.S_ISDIR(directory_info.st_mode)
-                or directory_info.st_uid != os.geteuid()
-            ):
-                raise ResourcePermissionError(
-                    "The document recovery directory is not secure."
+            directories = self._ensure_workspace()
+            if directories:
+                recovery_directory = directories[1]
+                # Include the execution ID and leave room for the random suffix.
+                name = os.fsdecode(os.fsencode(target.path.name)[:150])
+                prefix = f"{name}.conflict-{self.identity.session.hex}-"
+            else:
+                recovery_directory = (
+                    Path(target.home) / ".local" / "share" / "nordos" / "recovery"
                 )
-
-            os.chmod(recovery_directory, 0o700)
+                recovery_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+                directory_info = os.lstat(recovery_directory)
+                if (not stat.S_ISDIR(directory_info.st_mode)
+                        or directory_info.st_uid != os.geteuid()):
+                    raise ResourcePermissionError("The document recovery directory is not secure.")
+                os.chmod(recovery_directory, 0o700)
+                prefix = f"{Path(target.path).name}.conflict-"
 
             descriptor, recovery_path = tempfile.mkstemp(
-                prefix=f"{Path(target.path).name}.conflict-",
+                prefix=prefix,
                 suffix=".recovery",
                 dir=recovery_directory,
             )
@@ -600,6 +610,7 @@ class ResourceSession:
             if document_id in self.adapter.list_connections(self.grant):
                 self.adapter.revoke_connection(self.grant, document_id)
 
+            self._ensure_workspace()
             del self._document_targets[document_id]
 
             working_copy = record["working_copy"]
@@ -619,6 +630,8 @@ class ResourceSession:
                 raise ResourcePermissionError("Resource session ended.")
 
             mounts = {}
+            if projection and self._working_copy_directory is not None:
+                self._ensure_workspace()
 
             for relative, target in projection.items():
                 relative = Path(relative)
@@ -682,13 +695,7 @@ class ResourceSession:
 
             grant.validate_descriptor(descriptor)
 
-            if self._working_copy_directory is None:
-                self._working_copy_directory = (
-                    tempfile.TemporaryDirectory(
-                        prefix="nord-working-copy-",
-                        dir=self._portal_visible_temp_directory(),
-                    )
-                )
+            self._ensure_workspace()
 
             container = Path(tempfile.mkdtemp(
                 prefix="directory-drop-",
@@ -743,6 +750,8 @@ class ResourceSession:
                 raise ResourcePermissionError("Resource session ended.")
 
             paths = {}
+            if document_ids and self._working_copy_directory is not None:
+                self._ensure_workspace()
 
             for identifier in document_ids:
                 record = self._document_targets.get(identifier)
@@ -861,6 +870,9 @@ class ResourceSession:
                     "Document recovery incomplete; "
                     + "; ".join(recovery_failures)
                 )
+
+            if self._working_copy_directory is not None:
+                self._ensure_workspace()
 
             # Revoke portal access before closing backing descriptors.
             for working_copy in self._working_copies:

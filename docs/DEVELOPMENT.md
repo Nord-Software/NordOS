@@ -69,6 +69,27 @@ Plain rebuilds preserve the storage layout. `./forge status` reports the
 User Space UUID or indicates that it lives on the root disk. Rollback
 switches the entire generation, including personal files.
 
+### Virtual User Space session storage
+
+On desktops with a dedicated User Space volume, Forge provisions two private
+directories for the desktop broker. Under `/UserSpace/System/VirtualUserSpace`,
+`Sessions/<uid>` holds a separate working directory for each execution and
+`Recovery/<uid>` holds conflicting edits. Root owns the parent directories
+(mode 0711). The desktop account owns its private directories (0700).
+Applications receive scoped projections through the existing User API.
+The app sandbox enforces isolation from the broker. An unrestricted host
+process running as the same account can still access these directories.
+
+The broker validates the recorded UUID, mount restrictions and directory
+ownership. If the configured storage becomes unavailable, the broker stops
+writeback. A successful close removes the working directory. If a conflicting
+edit cannot be preserved, keep the working directory for recovery. The broker
+does not sweep abandoned sessions. Desktops without a dedicated volume keep
+their existing temporary storage and home-directory recovery paths.
+
+These working files are still byte copies. Moving them onto the same Btrfs
+volume as the originals prepares for a later reflink implementation.
+
 ## Daily workflow
 
 Open `~/Development` on Fedora for both editor and terminal sessions.

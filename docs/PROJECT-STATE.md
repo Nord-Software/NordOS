@@ -49,11 +49,12 @@ not confer resource access.
 
 The current User API mediates app discovery and launch and grants scoped
 document access. Native Nord Write can use persistent document sessions to
-reopen authorized documents and write changes back. That is distinct from the
-proposed two-layer Virtual User Space design: an application-facing workspace
-must not imply unrestricted access to canonical personal files. Treat broader
-User Space storage and that architectural design as in-progress work, not
-features of the current published baseline. See the [Platform architecture](architecture/PLATFORM.md)
+reopen authorized documents and write changes back. On the optional Btrfs
+User Space volume the broker keeps private working copies and recovery files
+outside the user's home. The [storage trial](../implementations/nordos-independent/tests/forge-appspace.md)
+checks a confined edit and a save conflict. Working copies still use full byte
+copies. Document reflinks and broader application projections remain planned.
+See the [Platform architecture](architecture/PLATFORM.md)
 and [Nord Write lifecycle test](../implementations/nordos-independent/tests/write-lifecycle.md).
 
 ### Package lifecycle and software distribution

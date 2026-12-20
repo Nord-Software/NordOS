@@ -29,6 +29,12 @@ if [ -f install-isolated-session ]; then
     cp -a libnord-toolkit*.so.1 /usr/lib/
     echo "PASS: Fresh desktop provisioned"
 fi
+if [ -f userspace.uuid ]; then
+    python3 -IB session_storage_guest.py provision
+    if [ -f prepare ]; then
+        install -m644 session_storage_guest.py /usr/libexec/nord-session-storage.py
+    fi
+fi
 if [ -f nord-heimdall-install.socket ]; then
     # The request group exists only after desktop account provisioning.
     # Preserve queued decisions and reject an unsafe pre-existing queue.
