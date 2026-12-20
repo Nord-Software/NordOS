@@ -7,7 +7,7 @@ Add `--online` to query Git remotes. The status command never changes a checkout
 | Milestone | Scope | How to verify |
 | --- | --- | --- |
 | Current | One workspace, one desktop build, one recoverable development VM | `./forge update` twice. The second run keeps the same disk. |
-| Next | Complete the installed application workflow | Install Nord Write with Thor. Verify Heimdall publication, User API registration, Dashboard launch, save and reopen after reboot. |
+| Validated in development VMs | Native application lifecycle and shared dependencies | See the [Nord Write lifecycle](../implementations/nordos-independent/tests/write-lifecycle.md), [software lifecycle](../implementations/nordos-independent/tests/software-lifecycle.md) and [dependency reuse](../implementations/nordos-independent/tests/dependency-reuse.md) trials. |
 | Foundation | Provision an independent desktop from a completed build | `./forge deploy --foundation DIR` checks the exported VM in a graphical snapshot before activation. |
 
 ## Fresh foundation desktop
