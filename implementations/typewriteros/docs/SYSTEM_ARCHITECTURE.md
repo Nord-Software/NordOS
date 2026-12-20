@@ -1,5 +1,11 @@
 # Sorting the system into NordOS architecture
 
+**Historical architecture draft.** This records the November Cutefish
+bootstrap decisions. For current NordOS ownership and build workflows,
+see the [Nord Platform architecture](https://github.com/serjykalstryke/NordOS/blob/main/docs/architecture/PLATFORM.md)
+and [Forge guide](https://github.com/serjykalstryke/NordOS/blob/main/docs/DEVELOPMENT.md). For the released appliance,
+see the [TypewriterOS release notes](https://github.com/serjykalstryke/TypewriterOS/releases/tag/v0.4.2).
+
 Working draft • Updated November 11, 2026
 
 ## Direction and decision status
@@ -14,7 +20,7 @@ This is the immediate direction for development. It supersedes the package-profi
 
 ## Implemented foundation
 
-The first source pass now places the inherited core under `system/library`, `system/services`, `system/desktop`, and `system/platform/linux`. Linux power requests have an explicit NordOS interface, and the session consumes a build-time component selection. Existing installed paths and service identifiers remain compatible. The [build guide](BUILDING.md) records the actual tree and commands.
+The first source pass now places the inherited core under `system/library`, `system/services`, `system/desktop`, and `system/platform/linux`. Linux power requests have an explicit NordOS interface, and the session consumes a build-time component selection. Existing installed paths and service identifiers remain compatible. The [historical build baseline](https://github.com/serjykalstryke/NordOS/blob/main/docs/BUILDING.md) records the original workspace.
 
 The distribution driver composes the modified core with selected, pinned Cutefish sources and stages installation separately. The full core has compiled and staged successfully. Several inherited components still mix responsibilities, so a source move is not evidence that every boundary is complete. File Manager and toolkit service extraction remain subsequent work.
 
@@ -167,4 +173,4 @@ The first engineering milestone is a working system with identifiable NordOS res
 
 This mapping uses the local NordOS core checkout and the reviewed Cutefish toolkit, framework, compositor, File Manager, and App Center sources. It draws product principles from the design bible and the referenced “NordOS Design Philosophy” conversation, including David's later System Library discussion. This thread supplies the immediate system-first correction. Detailed paths and mechanisms above are proposals, not additional user decisions.
 
-The initial core source reorganization and staged build are implemented. The [development VM](../distribution/image/README.md) boots the composition on the Debian 13 image backend. That backend owns image assembly and distro-specific provisioning. Linux kernel and userspace integration still span the compositor, framework, toolkit, and services. Installed-system migration and replacement platforms remain open.
+The initial core source reorganization and staged build are implemented. The development VM of that period booted the composition on the Debian 13 image backend. That backend owns image assembly and distro-specific provisioning. Linux kernel and userspace integration still span the compositor, framework, toolkit, and services. Installed-system migration and replacement platforms remain open.

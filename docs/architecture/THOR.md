@@ -1,5 +1,14 @@
 # Thor: The Nord Package Manager
 
+**Implementation status.** In the independent NordOS developer VM, Thor
+supports local signed packages, exact-version dependency planning, reuse
+and authorized removal. Installation and publication are separate decisions.
+Provisioning and launch go through the User API. See the
+[application lifecycle](../../implementations/nordos-independent/tests/write-lifecycle.md)
+and [dependency tests](../../implementations/nordos-independent/tests/protected-dependencies.md).
+Repository discovery, portable export and later sections describing the
+target lifecycle are not claims of shipped features.
+
 Repository identity: NordThor
 Command-line identity: thor
 

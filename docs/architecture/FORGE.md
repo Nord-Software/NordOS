@@ -1,8 +1,14 @@
 # Forge: The Nord Build and Distribution System
 
 The current [Forge command](../DEVELOPMENT.md) ships with NordOS and manages
-the independent desktop. This document describes the broader distribution
-design. Packaging, signing and publishing commands below are proposals.
+the independent desktop. The current workflow synchronizes pinned sources,
+builds and tests the SDK and desktop, and deploys recoverable VM generations.
+A fresh Buildroot foundation can be built and deployed separately from a
+desktop refresh. See the [foundation workflow](../DEVELOPMENT.md#fresh-foundation-desktop).
+
+The rest of this document describes the broader distribution design.
+The proposed command list is not a guide to the current CLI; use
+`./forge --help` for implemented commands.
 
 ## Purpose
 

@@ -1,5 +1,10 @@
 # Development and build baseline
 
+**Historical build baseline.** This page records the original Debian/Cutefish
+bootstrap. For current independent NordOS development, use the
+[Forge workflow](DEVELOPMENT.md). It covers both refreshing a managed desktop
+and building a fresh foundation.
+
 The first milestone is to reproduce a working Cutefish desktop in a development VM, then prototype the integrated NordOS assistant inside it.
 
 The upstream project currently develops and tests against Debian 13. Its complete build instructions, dependency list, component ordering, and session setup are in [cutefishos/getting-started](https://github.com/cutefishos/getting-started). The package and live-image build path is in [cutefishos/packaging](https://github.com/cutefishos/packaging).

@@ -1,5 +1,12 @@
 # Heimdall: The Nord System Maintenance Service
 
+**Implementation status.** The independent NordOS developer VM uses Heimdall
+for application requests, publication coordination through Thor, and
+user registration and removal. Local release verification and staging
+remain separate from production OS update discovery and activation.
+The [Forge VM workflow](../DEVELOPMENT.md) is a development deployment
+and rollback mechanism, not the production update service specified here.
+
 Repository identity: NordHeimdall
 
 ## Purpose

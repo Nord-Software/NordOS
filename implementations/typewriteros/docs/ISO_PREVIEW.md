@@ -1,5 +1,9 @@
 # Nord Write bootable preview
 
+**Historical preview.** This is a record of the earlier appliance image,
+not a current download or installation guide. See the
+[TypewriterOS 0.4.2 release](https://github.com/serjykalstryke/TypewriterOS/releases/tag/v0.4.2) for the later hardware-validated preview.
+
 NordWriteOS 0.1 preview • November 24, 2026
 
 The intended release image is `NordWriteOS-0.1-preview-amd64.iso`. This preview brings Nord Write and the local NordOS account/document backend into a minimal writing appliance for 64-bit Intel UEFI computers. The 2015 Intel MacBook Pro is the target hardware. The image built successfully and passed the virtual-machine checks recorded below. Physical MacBook testing remains pending.

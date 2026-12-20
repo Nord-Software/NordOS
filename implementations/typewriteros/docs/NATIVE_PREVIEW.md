@@ -1,5 +1,9 @@
 # Nord Write 0.2.1 native preview
 
+**Historical preview.** This is a record of the earlier appliance image,
+not a current download or installation guide. See the
+[TypewriterOS 0.4.2 release](https://github.com/serjykalstryke/TypewriterOS/releases/tag/v0.4.2) for the later hardware-validated preview.
+
 ## Try it on your MacBook
 
 Write `TypewriterOS-Nord-Write-0.2.1-preview-amd64.iso` as a disk image to a spare USB drive. This overwrites the USB. On an Intel Mac, hold **Option** at startup, choose **EFI Boot**, then **Try TypewriterOS with Nord Write**. Use this entry to try writing, Wi-Fi and the trackpad while keeping the internal drive intact. Export anything you want to keep to another mounted drive before ending a live session.
