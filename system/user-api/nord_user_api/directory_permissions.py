@@ -27,7 +27,8 @@ def selected_directory(home, directory):
 
     relative = directory.relative_to(home)
 
-    if relative.parts[0] not in VirtualUserSpace.PERSONAL_DIRECTORIES:
+    if (relative.parts[0] not in VirtualUserSpace.PERSONAL_DIRECTORIES
+            or any(part.startswith(".") for part in relative.parts)):
         raise ResourcePermissionError(
             "Directory is outside supported personal locations."
         )
@@ -67,6 +68,7 @@ def directory_files(home, directory):
         raise error
 
     with selected_directory(home, directory) as descriptor:
+        device = os.fstat(descriptor).st_dev
         for relative, folders, files, parent in os.fwalk(
             ".",
             topdown=True,
@@ -76,16 +78,14 @@ def directory_files(home, directory):
         ):
             folders[:] = sorted(
                 name for name in folders
-                if stat.S_ISDIR(
-                    os.stat(
-                        name,
-                        dir_fd=parent,
-                        follow_symlinks=False,
-                    ).st_mode
-                )
+                if not name.startswith(".")
+                and (info := os.stat(name, dir_fd=parent, follow_symlinks=False)).st_dev == device
+                and stat.S_ISDIR(info.st_mode)
             )
 
             for name in sorted(files):
+                if name.startswith("."):
+                    continue
                 info = os.stat(
                     name,
                     dir_fd=parent,
@@ -93,7 +93,8 @@ def directory_files(home, directory):
                 )
 
                 if (
-                    not stat.S_ISREG(info.st_mode)
+                    info.st_dev != device
+                    or not stat.S_ISREG(info.st_mode)
                     or info.st_nlink != 1
                     or info.st_mode & (
                         0o111 | stat.S_ISUID | stat.S_ISGID

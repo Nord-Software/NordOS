@@ -19,7 +19,7 @@ def execute_linux_runtime(
     runtime, executable, data_root, arguments,
     *, graphical=False, outbound=False, nested_userns=False,
     resource_identities=None, execution_wayland=None,
-    request_channel=None
+    request_channel=None, virtual_home=None, virtual_home_mounts=None
 ):
     if os.geteuid() == 0:
         raise KernelAPIError("Applications must not execute as root.")
@@ -90,7 +90,7 @@ def execute_linux_runtime(
 
         "--clearenv",
         "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-        "--setenv", "HOME", "/data",
+        "--setenv", "HOME", "/home/nord" if virtual_home is not None else "/data",
         "--setenv", "LANG", "C.UTF-8",
         "--setenv", "XDG_CONFIG_HOME", "/data/config",
         "--setenv", "XDG_DATA_HOME", "/data/share",
@@ -151,6 +151,24 @@ def execute_linux_runtime(
         command[position:position] = resource_arguments(
             resource_identities
         )
+
+    if virtual_home_mounts is not None and virtual_home is None:
+        raise KernelAPIError("Virtual home mounts require a projection.")
+
+    if virtual_home is not None:
+        from .linux_virtual_home import virtual_home_arguments
+
+        if resource_identities is None:
+            raise KernelAPIError("Virtual home requires a resource execution identity.")
+        # The compatibility root is read-only. Create mount points on a private
+        # tmpfs, then seal the home skeleton while retaining scoped submounts.
+        position = command.index("--chdir")
+        command[position:position] = [
+            "--tmpfs", "/home",
+            *virtual_home_arguments(virtual_home, virtual_home_mounts,
+                                    resource_identities=resource_identities),
+            "--remount-ro", "/home",
+        ]
 
     if request_channel is not None:
         position = command.index("--chdir")

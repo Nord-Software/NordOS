@@ -178,7 +178,8 @@ if [[ -n "$uuid" ]]; then
 fi
 if [[ -n "$user_uuid" ]]; then
     printf '%s\n' "$user_uuid" > userspace.uuid
-    files+=(userspace.uuid)
+    cp "$dev/../forge/session_storage_guest.py" .
+    files+=(userspace.uuid session_storage_guest.py)
 fi
 if "$fixtures"; then touch with-test-apps; files+=(with-test-apps); fi
 if "$prepare"; then touch prepare; files+=(prepare); fi

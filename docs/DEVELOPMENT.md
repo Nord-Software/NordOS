@@ -69,6 +69,69 @@ Plain rebuilds preserve the storage layout. `./forge status` reports the
 User Space UUID or indicates that it lives on the root disk. Rollback
 switches the entire generation, including personal files.
 
+### Virtual User Space session storage
+
+On desktops with a dedicated User Space volume, Forge provisions two private
+directories for the desktop broker. Under `/UserSpace/System/VirtualUserSpace`,
+`Sessions/<uid>` holds a separate working directory for each execution and
+`Recovery/<uid>` holds conflicting edits. Root owns the parent directories
+(mode 0711). The desktop account owns its private directories (0700).
+Applications receive scoped projections through the existing User API.
+The app sandbox enforces isolation from the broker. An unrestricted host
+process running as the same account can still access these directories.
+
+The broker validates the recorded UUID, mount restrictions and directory
+ownership. If the configured storage becomes unavailable, the broker stops
+writeback. A successful close removes the working directory. If a conflicting
+edit cannot be preserved, keep the working directory for recovery. The broker
+does not sweep abandoned sessions. Desktops without a dedicated volume keep
+their existing temporary storage and home-directory recovery paths.
+
+For a source on the verified User Space volume, the broker creates a
+separate file with a Btrfs reflink. Working copies, imports, directory
+snapshots, staged saves and recovery files can share unchanged extents.
+A failed clone stops the operation. Legacy desktops and transfers across
+filesystems use byte copies. The broker still checks authorization, detects
+conflicts and hashes writable documents for change detection. Large editable
+files can therefore take time to open or synchronize.
+
+A read-only directory drop can include up to 128 GiB of logical data when
+every eligible file must be cloned. The byte-copy limit remains 512 MiB.
+Both paths retain the limits of 4,096 entries and 32 levels of recursion.
+New data, changed blocks and metadata still require free disk space.
+
+### Application-facing virtual home
+
+The trusted desktop account can grant a library and a separate editable
+project to the same application. For example, use the registered application
+ID and existing paths in the guest in place of these example values.
+
+```bash
+app=music-app
+nord-user-api permissions grant-directory --read-only "$app" "$HOME/Music/Samples"
+nord-user-api permissions grant "$app" "$HOME/Music/Project.song"
+nord-user-api permissions list "$app"
+```
+
+On the next resource-aware launch, the app sees the library at
+`/home/nord/Music/Samples` and the project at `/home/nord/Music/Project.song`.
+The broker builds a private snapshot of the library and the Kernel API binds
+it read-only. Nested folders and empty directories are preserved. Hidden
+entries, links, executable files and other excluded resources stay out.
+No per-sample writeback grants are created. Project saves still use the
+document broker. The same directory size and entry limits apply as for drops.
+
+The trusted CLI can also synchronize existing eligible files in a folder
+with `grant-directory` without `--read-only`. Overlapping read-only and
+writable grants are rejected. Applications can request one-time directory
+snapshots, but cannot issue these persistent management commands through
+their API channel.
+
+Use `nord-user-api permissions revoke-directory "$app" ID` with the folder
+ID from `list`. The broker rechecks the original grant ID at launch.
+An already running app retains its read-only snapshot until exit. Close
+and relaunch it to pick up changes to the library or permissions.
+
 ## Daily workflow
 
 Open `~/Development` on Fedora for both editor and terminal sessions.

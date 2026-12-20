@@ -168,7 +168,10 @@ def smoke(directory, log):
                b"PASS: Fixed-buffer animated Dock ready")
     user = appspace.identify(directory, user=True)
     if user:
-        markers += (f"PASS: User Space mounted and reflink verified {user}".encode(),)
+        markers += (f"PASS: User Space mounted and reflink verified {user}".encode(),
+                    b"PASS: Private User Space session, confined edit and conflict recovery verified",
+                    b"PASS: User Space reflinks verified for 100 GiB sparse snapshot, edit and save",
+                    b"PASS: Confined read-only library, project save and revocation verified")
     print(f"Checking graphical boot in a snapshot. Log: {log}", flush=True)
     with log.open("wb") as output, subprocess.Popen(
             [SCRIPTS / "run-desktop", "--smoke"], env=env, stdin=subprocess.DEVNULL,

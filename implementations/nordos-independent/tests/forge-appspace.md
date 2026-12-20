@@ -36,8 +36,33 @@ With the transfer archive attached, User Space follows Application Space
 on vdd. Normal boots use vdc for User Space. The guest checks the mount
 restrictions, ACLs and reflink isolation during preparation and again on
 the exported desktop in a boot snapshot. See `userspace-migrate.log` in
-the desktop build directory. This storage change leaves User API grants,
-working copies and writeback unchanged.
+the desktop build directory.
+
+For a dedicated User Space volume, `desktop-boot.log` must also contain
+`PASS: Private User Space session, confined edit and conflict recovery verified`.
+The snapshot exercises the User API as the desktop account with a local test
+adapter in place of the desktop document portal. A Bubblewrap process edits
+the projected copy without seeing `/UserSpace`. A competing edit must survive
+in the original, the app edit must reach private recovery and the session
+must be removed. The test files disappear with the snapshot.
+
+The same boot requires
+`PASS: User Space reflinks verified for 100 GiB sparse snapshot, edit and save`.
+The broker snapshots a 100 GiB sparse file with an allocated random prefix
+on the 8 GiB test disk. It also opens, edits and commits a separate 256 KiB
+sample. The guest checks distinct inodes and a shared first extent with
+FIEMAP, compares contents before and after the save and verifies that the
+read-only snapshot kept the original bytes. This exercises logical size and
+copy-on-write isolation. It does not measure throughput for 100 GiB of
+unique sample data.
+
+A further test starts a private D-Bus session with the real document portal.
+The native launcher projects a read-only sample library and a writable
+project into the same virtual home. The confined app must see nested and
+empty directories, receive read-only filesystem errors for writes to the
+library and save the project by atomic replacement. The next launch must
+exclude the revoked library. This test produces the required boot marker
+`PASS: Confined read-only library, project save and revocation verified`.
 
 ## Application Space trial
 
