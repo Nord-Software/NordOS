@@ -7,17 +7,17 @@ workflows tested in developer VMs cover different parts of the project.
 
 | Product | Current state | Start here |
 | --- | --- | --- |
-| NordOS | SoftGlass Live is an x86-64 desktop preview for VMs. Forge builds the independent Buildroot foundation and manages a separate development VM. | [SoftGlass Live](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12) · [Forge](DEVELOPMENT.md) |
-| Nord Toolkit | Native C++20/Skia SDK used in NordOS. SDL3 1.0 Preview 1 installers are published for Debian 13 AMD64, Windows x64, and Intel, Apple Silicon and Universal 2 macOS. The portable SDK and native Forge SDK are separate. | [Toolkit preview](https://github.com/serjykalstryke/NordToolkit/releases/tag/v1.0-preview1) |
-| Nord Write | A published Debian 13 AMD64 preview and a newer native NordOS development build. The latter integrates persistent, authorized document sessions; it does not replace the published package. | [Nord Write](https://github.com/serjykalstryke/NordWrite) |
-| TypewriterOS | Hardware-validated AMD64 UEFI writing-appliance preview, built around Nord Write. It has its own released image and pinned inputs, separate from the daily NordOS VM. | [TypewriterOS 0.4.2](https://github.com/serjykalstryke/TypewriterOS/releases/tag/v0.4.2) |
-| Nord Software | Native Software Center frontend and Thor package. Its isolated NordOS mode discovers installed apps through the User API. The inherited Linux provider backend is a separate mode. | [Software Center](https://github.com/serjykalstryke/NordSoftwareCenter) |
+| NordOS | SoftGlass Live is an x86-64 desktop preview for VMs. Forge builds the independent Buildroot foundation and manages a separate development VM. | [SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12) · [Forge](DEVELOPMENT.md) |
+| Nord Toolkit | Native C++20/Skia SDK used in NordOS. SDL3 1.0 Preview 1 installers are published for Debian 13 AMD64, Windows x64, and Intel, Apple Silicon and Universal 2 macOS. The portable SDK and native Forge SDK are separate. | [Toolkit preview](https://github.com/Nord-Software/NordToolkit/releases/tag/v1.0-preview1) |
+| Nord Write | A published Debian 13 AMD64 preview and a newer native NordOS development build. The latter integrates persistent, authorized document sessions; it does not replace the published package. | [Nord Write](https://github.com/Nord-Software/NordWrite) |
+| TypewriterOS | Hardware-validated AMD64 UEFI writing-appliance preview, built around Nord Write. It has its own released image and pinned inputs, separate from the daily NordOS VM. | [TypewriterOS 0.4.2](https://github.com/Nord-Software/TypewriterOS/releases/tag/v0.4.2) |
+| Nord Software | Native Software Center frontend and Thor package. Its isolated NordOS mode discovers installed apps through the User API. The inherited Linux provider backend is a separate mode. | [Software Center](https://github.com/Nord-Software/NordSoftwareCenter) |
 
 ## NordOS: architecture and working paths
 
 ### SoftGlass Live
 
-The [December preview](https://github.com/serjykalstryke/NordOS/tree/softglass-live-2026.12/implementations/nordos-independent/development/softglass-live)
+The [December preview](https://github.com/Nord-Software/NordOS/tree/softglass-live-2026.12/implementations/nordos-independent/development/softglass-live)
 boots into Nord Shell as Nord Guest. It showcases the Toolkit Gallery,
 Boreal Light wallpaper, animated screensaver and compositor lock screen.
 The guest runs in memory and discards changes on shutdown. Use the linked
@@ -105,7 +105,7 @@ and [Heimdall](architecture/HEIMDALL.md).
 
 ## Verification
 
-See the [latest main builds](https://github.com/serjykalstryke/NordOS/actions/workflows/build.yml?query=branch%3Amain)
+See the [latest main builds](https://github.com/Nord-Software/NordOS/actions/workflows/build.yml?query=branch%3Amain)
 for hosted build and test results. The [Forge trials](DEVELOPMENT.md)
 cover deployment, storage and application workflows in QEMU. Hardware
 support established for earlier milestones applies to those specific builds.
