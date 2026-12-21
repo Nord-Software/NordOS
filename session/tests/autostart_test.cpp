@@ -71,6 +71,10 @@ TEST(Autostart, tryExec)
 
 TEST(Autostart, sessionPrograms)
 {
+    EXPECT_TRUE(isStartedBySession("nord-polkit-agent"));
+    EXPECT_TRUE(isStartedBySession("nord-services"));
+    EXPECT_TRUE(isStartedBySession("nord-appruntime"));
+    EXPECT_TRUE(isStartedBySession("nord-wayland"));
     EXPECT_TRUE(isStartedBySession("cutefish-polkit-agent"));
     EXPECT_TRUE(isStartedBySession("cutefish-services"));
     EXPECT_FALSE(isStartedBySession("cutefish-calendar-reminders"));

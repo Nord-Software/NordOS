@@ -402,7 +402,7 @@ void runScriptStep(Client* client)
     switch (client->scriptStep++) {
     case 0:
         printf("script: set_title\n");
-        xdg_toplevel_set_title(client->toplevel, "Cutefish xdg demo");
+        xdg_toplevel_set_title(client->toplevel, "Nord xdg demo");
         break;
     case 1:
         printf("script: set_maximized\n");
@@ -497,7 +497,7 @@ int main(int argc, char** argv)
     xdg_surface_add_listener(client.xdgSurface, &surfaceListener, &client);
     client.toplevel = xdg_surface_get_toplevel(client.xdgSurface);
     xdg_toplevel_add_listener(client.toplevel, &toplevelListener, &client);
-    xdg_toplevel_set_title(client.toplevel, "Cutefish xdg demo");
+    xdg_toplevel_set_title(client.toplevel, "Nord xdg demo");
     xdg_toplevel_set_app_id(client.toplevel, "org.cutefish.XdgDemo");
     xdg_toplevel_set_min_size(client.toplevel, 200, 150);
     // The first commit carries no buffer: it asks for the initial configure.

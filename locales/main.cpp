@@ -13,13 +13,13 @@ int main(int argc, char *argv[])
     (void)argv;
 
     nord::base::EventLoop loop;
-    static const nord::base::LogCategory log("cutefish.locales");
+    static const nord::base::LogCategory log("nord.locales");
 
     LocalesService service;
 
     nord::base::dbus::Connection *bus = nord::base::dbus::Connection::system(&loop);
     if (!bus || !service.exportTo(bus) || !bus->requestName("org.cutefish.Locales")) {
-        CF_WARNING(log) << "cutefish-locales: cannot register on the system bus";
+        CF_WARNING(log) << "nord-locales: cannot register on the system bus";
         return 1;
     }
 

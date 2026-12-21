@@ -2,6 +2,7 @@
 
 #include "base/dbus.h"
 #include "base/logging.h"
+#include "common/application_scope.h"
 #include "common/detached_call.h"
 
 #include <cstdio>
@@ -13,7 +14,7 @@
 
 namespace dbus = nord::base::dbus;
 
-static const nord::base::LogCategory kLog("cutefish.appruntime");
+static const nord::base::LogCategory kLog("nord.appruntime");
 
 // (sv) and (sa(sv)): unit properties and auxiliary units.
 using UnitProperty = std::tuple<std::string, dbus::Variant>;
@@ -50,7 +51,7 @@ static dbus::Message managerCall(dbus::Connection *bus, const char *method)
 
 std::string ApplicationScope::unitName(const std::string &appId, uint32_t pid)
 {
-    return "app-cutefish-" + escape(appId) + '-' + std::to_string(pid) + ".scope";
+    return nord::core::applicationScopePrefix + escape(appId) + '-' + std::to_string(pid) + ".scope";
 }
 
 void ApplicationScope::adopt(const std::string &appId, uint32_t pid)
@@ -88,8 +89,10 @@ bool ApplicationScope::killAllOf(uint32_t pid)
     if (!bus)
         return false;
     dbus::Message list = managerCall(bus, "ListUnitsByPatterns");
+    const std::string pattern = "*-" + std::to_string(pid) + ".scope";
     list.append(std::vector<std::string> {"active", "activating", "deactivating"},
-                std::vector<std::string> {"app-cutefish-*-" + std::to_string(pid) + ".scope"});
+                std::vector<std::string> {nord::core::applicationScopePrefix + pattern,
+                                          nord::core::legacyScopePrefix + pattern});
     // The session connection outlives the call.
     nord::core::callDetached(bus, list, [pid](const dbus::Reply &reply) {
         std::vector<UnitInfo> units;
@@ -107,16 +110,10 @@ bool ApplicationScope::killAllOf(uint32_t pid)
 
 bool ApplicationScope::namesProcess(const std::string &unitName, uint32_t pid)
 {
-    static constexpr std::string_view kPrefix = "app-cutefish-";
-    const std::string suffix = '-' + std::to_string(pid) + ".scope";
-    if (unitName.size() <= kPrefix.size() + suffix.size() || !unitName.starts_with(kPrefix)
-        || !unitName.ends_with(suffix))
-        return false;
-
-    // escape() leaves no dash in the app id.
-    const std::string_view appId =
-            std::string_view(unitName).substr(kPrefix.size(), unitName.size() - kPrefix.size() - suffix.size());
-    return appId.find('-') == std::string_view::npos;
+    const auto instance = nord::core::scopeInstance(unitName);
+    // escape() leaves no dash in the app id, so only the PID separator is valid.
+    const auto dash = instance.find('-');
+    return dash != std::string_view::npos && dash != 0 && instance.substr(dash + 1) == std::to_string(pid);
 }
 
 void ApplicationScope::stopAll()

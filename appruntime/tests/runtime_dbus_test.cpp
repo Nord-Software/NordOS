@@ -174,7 +174,7 @@ TEST_F(RuntimeTest, quitAllStopsEveryApplicationScope)
             [](std::vector<std::string>, std::vector<std::string> patterns) {
                 std::vector<UnitInfo> units;
                 if (std::find(patterns.begin(), patterns.end(), "app-*.scope") != patterns.end()) {
-                    units.push_back(activeScope("app-cutefish-sleeper-123.scope"));
+                    units.push_back(activeScope("app-nord-sleeper-123.scope"));
                     units.push_back(activeScope("app-org.example.Browser-456.scope"));
                 }
                 return units;
@@ -193,7 +193,7 @@ TEST_F(RuntimeTest, quitAllStopsEveryApplicationScope)
     runtime().call("quitAll");
     ASSERT_TRUE(runUntil([&] { return stopped.size() == 2; }, 5000));
     std::sort(stopped.begin(), stopped.end());
-    EXPECT_EQ(stopped, (std::vector<std::string> {"app-cutefish-sleeper-123.scope", "app-org.example.Browser-456.scope"}));
+    EXPECT_EQ(stopped, (std::vector<std::string> {"app-nord-sleeper-123.scope", "app-org.example.Browser-456.scope"}));
 }
 
 TEST_F(RuntimeTest, refusesWhatItCannotStart)

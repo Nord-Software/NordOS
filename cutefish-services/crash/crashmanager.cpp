@@ -19,11 +19,11 @@ using namespace nord::base;
 using namespace nord::base::strings;
 using nord::i18n::tr;
 
-// What cutefish-session starts and restarts; cutefish-services cannot report itself.
+// What nord-session starts and restarts; nord-services cannot report itself.
 static const char *const s_sessionPrograms[] = {
-        "cutefish-appruntime",
+        "nord-appruntime",
         "cutefish-filemanager",
-        "cutefish-polkit-agent",
+        "nord-polkit-agent",
 };
 
 static bool isSessionProgram(const std::string &program)
@@ -53,7 +53,7 @@ static std::string nameOf(const std::string &id)
 {
     if (const auto entry = lookupEntry(id))
         return entry->name.empty() ? id : entry->name;
-    return id == "cutefish-appruntime" ? std::string(tr("Application Runtime")) : id;
+    return id == "nord-appruntime" ? std::string(tr("Application Runtime")) : id;
 }
 
 // A helper process of the application may crash while its windows live on.

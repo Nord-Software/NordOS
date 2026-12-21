@@ -2046,7 +2046,7 @@ TEST_F(XdgShellProtocolTest, APopupIsConstrainedToItsParentsOutput)
     const auto logical = [](const char *name, const base::Rect &bounds, bool primary) {
         return display::LogicalDisplay {display::DisplayId(name),
                                         {display::DisplayId(name)},
-                                        std::string("Cutefish-") + name,
+                                        std::string("Nord-") + name,
                                         bounds,
                                         bounds.adjusted(0, 24, 0, 0),
                                         {},

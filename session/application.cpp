@@ -90,7 +90,7 @@ Application::Application(int argc, char **argv, base::EventLoop &loop)
     exportSession();
 
     base::CommandLineParser parser;
-    parser.setApplicationDescription("Cutefish Session");
+    parser.setApplicationDescription("NordOS Session");
     parser.addHelpOption();
 
     parser.process(argc, argv);
@@ -217,13 +217,13 @@ void Application::initEnvironments()
     setenv("XDG_CURRENT_DESKTOP", "Cutefish", 1);
     setenv("XDG_SESSION_DESKTOP", "Cutefish", 1);
 
-    // GLib's plain-text backend: cutefish-services writes the GTK appearance keys into
+    // GLib's plain-text backend: nord-services writes the GTK appearance keys into
     // ~/.config/glib-2.0/settings/keyfile, and no dconf daemon is needed.
     setenv("GSETTINGS_BACKEND", "keyfile", 1);
 
     // Qt
     if (isEmptyVariable("WAYLAND_DISPLAY"))
-        setenv("WAYLAND_DISPLAY", "cutefish-0", 1);
+        setenv("WAYLAND_DISPLAY", "wayland-0", 1);
     setenv("QT_QPA_PLATFORMTHEME", "cutefish", 1);
 
     // ref:

@@ -21,7 +21,7 @@
 namespace dbus = nord::base::dbus;
 namespace strings = nord::base::strings;
 
-static const nord::base::LogCategory kLog("cutefish.locales");
+static const nord::base::LogCategory kLog("nord.locales");
 
 static constexpr char kAction[] = "org.cutefish.locales.generate";
 
@@ -147,14 +147,14 @@ bool LocalesService::enableInLocaleGen(const std::string &name) const
     const std::string temporary = m_paths.localeGen + ".cutefish-new";
     const int fd = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) {
-        CF_WARNING(kLog) << "cutefish-locales: cannot write" << temporary << std::strerror(errno);
+        CF_WARNING(kLog) << "nord-locales: cannot write" << temporary << std::strerror(errno);
         return false;
     }
     const std::string text = strings::join(lines, "\n") + '\n';
     const bool written = ::write(fd, text.data(), text.size()) == ssize_t(text.size()) && ::fsync(fd) == 0;
     ::close(fd);
     if (!written || ::rename(temporary.c_str(), m_paths.localeGen.c_str()) != 0) {
-        CF_WARNING(kLog) << "cutefish-locales: cannot replace" << m_paths.localeGen << std::strerror(errno);
+        CF_WARNING(kLog) << "nord-locales: cannot replace" << m_paths.localeGen << std::strerror(errno);
         ::unlink(temporary.c_str());
         return false;
     }
@@ -200,7 +200,7 @@ void LocalesService::generate(dbus::MethodCall &call)
                 if (reply.read(result))
                     authorized = std::get<0>(result);
                 else
-                    CF_WARNING(kLog) << "cutefish-locales: polkit check failed:" << reply.error().message;
+                    CF_WARNING(kLog) << "nord-locales: polkit check failed:" << reply.error().message;
 
                 if (!authorized) {
                     request.replyError("org.freedesktop.DBus.Error.AccessDenied", "Not authorized to generate locales");
@@ -244,7 +244,7 @@ void LocalesService::runNext()
         nord::base::EventLoop::current()->post([this, name] {
             m_localedef.reset();
             if (!isGenerated(name)) {
-                CF_WARNING(kLog) << "cutefish-locales: localedef did not generate" << name;
+                CF_WARNING(kLog) << "nord-locales: localedef did not generate" << name;
                 finishJob(false);
                 return;
             }

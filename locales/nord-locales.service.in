@@ -1,10 +1,10 @@
 [Unit]
-Description=Cutefish locale generation
+Description=NordOS locale generation
 
 [Service]
 Type=dbus
 BusName=org.cutefish.Locales
-ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/cutefish-locales
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/@TARGET@
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

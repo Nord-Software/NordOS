@@ -342,7 +342,7 @@ private:
 // The compositor only checks a DMA-BUF's length, which a memfd stands in for.
 int makeFakeDmaBufFd(size_t size)
 {
-    const int fd = memfd_create("cutefish-dmabuf-test", MFD_CLOEXEC);
+    const int fd = memfd_create("nord-dmabuf-test", MFD_CLOEXEC);
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(size)) != 0) {
         if (fd >= 0)
             close(fd);

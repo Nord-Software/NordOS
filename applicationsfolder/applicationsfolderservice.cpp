@@ -24,7 +24,7 @@
 
 namespace dbus = nord::base::dbus;
 
-static const nord::base::LogCategory kLog("cutefish.applicationsfolder");
+static const nord::base::LogCategory kLog("nord.applicationsfolder");
 
 static constexpr char kAction[] = "org.cutefish.applications-folder.change";
 static constexpr char kStagingPrefix[] = ".cutefish-staging-";
@@ -274,7 +274,7 @@ void ApplicationsFolderService::withCaller(dbus::MethodCall &call, bool ask,
                 m_idleTimer.start();
                 std::tuple<bool, bool, std::map<std::string, std::string>> result;
                 if (!reply.read(result)) {
-                    CF_WARNING(kLog) << "cutefish-applications-folder: polkit check failed:" << reply.error().message;
+                    CF_WARNING(kLog) << "nord-applications-folder: polkit check failed:" << reply.error().message;
                     std::get<0>(result) = false;
                 }
                 if (!std::get<0>(result)) {
@@ -402,7 +402,7 @@ std::string ApplicationsFolderService::release(uint32_t user, const std::string 
     // The user's now, to move or delete as they like.
     const struct passwd *account = ::getpwuid(user);
     if (!ownTree(target.value, name, user, account ? account->pw_gid : gid_t(-1), false))
-        CF_WARNING(kLog) << "cutefish-applications-folder: not all of" << name << "changed hands";
+        CF_WARNING(kLog) << "nord-applications-folder: not all of" << name << "changed hands";
     return staging;
 }
 

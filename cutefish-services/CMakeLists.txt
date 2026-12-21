@@ -1,5 +1,5 @@
-project(cutefish-services)
-set(TARGET cutefish-services)
+project(nord-services)
+set(TARGET nord-services)
 
 find_package(NordToolkit REQUIRED)
 find_package(CutefishClients REQUIRED COMPONENTS display packagekit powerprofiles)

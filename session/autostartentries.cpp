@@ -37,7 +37,9 @@ static bool isExecutableFile(const std::string& path)
 
 bool isStartedBySession(const std::string& executable)
 {
-    static const char* const programs[] = {"cutefish-services", "cutefish-appruntime", "cutefish-filemanager",
+    // Ignore duplicate startup entries left by earlier desktop packages.
+    static const char* const programs[] = {"nord-services", "nord-appruntime", "nord-wayland",
+                                           "nord-polkit-agent", "cutefish-services", "cutefish-appruntime", "cutefish-filemanager",
                                            "cutefish-compositor", "cutefish-polkit-agent", "xdg-user-dirs-update"};
     return std::find(std::begin(programs), std::end(programs), executable) != std::end(programs);
 }

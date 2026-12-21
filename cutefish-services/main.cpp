@@ -9,7 +9,7 @@
 int main(int argc, char *argv[])
 {
     nord::ui::Application app(argc, argv);
-    app.setApplicationId("cutefish-services");
+    app.setApplicationId("nord-services");
     nord::i18n::setDomain("cutefish-core");
     Application services;
     return app.run();

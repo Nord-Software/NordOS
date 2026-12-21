@@ -9,7 +9,7 @@
 int main(int argc, char *argv[])
 {
     nord::ui::Application app(argc, argv);
-    app.setApplicationId("cutefish-polkit-agent");
+    app.setApplicationId("nord-polkit-agent");
 
     PolKitAgentListener listener(nord::base::dbus::Connection::system());
 

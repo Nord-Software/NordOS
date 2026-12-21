@@ -1,6 +1,6 @@
 find_package(NordToolkit REQUIRED)
 
-add_executable(cutefish-polkit-agent
+add_executable(nord-polkit-agent
     main.cpp
     polkitagentlistener.cpp
     polkitagentlistener.h
@@ -9,11 +9,11 @@ add_executable(cutefish-polkit-agent
     dialog.cpp
     dialog.h
 )
-set_target_properties(cutefish-polkit-agent PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+set_target_properties(nord-polkit-agent PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 
-target_link_libraries(cutefish-polkit-agent PRIVATE Nord::Toolkit)
+target_link_libraries(nord-polkit-agent PRIVATE Nord::Toolkit)
 
-install(TARGETS cutefish-polkit-agent
+install(TARGETS nord-polkit-agent
     DESTINATION ${CMAKE_INSTALL_BINDIR}
     COMPONENT Runtime
 )

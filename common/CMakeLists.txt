@@ -5,6 +5,7 @@ pkg_check_modules(ICU REQUIRED IMPORTED_TARGET icu-uc)
 pkg_check_modules(CommonSystemd REQUIRED IMPORTED_TARGET libsystemd)
 
 add_library(cutefish-core-common STATIC
+    application_scope.h
     detached_call.cpp
     detached_call.h
     detached_process.cpp

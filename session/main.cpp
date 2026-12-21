@@ -6,7 +6,7 @@
 
 int main(int argc, char* argv[])
 {
-    useOwnJournalStream("cutefish-session");
+    useOwnJournalStream("nord-session");
 
     nord::base::EventLoop loop;
     Application a(argc, argv, loop);

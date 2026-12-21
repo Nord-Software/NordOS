@@ -68,7 +68,7 @@ std::optional<CompositorOptions> CompositorOptions::parse(int argc, char **argv)
                       "Stretch every animation by this factor, to judge motion slowly.", "factor",
                       "1"});
     parser.addOption({"log-rules",
-                      "Logging rules, e.g. \"cutefish.compositor.debug=true;cutefish.drm=true\".",
+                      "Logging rules, e.g. \"nord.compositor.debug=true;nord.drm=true\".",
                       "rules"});
     parser.addOption({
         "authorization-broker-fd",
@@ -185,4 +185,4 @@ std::vector<std::string> captureExecutables(const CompositorOptions &options)
     return executables;
 }
 
-} // namespace cutefish::core
+} // namespace nord::core

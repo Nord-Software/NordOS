@@ -13,13 +13,13 @@ int main(int argc, char *argv[])
     (void)argv;
 
     nord::base::EventLoop loop;
-    static const nord::base::LogCategory log("cutefish.applicationsfolder");
+    static const nord::base::LogCategory log("nord.applicationsfolder");
 
     ApplicationsFolderService service;
 
     nord::base::dbus::Connection *bus = nord::base::dbus::Connection::system(&loop);
     if (!bus || !service.exportTo(bus) || !bus->requestName("org.cutefish.ApplicationsFolder")) {
-        CF_WARNING(log) << "cutefish-applications-folder: cannot register on the system bus";
+        CF_WARNING(log) << "nord-applications-folder: cannot register on the system bus";
         return 1;
     }
 
