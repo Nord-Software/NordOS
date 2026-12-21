@@ -92,13 +92,12 @@ Shared deployment infrastructure supports:
 
 Destructive storage operations require explicit authority.
 
-## Debian transition
+## Host and subsystem packages
 
-Debian packages and distribution infrastructure are
-transitional bootstrap mechanisms.
-
-Their authority over the NordOS host must progressively
-be replaced by Nord-owned distribution infrastructure.
+The [independent foundation](../DEVELOPMENT.md#fresh-foundation-desktop)
+uses Buildroot. In the development VM, Heimdall coordinates
+review of native application requests and Thor handles package
+transactions.
 
 Foreign package-management systems may remain available
 inside compatible subsystems without acquiring host

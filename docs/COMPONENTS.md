@@ -1,6 +1,6 @@
 # Nord Software — Project Inventory
 
-Updated December 19, 2026. See [Current project state](PROJECT-STATE.md) for readiness and validation, and the [development dashboard](DEVELOPMENT.md) for workflows.
+Updated December 21, 2026. See [Current project state](PROJECT-STATE.md) for readiness and validation, and the [development dashboard](DEVELOPMENT.md) for workflows.
 
 This document defines the current Nord Software project organization,
 component responsibilities and development direction.
@@ -11,7 +11,7 @@ Repository adoption does not imply completion of native migration.
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordOS](https://github.com/serjykalstryke/NordOS) | General-purpose operating system and development platform | Independent Buildroot foundation and managed desktop validated in developer VMs |
+| [NordOS](https://github.com/serjykalstryke/NordOS) | General-purpose operating system and development platform | [SoftGlass Live](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12) VM preview and independent Buildroot development desktop |
 | [TypewriterOS](https://github.com/serjykalstryke/TypewriterOS) | Dedicated writing operating system | Published 0.4.2 AMD64 UEFI preview; validated on physical hardware |
 
 ## Development infrastructure
@@ -54,13 +54,13 @@ WebKit embedding engine. It does not constitute a released Nord browser.
 
 ## Distribution infrastructure
 
-Forge ships with NordOS. Thor and Heimdall are independent private repositories.
+Forge lives in this repository. Thor and Heimdall have their own public repositories.
 
 | Project | Responsibility |
 | --- | --- |
 | [Forge](DEVELOPMENT.md) | Synchronize, build, test and deploy the independent desktop |
-| Thor (NordThor) | Package identities, dependency resolution, installation and removal |
-| Heimdall (NordHeimdall) | Active in native app lifecycle; local release verification/staging; production OS updates planned |
+| [Thor](https://github.com/serjykalstryke/NordThor) | Package verification, dependency resolution, installation and removal |
+| [Heimdall](https://github.com/serjykalstryke/NordHeimdall) | Coordinates native app approvals and stages signed local releases. Production OS updates are planned. |
 
 Nord Software Center will consume the appropriate software
 management service interfaces rather than maintain its own

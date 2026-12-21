@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1120" height="730" viewBox="0 0 1120 730" role="img" aria-labelledby="title desc">
+  <title id="title">The three Spaces of NordOS</title>
+  <desc id="desc">User Space holds personal files and application references. The Nord User API mediates launches and file access. Application Space runs software. The Nord Kernel API mediates execution and device access. Kernel Space provides the kernel and drivers.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0.94" y2="1">
+      <stop stop-color="#e0efed"/>
+      <stop offset="0.5" stop-color="#f6f9f2"/>
+      <stop offset="1" stop-color="#e2ecec"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fffff7"/>
+      <stop offset="1" stop-color="#fffff7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#163d43" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#163d43" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- The same mould is used for each layer. The front edge is 46 units deep. -->
+    <path id="top" d="M-193 -13 -30 -76 Q0 -87 30 -76 L193 -13 Q223 0 193 13 L30 76 Q0 87 -30 76 L-193 13 Q-223 0 -193 -13Z"/>
+    <path id="front" d="M-208 0 Q-208 7 -193 13 L-30 76 Q0 87 30 76 L193 13 Q208 7 208 0 V46 Q208 53 193 59 L30 122 Q0 133 -30 122 L-193 59 Q-208 53 -208 46Z"/>
+    <path id="rim" fill="none" d="M-208 0 Q-208 7 -193 13 L-30 76 Q0 87 30 76 L193 13 Q208 7 208 0"/>
+    <linearGradient id="fern" x2=".35" y2="1">
+      <stop stop-color="#f1ffd3"/>
+      <stop offset=".5" stop-color="#bcf48d"/>
+      <stop offset="1" stop-color="#87cd81"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".36" y2="1">
+      <stop stop-color="#ccf9e7"/>
+      <stop offset=".52" stop-color="#74d6b9"/>
+      <stop offset="1" stop-color="#399575"/>
+    </linearGradient>
+    <linearGradient id="fjord" x2=".37" y2="1">
+      <stop stop-color="#a5ced5"/>
+      <stop offset=".58" stop-color="#508496"/>
+      <stop offset="1" stop-color="#2a555f"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#102e2b" stop-opacity=".32"/>
+      <stop offset=".012" stop-color="white" stop-opacity=".52"/>
+      <stop offset=".045" stop-color="white" stop-opacity=".12"/>
+      <stop offset=".41" stop-color="white" stop-opacity=".02"/>
+      <stop offset=".475" stop-color="white" stop-opacity=".28"/>
+      <stop offset=".525" stop-color="#173d35" stop-opacity=".12"/>
+      <stop offset=".91" stop-color="#0c3132" stop-opacity=".31"/>
+      <stop offset=".978" stop-color="#102924" stop-opacity=".48"/>
+      <stop offset=".995" stop-color="white" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#183535" stop-opacity=".42"/>
+    </linearGradient>
+    <linearGradient id="sheen" x2=".9" y2=".4">
+      <stop stop-color="white" stop-opacity=".96"/>
+      <stop offset=".34" stop-color="white" stop-opacity=".14"/>
+      <stop offset=".58" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="#284942" stop-opacity=".14"/>
+    </linearGradient>
+    <g id="glass">
+      <use xlink:href="#front" fill="url(#edge)"/>
+      <use xlink:href="#rim" transform="translate(0 42)" stroke="#f6fff5" stroke-opacity=".28" stroke-width="2"/>
+      <use xlink:href="#rim" transform="translate(0 46)" stroke="#0b443a" stroke-opacity=".38" stroke-width="1.5"/>
+      <use xlink:href="#top" fill="url(#sheen)" stroke="#214d40" stroke-opacity=".22" stroke-width="1.5"/>
+      <use xlink:href="#top" transform="scale(.976 .955)" fill="none" stroke="#fff" stroke-width="2.5" opacity=".58"/>
+      <use xlink:href="#rim" stroke="url(#sheen)" stroke-width="4"/>
+    </g>
+    <!-- Signs engraved in the three top faces. -->
+    <g id="folder" stroke-width="6" stroke-linejoin="round">
+      <path d="M-50 30V-29Q-50 -39 -40 -39H-16L-4 -26H39Q50 -26 50 -15V30Q50 40 40 40H-40Q-50 40 -50 30Z"/>
+      <path d="M-50 -11H50"/>
+    </g>
+    <g id="windows" stroke-width="6">
+      <rect x="-42" y="-42" width="34" height="34" rx="8"/>
+      <rect x="8" y="-42" width="34" height="34" rx="8"/>
+      <rect x="-42" y="8" width="34" height="34" rx="8"/>
+      <rect x="8" y="8" width="34" height="34" rx="8"/>
+    </g>
+    <g id="chip" stroke-width="5.5" stroke-linecap="round">
+      <rect x="-36" y="-36" width="72" height="72" rx="9"/>
+      <rect x="-18" y="-18" width="36" height="36" rx="4"/>
+      <path d="M-21 -48v12M0 -48v12M21 -48v12M-21 36v12M0 36v12M21 36v12M-48 -21h12M-48 0h12M-48 21h12M36 -21h12M36 0h12M36 21h12"/>
+    </g>
+    <g id="interface" fill="none" stroke="#43675f">
+      <path d="M-114 -37v74m-10 -10 10 10 10 -10M114 37v-74m-10 10 10 -10 10 10" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M114 0h129" stroke-width="2"/>
+      <circle cx="114" r="5.5" fill="#e8f4ee" stroke-width="3"/>
+      <circle cx="243" r="4" fill="#43675f"/>
+      <rect x="262" y="-26" width="248" height="52" rx="13" fill="#f8fcf7" stroke="#90aea2" stroke-width="1.5"/>
+    </g>
+  </defs>
+
+  <rect width="1120" height="730" rx="28" fill="url(#sky)"/>
+  <ellipse cx="253" cy="315" rx="373" ry="474" fill="url(#light)"/>
+  <g transform="translate(250 0)">
+    <ellipse cy="652" rx="228" ry="74" fill="url(#shadow)"/>
+    <g transform="translate(0 560)">
+      <use xlink:href="#front" fill="#2b535f"/>
+      <use xlink:href="#top" fill="url(#fjord)"/>
+      <use xlink:href="#glass"/>
+      <use xlink:href="#chip" fill="none" stroke="#f2fff9" transform="matrix(1.08 .25 -.63 .66 0 0)"/>
+    </g>
+    <g transform="translate(0 335)">
+      <use xlink:href="#front" fill="#379375"/>
+      <use xlink:href="#top" fill="url(#jade)"/>
+      <use xlink:href="#glass"/>
+      <use xlink:href="#windows" fill="none" stroke="#123e35" transform="matrix(1.08 .25 -.63 .66 0 0)"/>
+    </g>
+    <g transform="translate(0 110)">
+      <use xlink:href="#front" fill="#8bcc78"/>
+      <use xlink:href="#top" fill="url(#fern)"/>
+      <use xlink:href="#glass"/>
+      <use xlink:href="#folder" fill="none" stroke="#234b36" transform="matrix(1.08 .25 -.63 .66 0 0)"/>
+    </g>
+    <use xlink:href="#interface" y="245"/>
+    <use xlink:href="#interface" y="470"/>
+  </g>
+
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#192e2a">
+    <g font-size="44" font-weight="700" letter-spacing="-1">
+      <text x="512" y="114">User Space</text>
+      <text x="512" y="339">Application Space</text>
+      <text x="512" y="564">Kernel Space</text>
+    </g>
+    <g font-size="28" fill="#354f49">
+      <text x="512" y="159">Personal files, projects and media</text>
+      <text x="512" y="195">Non-executable .nord app references</text>
+      <text x="512" y="384">Installed apps, libraries and services</text>
+      <text x="512" y="420">Development tools and runtimes</text>
+      <text x="512" y="609">Linux kernel and device drivers</text>
+      <text x="512" y="645">Access to the underlying hardware</text>
+    </g>
+    <g font-size="25" fill="#234d42">
+      <g text-anchor="middle" font-weight="700">
+        <text x="636" y="254">Nord User API</text>
+        <text x="636" y="479">Nord Kernel API</text>
+      </g>
+      <text x="784" y="254">Launch and file access</text>
+      <text x="784" y="479">Execution and devices</text>
+    </g>
+  </g>
+</svg>

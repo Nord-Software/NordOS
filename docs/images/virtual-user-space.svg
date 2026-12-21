@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1120" height="500" viewBox="0 0 1120 500" role="img" aria-labelledby="title desc">
+  <title id="title">Virtual User Space for a music editor</title>
+  <desc id="desc">In User Space the User API creates a writable working copy of a project and a read-only snapshot of a sample folder. The app's temporary home exposes those session files. Only the project has a save path back to the original, subject to permission and conflict checks.</desc>
+  <defs>
+    <linearGradient id="user" x2=".92" y2=".28">
+      <stop stop-color="#e2f3d9"/>
+      <stop offset=".54" stop-color="#f5faee"/>
+      <stop offset="1" stop-color="#e2f0df"/>
+    </linearGradient>
+    <linearGradient id="app" x2="1" y2=".38">
+      <stop stop-color="#c0e9d9"/>
+      <stop offset=".55" stop-color="#e0f4ef"/>
+      <stop offset="1" stop-color="#b5ded6"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".05" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#f8fbf3"/>
+    </linearGradient>
+    <linearGradient id="fern" x2=".14" y2="1">
+      <stop stop-color="#e6ffc1"/>
+      <stop offset=".75" stop-color="#b4e78d"/>
+      <stop offset="1" stop-color="#a2d47a"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".12" y2="1">
+      <stop stop-color="#d6f8f0"/>
+      <stop offset=".74" stop-color="#9fdfd2"/>
+      <stop offset="1" stop-color="#82cabd"/>
+    </linearGradient>
+    <g id="surface">
+      <rect y="4" width="310" height="78" rx="19" fill="#214c41" opacity=".14"/>
+      <rect width="310" height="78" rx="19" stroke="#395c4e" stroke-opacity=".42" stroke-width="1.5"/>
+      <path d="M4 21 Q4 4 21 4H289 Q306 4 306 21" stroke="white" stroke-width="2.5" opacity=".75" fill="none"/>
+    </g>
+    <g id="arrows" fill="none" stroke="#246251" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path id="down" d="M0 -31V31M-10 21 0 31 10 21"/>
+      <use xlink:href="#down" transform="translate(28) rotate(180)"/>
+    </g>
+    <g id="music">
+      <path d="M-9 9V-12L12 -17V4M-9 -5 12 -10"/>
+      <ellipse cx="-15" cy="11" rx="6" ry="5"/>
+      <ellipse cx="6" cy="6" rx="6" ry="5"/>
+    </g>
+    <path id="folder" d="M-20 11V-12Q-20 -16 -16 -16H-4L2 -10H16Q20 -10 20 -6V11Q20 15 16 15H-16Q-20 15 -20 11ZM-20 -3H20"/>
+  </defs>
+
+  <path fill="url(#user)" d="M0 28Q0 0 28 0H1092Q1120 0 1120 28V323H0Z"/>
+  <path fill="url(#app)" d="M0 323H1120V472Q1120 500 1092 500H28Q0 500 0 472Z"/>
+  <path d="M0 323H524 M594 323H889 M937 323H1120" stroke="#638d80" stroke-width="1.5" stroke-dasharray="6 7"/>
+  <path d="M412 176H43Q20 176 20 199V457Q20 480 43 480H1077Q1100 480 1100 457V199Q1100 176 1077 176H832M784 176H488" fill="none" stroke="#387061" stroke-width="2.5"/>
+  <rect x="44" y="150" width="290" height="52" rx="14" fill="#244f44"/>
+
+  <!-- Left column is the project. Only this column has a return path. -->
+  <g fill="url(#paper)">
+    <use xlink:href="#surface" x="404" y="30"/>
+    <use xlink:href="#surface" x="758" y="30"/>
+    <use xlink:href="#surface" x="404" y="203"/>
+    <use xlink:href="#surface" x="758" y="203"/>
+  </g>
+  <use xlink:href="#surface" x="404" y="378" fill="url(#fern)"/>
+  <use xlink:href="#surface" x="758" y="378" fill="url(#jade)"/>
+  <g stroke="#246251" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#arrows" x="436" y="155"/>
+    <use xlink:href="#down" x="808" y="155"/>
+    <use xlink:href="#arrows" x="545" y="330"/>
+    <use xlink:href="#down" x="913" y="330"/>
+  </g>
+  <g fill="none" stroke="#245548" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#music" x="460" y="69"/>
+    <use xlink:href="#folder" x="826" y="69"/>
+    <path d="M461 400 471 410 450 431 437 434 440 421ZM453 408 463 418"/>
+    <rect x="787" y="412" width="29" height="21" rx="5"/>
+    <path d="M792 412V407A9.5 9.5 0 0 1 811 407V412"/>
+  </g>
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#192e2a">
+    <g font-weight="700" font-size="33">
+      <text x="46" y="64">User Space</text>
+      <text x="46" y="237">User API session</text>
+      <text x="46" y="410">Application Space</text>
+    </g>
+    <g font-size="26" fill="#33564d">
+      <text x="46" y="100">Your original files</text>
+      <text x="46" y="273">Private working files</text>
+      <text x="46" y="446">App’s temporary home</text>
+    </g>
+    <g text-anchor="middle" font-weight="700" font-size="27">
+      <text x="189" y="185" fill="#f5fff8">Virtual User Space</text>
+      <text x="589" y="79">Project.song</text>
+      <text x="947" y="79">Samples</text>
+      <text x="559" y="251">Working copy</text>
+      <text x="913" y="251">Folder snapshot</text>
+      <text x="585" y="426">Edit song</text>
+      <text x="940" y="426">Read only</text>
+    </g>
+    <g font-size="24" fill="#225344">
+      <text x="490" y="152">Checked save</text>
+      <text x="835" y="152">Read at launch</text>
+    </g>
+  </g>
+</svg>
