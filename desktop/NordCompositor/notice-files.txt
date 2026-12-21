@@ -1,0 +1,6 @@
+LICENSE
+LICENSE.apsl
+LICENSE.chromium
+LICENSE.sommelier
+protocols/input-method-unstable-v2.xml
+protocols/virtual-keyboard-unstable-v1.xml

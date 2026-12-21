@@ -943,6 +943,10 @@ target_link_libraries(cutefish-screenshot PRIVATE PkgConfig::WaylandCaptureClien
 add_executable(cutefish-displayctl src/tools/displayctl.cpp)
 target_link_libraries(cutefish-displayctl PRIVATE nord-display-ipc Nord::ToolkitBase)
 
+# The independent desktop also stages these files when it copies a prebuilt compositor.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/notice-files.txt")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/notice-files.txt" compositor_notices)
+
 option(CUTEFISH_ENABLE_XWAYLAND "Build the native Xwayland frontend" ON)
 if(CUTEFISH_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)
@@ -966,16 +970,12 @@ if(CUTEFISH_ENABLE_XWAYLAND)
         Threads::Threads Nord::ToolkitBase)
     target_link_libraries(nord-wayland PRIVATE nord-xwayland)
     target_compile_definitions(nord-wayland PRIVATE CUTEFISH_ENABLE_XWAYLAND)
-    install(FILES ${WAYLAND_PROTOCOLS_DATADIR}/staging/xwayland-shell/xwayland-shell-v1.xml
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cutefish-compositor)
+    list(APPEND compositor_notices "${WAYLAND_PROTOCOLS_DATADIR}/staging/xwayland-shell/xwayland-shell-v1.xml")
 endif()
 
 install(TARGETS nord-wayland cutefish-displayctl cutefish-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES
-    ${CUTEFISH_PRIVATE_PROTOCOL_DIR}/input-method-unstable-v2.xml
-    ${CUTEFISH_PRIVATE_PROTOCOL_DIR}/virtual-keyboard-unstable-v1.xml
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cutefish-compositor)
-install(FILES LICENSE LICENSE.chromium LICENSE.sommelier DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cutefish-compositor)
+install(FILES ${compositor_notices} DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nord-compositor
+    COMPONENT NordCompositorNotices)
 install(FILES ${DISPLAY_CONFIG_XML} DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/interfaces)
 # Register the translation check explicitly so it uses our test launcher.
 block(SCOPE_FOR VARIABLES)
