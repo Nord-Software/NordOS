@@ -17,7 +17,7 @@ Keep component checkouts side by side under their original component directory n
 development/
   cutefish-toolkit/
   cutefish-framework/
-  cutefish-core/          # clone of serjykalstryke/NordOS
+  cutefish-core/          # clone of Nord-Software/NordOS
   cutefish-compositor/
   filemanager/
   settings/
@@ -31,7 +31,7 @@ Use the verified fork URLs in `components.json`. Entries still awaiting a fork c
 For the core checkout:
 
 ```sh
-git clone https://github.com/serjykalstryke/NordOS.git cutefish-core
+git clone https://github.com/Nord-Software/NordOS.git cutefish-core
 git -C cutefish-core remote add upstream https://github.com/cutefishos/cutefish-core.git
 ```
 
