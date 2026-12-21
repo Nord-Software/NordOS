@@ -2,7 +2,7 @@
 
 **Historical preview.** This is a record of the earlier appliance image,
 not a current download or installation guide. See the
-[TypewriterOS 0.4.2 release](https://github.com/serjykalstryke/TypewriterOS/releases/tag/v0.4.2) for the later hardware-validated preview.
+[TypewriterOS 0.4.2 release](https://github.com/Nord-Software/TypewriterOS/releases/tag/v0.4.2) for the later hardware-validated preview.
 
 NordWriteOS 0.1 preview • November 24, 2026
 
