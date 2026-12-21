@@ -1258,7 +1258,7 @@ display::LogicalDisplay logicalDisplay(const char *name, base::Rect bounds, bool
 {
     return {displayId(name),
             {displayId(name)},
-            "Cutefish-" + std::string(name),
+            "Nord-" + std::string(name),
             bounds,
             bounds,
             {},

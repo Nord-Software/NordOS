@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <vector>
 
-static const nord::base::LogCategory kLog("cutefish.privacy");
+static const nord::base::LogCategory kLog("nord.privacy");
 
 static constexpr char kVideoClass[] = "0e";
 
@@ -33,7 +33,7 @@ static bool writeAttribute(const std::string &path, const std::string &value)
     if (fd >= 0)
         ::close(fd);
     if (!written) {
-        CF_WARNING(kLog) << "cutefish-privacy: cannot write" << path << std::strerror(error);
+        CF_WARNING(kLog) << "nord-privacy: cannot write" << path << std::strerror(error);
         return false;
     }
 

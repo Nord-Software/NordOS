@@ -16,7 +16,7 @@
 
 namespace dbus = nord::base::dbus;
 
-static const nord::base::LogCategory kLog("cutefish.privacy");
+static const nord::base::LogCategory kLog("nord.privacy");
 
 static constexpr char kAction[] = "org.cutefish.privacy.switch-devices";
 static const char *const kCamera = "camera";
@@ -125,7 +125,7 @@ void PrivacyService::authorize(dbus::MethodCall &call, std::function<void()> app
                 if (reply.read(result))
                     authorized = std::get<0>(result);
                 else
-                    CF_WARNING(kLog) << "cutefish-privacy: polkit check failed:" << reply.error().message;
+                    CF_WARNING(kLog) << "nord-privacy: polkit check failed:" << reply.error().message;
 
                 if (!authorized) {
                     request.replyError("org.freedesktop.DBus.Error.AccessDenied",
@@ -177,7 +177,7 @@ void PrivacyService::setFlag(const char *device, bool off)
 
     const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd < 0) {
-        CF_WARNING(kLog) << "cutefish-privacy: cannot write" << path << std::strerror(errno);
+        CF_WARNING(kLog) << "nord-privacy: cannot write" << path << std::strerror(errno);
         return;
     }
     ::close(fd);

@@ -785,10 +785,10 @@ bool CompositorShell::initWayland()
         return false;
 
     m_security = std::make_unique<wayland::ExecutableSecurityDelegate>(
-            withExecutables({"/usr/bin/cutefish-services"}, m_options.clipboardClients),
+            withExecutables({"/usr/bin/nord-services"}, m_options.clipboardClients),
             captureExecutables(m_options),
-            std::vector<std::string> {"/usr/bin/cutefish-services",
-                                      "/usr/bin/cutefish-polkit-agent"},
+            std::vector<std::string> {"/usr/bin/nord-services",
+                                      "/usr/bin/nord-polkit-agent"},
             !m_options.noDrm,
             std::vector<std::string>{},
             withExecutables({"/usr/bin/reef"}, m_options.windowPlacementClients));

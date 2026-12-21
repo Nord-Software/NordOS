@@ -1,5 +1,5 @@
-project(cutefish-appruntime)
-set(TARGET cutefish-appruntime)
+project(nord-appruntime)
+set(TARGET nord-appruntime)
 
 pkg_check_modules(Systemd REQUIRED IMPORTED_TARGET libsystemd)
 

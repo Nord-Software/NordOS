@@ -36,7 +36,7 @@ struct Coredump {
     std::vector<CoredumpThread> threads;
 
     // The desktop entry id of an application the runtime started, from the
-    // app-cutefish-<id>-<pid>.scope it runs in; empty for anything else.
+    // app-nord-<id>-<pid>.scope it runs in; empty for anything else.
     std::string applicationId() const;
     // The pid the runtime started the application with.
     uint32_t applicationPid() const;

@@ -91,7 +91,7 @@ SyncFence SyncFence::merge(std::vector<SyncFence> fences)
         }
 
         sync_merge_data data = {};
-        std::strncpy(data.name, "cutefish", sizeof(data.name) - 1);
+        std::strncpy(data.name, "nord", sizeof(data.name) - 1);
         data.fd2 = fence.get();
         data.fence = -1;
         if (::ioctl(merged.get(), SYNC_IOC_MERGE, &data) == 0) {
@@ -104,4 +104,4 @@ SyncFence SyncFence::merge(std::vector<SyncFence> fences)
     return merged;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

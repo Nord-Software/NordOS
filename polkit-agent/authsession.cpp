@@ -21,7 +21,7 @@ static std::string s_helperSocketPath = "/run/polkit/agent-helper.socket";
 
 static const LogCategory &log()
 {
-    static const LogCategory category("cutefish.polkit");
+    static const LogCategory category("nord.polkit");
     return category;
 }
 

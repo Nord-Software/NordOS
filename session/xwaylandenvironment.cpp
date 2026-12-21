@@ -21,7 +21,7 @@ static bool isLocalDisplay(const std::string& display)
 }
 
 XwaylandEnvironment::XwaylandEnvironment()
-    : m_directory(nord::base::paths::runtimeDirectory(), "cutefish-session-x11-")
+    : m_directory(nord::base::paths::runtimeDirectory(), "nord-session-x11-")
 {
     m_timeout.setSingleShot(true);
     m_timeout.onTimeout = [this] {

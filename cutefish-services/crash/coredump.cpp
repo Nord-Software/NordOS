@@ -13,21 +13,10 @@
 #include <regex>
 
 #include "base/strings.h"
+#include "common/application_scope.h"
 
 using namespace nord::base;
 using namespace nord::base::strings;
-
-static const std::string s_scopePrefix = "app-cutefish-";
-static const std::string s_scopeSuffix = ".scope";
-
-// The scope name without its prefix and suffix: <escaped id>-<pid>.
-static std::string scopeInstance(const std::string &unit)
-{
-    if (!startsWith(unit, s_scopePrefix) || !endsWith(unit, s_scopeSuffix)
-        || unit.size() < s_scopePrefix.size() + s_scopeSuffix.size())
-        return {};
-    return unit.substr(s_scopePrefix.size(), unit.size() - s_scopePrefix.size() - s_scopeSuffix.size());
-}
 
 // Reverses systemd's unit name escaping, \xNN for each byte of UTF-8.
 static std::string unescape(const std::string &text)
@@ -49,7 +38,7 @@ static std::string unescape(const std::string &text)
 
 std::string Coredump::applicationId() const
 {
-    const std::string instance = scopeInstance(userUnit);
+    const std::string instance(nord::core::scopeInstance(userUnit));
     const size_t dash = instance.rfind('-');
     if (dash == std::string::npos || dash == 0)
         return {};
@@ -58,7 +47,7 @@ std::string Coredump::applicationId() const
 
 uint32_t Coredump::applicationPid() const
 {
-    const std::string instance = scopeInstance(userUnit);
+    const std::string instance(nord::core::scopeInstance(userUnit));
     const size_t dash = instance.rfind('-');
     if (dash == std::string::npos || dash == 0)
         return 0;

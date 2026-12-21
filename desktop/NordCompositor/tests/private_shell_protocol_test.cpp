@@ -883,7 +883,7 @@ TEST_F(PrivateShellProtocolTest, ADesktopOnANamedOutputHearsTheShellsReservation
     ASSERT_TRUE(displays.installHardware({"instance", "seat0", 1, {physical}}));
     const display::LogicalDisplay logical {display::DisplayId("a"),
                                            {display::DisplayId("a")},
-                                           "Cutefish-a",
+                                           "Nord-a",
                                            kOutput,
                                            kOutput,
                                            *compositor::OutputScale::fromNumerator(120),
@@ -894,7 +894,7 @@ TEST_F(PrivateShellProtocolTest, ADesktopOnANamedOutputHearsTheShellsReservation
 
     int bar = 0;
     int dock = 0;
-    windowManager.setExclusiveZone(&bar, wm::ScreenEdge::Top, 32, "Cutefish-a");
+    windowManager.setExclusiveZone(&bar, wm::ScreenEdge::Top, 32, "Nord-a");
 
     run([&](Client &c) {
         ASSERT_TRUE(c.bindShell());
@@ -909,14 +909,14 @@ TEST_F(PrivateShellProtocolTest, ADesktopOnANamedOutputHearsTheShellsReservation
         desktop->shellSurface = cutefish_shell_v1_get_shell_surface(c.shell, desktop->surface);
         cutefish_shell_surface_v1_add_listener(desktop->shellSurface, &listener, &areas);
         cutefish_shell_surface_v1_set_role(desktop->shellSurface, CUTEFISH_SHELL_SURFACE_V1_ROLE_DESKTOP);
-        cutefish_shell_surface_v1_set_output(desktop->shellSurface, "Cutefish-a");
+        cutefish_shell_surface_v1_set_output(desktop->shellSurface, "Nord-a");
         c.sync();
         ASSERT_FALSE(areas.empty());
         EXPECT_EQ(base::Rect(0, 32, 800, 568), areas.front());
         EXPECT_EQ(1u, areas.size());
         c.map(desktop, kOutput.size());
 
-        check([&] { windowManager.setExclusiveZone(&dock, wm::ScreenEdge::Bottom, 92, "Cutefish-a"); });
+        check([&] { windowManager.setExclusiveZone(&dock, wm::ScreenEdge::Bottom, 92, "Nord-a"); });
         c.sync();
         EXPECT_EQ(base::Rect(0, 32, 800, 476), areas.back());
         check([&] { windowManager.clearExclusiveZone(&dock); });

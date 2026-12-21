@@ -940,7 +940,7 @@ void Xwm::setup()
                           &supportMask);
         property(m_root, "_NET_SUPPORTING_WM_CHECK", XCB_ATOM_WINDOW, {m_support});
         property(m_support, "_NET_SUPPORTING_WM_CHECK", XCB_ATOM_WINDOW, {m_support});
-        const char name[] = "Cutefish";
+        const char name[] = "NordOS";
         xcb_change_property(m_connection, XCB_PROP_MODE_REPLACE, m_support, atom("_NET_WM_NAME"),
                             atom("UTF8_STRING"), 8, sizeof(name) - 1, name);
         // Xwayland accepts other clients only once WM_S0 has an owner, so its first client reads
@@ -2204,4 +2204,4 @@ void Xwm::event(xcb_generic_event_t *generic)
     }
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

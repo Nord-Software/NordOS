@@ -54,7 +54,7 @@ int main(int argc, char *argv[])
     (void)argv;
 
     nord::base::EventLoop loop;
-    static const nord::base::LogCategory log("cutefish.appruntime");
+    static const nord::base::LogCategory log("nord.appruntime");
 
     dbus::Connection *bus = dbus::Connection::session(&loop);
     if (!bus) {

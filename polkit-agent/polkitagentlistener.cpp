@@ -25,7 +25,7 @@ static const int maxTries = 3;
 
 static const LogCategory &log()
 {
-    static const LogCategory category("cutefish.polkit");
+    static const LogCategory category("nord.polkit");
     return category;
 }
 

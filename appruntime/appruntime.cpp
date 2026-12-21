@@ -25,7 +25,7 @@ namespace base = nord::base;
 namespace strings = nord::base::strings;
 using namespace std::chrono_literals;
 
-static const base::LogCategory kLog("cutefish.appruntime");
+static const base::LogCategory kLog("nord.appruntime");
 
 static constexpr auto kTerminateTimeout = 5000ms;
 // Taken at start: once the session is gone we belong to whatever adopted us.

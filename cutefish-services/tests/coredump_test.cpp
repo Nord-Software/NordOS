@@ -70,8 +70,10 @@ TEST(CoredumpTest, ReadsTheApplicationFromItsScope)
     EXPECT_EQ(dump.applicationId(), "cutefish-system-monitor");
     EXPECT_EQ(dump.applicationPid(), 2127671u);
 
-    dump.userUnit = "app-cutefish-org.gnome.\\xe6\\x96\\x87-12.scope";
+    dump.userUnit = "app-nord-org.gnome.\\xe6\\x96\\x87-12.scope";
     EXPECT_EQ(dump.applicationId(), "org.gnome.\xe6\x96\x87");
+
+    EXPECT_EQ(dump.applicationPid(), 12u);
 
     dump.userUnit = "session-662.scope";
     EXPECT_EQ(dump.applicationId(), "");

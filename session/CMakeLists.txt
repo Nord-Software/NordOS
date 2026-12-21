@@ -1,5 +1,5 @@
-project(cutefish-session)
-set(TARGET cutefish-session)
+project(nord-session)
+set(TARGET nord-session)
 
 pkg_check_modules(Systemd REQUIRED IMPORTED_TARGET libsystemd)
 
@@ -29,5 +29,5 @@ install(TARGETS ${TARGET} DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS cutefish-wayland-session DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES document-portal-stop.conf
         DESTINATION /usr/lib/systemd/user/xdg-document-portal.service.d
-        RENAME cutefish-session.conf)
+        RENAME nord-session.conf)
 install(FILES cutefish-mimeapps.list DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)

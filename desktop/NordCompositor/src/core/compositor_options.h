@@ -43,7 +43,7 @@ struct CompositorOptions {
     bool xwayland = true;
     bool xwaylandSoftware = false;
     std::string xwaylandReadyFile;
-    // base::logging rules, e.g. "cutefish.compositor.debug=true".
+    // base::logging rules, e.g. "nord.compositor.debug=true".
     std::string logRules;
 
     bool demoEnabled() const { return wmDemo || wmDemoScript; }
@@ -52,6 +52,6 @@ struct CompositorOptions {
 // The screenshot tool and the recorder are not among them: anyone could run them.
 std::vector<std::string> captureExecutables(const CompositorOptions &options);
 
-} // namespace cutefish::core
+} // namespace nord::core
 
 #endif // CUTEFISH_CORE_COMPOSITOR_OPTIONS_H_

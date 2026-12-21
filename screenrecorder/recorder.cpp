@@ -122,7 +122,7 @@ bool Recorder::start(std::string *error)
         };
         std::string audioError;
         if (!m_audio->start(m_options.microphoneTarget, &audioError))
-            fprintf(stderr, "cutefish-screenrecorder: %s\n", audioError.c_str());
+            fprintf(stderr, "nord-screenrecorder: %s\n", audioError.c_str());
     }
     return true;
 }

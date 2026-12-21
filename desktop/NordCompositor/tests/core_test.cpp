@@ -23,7 +23,7 @@ namespace {
 
 std::optional<core::CompositorOptions> parse(std::vector<std::string> arguments)
 {
-    arguments.insert(arguments.begin(), "cutefish-compositor");
+    arguments.insert(arguments.begin(), "nord-wayland");
     std::vector<char *> argv;
     for (std::string &argument : arguments)
         argv.push_back(argument.data());
@@ -50,7 +50,7 @@ TEST(CompositorOptionsTest, ReadsValuesAndRepeats)
     const auto options = parse({"--socket", "wayland-9", "--no-drm", "--headless-outputs=3",
                                 "--scale", "1.5", "--capture-client", "/a", "--capture-client=/b",
                                 "--login", "--input-method", "fcitx5", "--log-rules",
-                                "cutefish.drm.debug=true"});
+                                "nord.drm.debug=true"});
     ASSERT_TRUE(options);
     EXPECT_EQ(options->socketName, "wayland-9");
     EXPECT_TRUE(options->noDrm);
@@ -59,7 +59,7 @@ TEST(CompositorOptionsTest, ReadsValuesAndRepeats)
     EXPECT_EQ(options->captureClients, (std::vector<std::string> {"/a", "/b"}));
     EXPECT_TRUE(options->login);
     EXPECT_EQ(options->inputMethodId, "fcitx5");
-    EXPECT_EQ(options->logRules, "cutefish.drm.debug=true");
+    EXPECT_EQ(options->logRules, "nord.drm.debug=true");
 }
 
 TEST(CompositorOptionsTest, OnlyThePortalBackendCapturesByItsPath)
@@ -126,13 +126,22 @@ TEST(LoggingTest, RulesReachTheCategories)
     EXPECT_TRUE(cfDrm.isEnabled(base::LogLevel::Info));
     EXPECT_FALSE(cfDrm.isEnabled(base::LogLevel::Debug));
 
-    core::setLoggingRules("cutefish.drm.debug=true;cutefish.scene=false");
+    core::setLoggingRules("nord.drm.debug=true;nord.scene=false");
     EXPECT_TRUE(cfDrm.isEnabled(base::LogLevel::Debug));
     EXPECT_FALSE(cfScene.isEnabled(base::LogLevel::Warning));
 
     core::setLoggingRules("");
     EXPECT_FALSE(cfDrm.isEnabled(base::LogLevel::Debug));
     EXPECT_TRUE(cfScene.isEnabled(base::LogLevel::Warning));
+}
+
+TEST(LoggingTest, ExistingFiltersStillMatchNordCategoriesInOrder)
+{
+    core::setLoggingRules(" cutefish.*.debug=true; nord.scene.debug=false\ncutefish.drm.debug=false");
+    EXPECT_TRUE(cfWayland.isEnabled(base::LogLevel::Debug));
+    EXPECT_FALSE(cfScene.isEnabled(base::LogLevel::Debug));
+    EXPECT_FALSE(cfDrm.isEnabled(base::LogLevel::Debug));
+    core::setLoggingRules("");
 }
 
 TEST(LoggingTest, TheMacroWritesOneLine)
@@ -145,7 +154,7 @@ TEST(LoggingTest, TheMacroWritesOneLine)
     CF_INFO(cfWayland) << "started" << 3;
     base::logging::setHandler(nullptr);
     ASSERT_EQ(lines.size(), 1u);
-    EXPECT_EQ(lines.front(), "cutefish.wayland: started 3");
+    EXPECT_EQ(lines.front(), "nord.wayland: started 3");
 }
 
 TEST(PreferencesTest, TestsWriteUnderTheirOwnConfigHome)
@@ -177,4 +186,4 @@ TEST(ProcessEnvironmentTest, ChildrenGetTheCurrentEnvironment)
 }
 
 } // namespace
-} // namespace cutefish
+} // namespace nord

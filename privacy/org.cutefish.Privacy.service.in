@@ -1,5 +1,5 @@
 [D-BUS Service]
 Name=org.cutefish.Privacy
-Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/cutefish-privacy
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/@TARGET@
 User=root
-SystemdService=cutefish-privacy.service
+SystemdService=@TARGET@.service

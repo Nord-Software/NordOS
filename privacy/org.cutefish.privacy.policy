@@ -3,8 +3,8 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>Cutefish</vendor>
-  <vendor_url>https://github.com/cutefishos/cutefish-core</vendor_url>
+  <vendor>Nord Software</vendor>
+  <vendor_url>https://github.com/serjykalstryke/NordOS</vendor_url>
 
   <action id="org.cutefish.privacy.switch-devices">
     <description>Turn the camera or microphone on or off</description>

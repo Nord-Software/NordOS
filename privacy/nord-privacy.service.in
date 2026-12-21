@@ -1,0 +1,9 @@
+[Unit]
+Description=NordOS camera and microphone switches
+
+[Service]
+Type=dbus
+BusName=org.cutefish.Privacy
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/@TARGET@
+StateDirectory=cutefish-privacy
+Restart=on-failure

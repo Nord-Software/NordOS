@@ -22,13 +22,13 @@ add_test(NAME chromium-switches COMMAND chromium-switches-test)
 
 # The runtime itself, on a private bus.
 pkg_check_modules(Systemd REQUIRED IMPORTED_TARGET libsystemd)
-add_executable(cutefish-appruntime ../main.cpp ../appruntime.cpp ../applicationscope.cpp ../chromiumswitches.cpp)
-target_include_directories(cutefish-appruntime PRIVATE ..)
-target_link_libraries(cutefish-appruntime PRIVATE cutefish-core-common Nord::ToolkitBase PkgConfig::Systemd)
+add_executable(nord-appruntime ../main.cpp ../appruntime.cpp ../applicationscope.cpp ../chromiumswitches.cpp)
+target_include_directories(nord-appruntime PRIVATE ..)
+target_link_libraries(nord-appruntime PRIVATE cutefish-core-common Nord::ToolkitBase PkgConfig::Systemd)
 
 add_executable(runtime-dbus-test runtime_dbus_test.cpp)
 target_link_libraries(runtime-dbus-test PRIVATE Nord::ToolkitBase GTest::gtest_main)
-target_compile_definitions(runtime-dbus-test PRIVATE APPRUNTIME_BINARY="$<TARGET_FILE:cutefish-appruntime>")
-add_dependencies(runtime-dbus-test cutefish-appruntime)
+target_compile_definitions(runtime-dbus-test PRIVATE APPRUNTIME_BINARY="$<TARGET_FILE:nord-appruntime>")
+add_dependencies(runtime-dbus-test nord-appruntime)
 find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session REQUIRED)
 add_test(NAME runtime-dbus COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:runtime-dbus-test>)

@@ -1,10 +1,10 @@
 [Unit]
-Description=Cutefish shared Applications folder
+Description=NordOS shared Applications folder
 
 [Service]
 Type=dbus
 BusName=org.cutefish.ApplicationsFolder
-ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/cutefish-applications-folder
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/@TARGET@
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

@@ -27,7 +27,7 @@ using nord::base::Point;
 using nord::base::Rect;
 using nord::base::Size;
 
-static const nord::base::LogCategory cfRecorder("cutefish.recorder");
+static const nord::base::LogCategory cfRecorder("nord.recorder");
 
 static constexpr AVRational kVideoTimeBase {1, 90000};
 // H.264 levels and the GPU encoders stop around here.

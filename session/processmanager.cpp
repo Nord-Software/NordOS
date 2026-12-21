@@ -38,7 +38,7 @@ using namespace std::chrono_literals;
 using nord::i18n::format;
 using nord::i18n::tr;
 
-static constexpr char kCompositor[] = "/usr/bin/cutefish-compositor";
+static constexpr char kCompositor[] = "/usr/bin/nord-wayland";
 
 struct Publisher
 {
@@ -108,7 +108,7 @@ ProcessManager::ProcessManager()
         m_servicesWatch = {};
         if (m_loggingOut)
             return;
-        CF_WARNING(sessionLog()) << "cutefish-services did not take its bus name; starting the desktop without it";
+        CF_WARNING(sessionLog()) << "nord-services did not take its bus name; starting the desktop without it";
         startDesktopProcess();
     };
     m_exitTimer.setSingleShot(true);
@@ -126,7 +126,7 @@ void ProcessManager::start()
         return;
     m_started = true;
 
-    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "cutefish-0");
+    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "wayland-0");
     const std::string runtimeDir = environmentValue("XDG_RUNTIME_DIR", "/tmp");
     m_controlSocket = runtimeDir + '/' + m_waylandSocket + "-shell.control";
 
@@ -460,7 +460,7 @@ void ProcessManager::startDesktopProcess()
     startShell();
     // Without it every administrator prompt fails, so it is restarted as the
     // core processes are.
-    startCoreProcess("cutefish-polkit-agent");
+    startCoreProcess("nord-polkit-agent");
 
     // Auto start
     m_autostartTimer.start(100ms);
@@ -470,8 +470,8 @@ void ProcessManager::startDaemonProcess()
 {
     // The application runtime owns every application start, so it has to be up
     // before anything that may want to launch one.
-    startCoreProcess("cutefish-appruntime");
-    startCoreProcess("cutefish-services");
+    startCoreProcess("nord-appruntime");
+    startCoreProcess("nord-services");
 }
 
 void ProcessManager::startCoreProcess(const std::string &program, const std::vector<std::string> &arguments)

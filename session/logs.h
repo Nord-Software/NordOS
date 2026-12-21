@@ -7,6 +7,6 @@
 
 inline const nord::base::LogCategory& sessionLog()
 {
-    static const nord::base::LogCategory category("cutefish.session");
+    static const nord::base::LogCategory category("nord.session");
     return category;
 }
