@@ -1,14 +1,18 @@
 # Upstream history and licenses
 
-NordOS begins as a fork of [cutefishos/cutefish-core](https://github.com/cutefishos/cutefish-core), with related desktop, application, and distribution repositories maintained separately. The repository name changed to NordOS; the core's source history and its upstream fork relationship remain intact.
+NordOS began as a fork of [cutefishos/cutefish-core](https://github.com/cutefishos/cutefish-core).
+This page records the original imports and their attribution. See the
+[component inventory](COMPONENTS.md) for current projects and the
+[development guide](DEVELOPMENT.md) for the independent Buildroot system.
 
 The initial source collection is recorded in `components.json`. Each entry identifies the original source, its verified fork when available, its default branch, a starting commit, and GitHub's detected license label.
 
-## Fork setup status
+## Initial fork setup
 
 Nine component forks were created and verified. GitHub then blocked further repository creation with “You have created too many repositories, too quickly. Please try again later.” Thirteen entries remain marked `pending_github_creation_limit`. Their upstream URLs and starting commits are recorded; the manifest does not claim those forks exist.
 
-Forks were requested with all branches rather than only the default branch. The new project documents are the initial NordOS changes; the inherited core implementation remains available under its existing source layout. Its original README is preserved as `README.Cutefish.md`.
+The original fork requests included all branches. The repository preserves the
+inherited source history and the [original README](../README.Cutefish.md).
 
 ## Licensing inventory
 

@@ -1,346 +1,115 @@
 # NordOS
 
-See [Current project state](docs/PROJECT-STATE.md) for what is implemented, published, experimental and planned.
+NordOS is an independent Unix-like operating system and development platform
+from Nord Software. It separates your files, the software you run and the
+hardware it uses into [three Spaces](#architecture).
 
-**A human-centered operating system and universal application development platform.**
+We build the system with Buildroot and Linux. [Nord Shell](desktop/NordShell)
+and [Nord Compositor](desktop/NordCompositor) provide the Wayland desktop.
 
-NordOS is an independent Unix-like operating system project developed by
-Nord Software. It is designed to make computing natural, personal,
-approachable and empowering while providing a cohesive environment for
-software development and application compatibility.
+**[Try SoftGlass Live](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12)** ·
+[Download the x86-64 ISO](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live-x86_64.iso) ·
+[Watch the 22-second demo](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Return.mp4) ·
+[Project status](docs/PROJECT-STATE.md)
 
-NordOS organizes computing around what people want to accomplish rather
-than the technical requirements of the underlying software.
+<p>
+  <a href="docs/images/softglass-gallery.png"><img src="docs/images/softglass-gallery.png" width="49%" alt="Toolkit Gallery showing SoftGlass controls and sample tiles on the Nord Shell desktop"></a>
+  <a href="docs/images/softglass-prompt.png"><img src="docs/images/softglass-prompt.png" width="49%" alt="Nord Guest unlock prompt over the moving layers of SoftGlass Mountain"></a>
+</p>
 
-## Development
+*Toolkit Gallery and the Nord Guest lock screen in SoftGlass Live, December 2026.*
 
-Start with the [Nord Software development dashboard](docs/DEVELOPMENT.md).
-Run `./forge status` here to see the desktop sources, SDK and installed VM.
-Shell and Compositor are part of this checkout. In an initialized Forge
-workspace, `./forge deploy` rebuilds the desktop from local sources,
-and `./forge run --gallery` launches the managed VM with the Toolkit
-Gallery. Shut down the managed desktop before deploying. For a fresh Buildroot image and VM, follow the
-[foundation deployment guide](docs/DEVELOPMENT.md#fresh-foundation-desktop).
+## Try the desktop in a VM
 
-## Philosophy
+**SoftGlass Live** boots straight into Nord Shell as **Nord Guest**. This
+developer preview runs in memory and discards changes on shutdown. It has
+no hardware installer or application installation demo.
 
-- **Human-first computing:** Organize the system around user intentions.
-- **Function over form:** Make functionality beautiful rather than conceal it.
-- **Abstraction by design:** Separate user content, application execution
-  and hardware interaction through defined architectural boundaries.
-- **Digital naturalism:** Create tactile, expressive and distinctly digital
-  experiences through Nord SoftGlass.
-- **AI-native, never AI-forced:** Intelligent assistance complements
-  conventional computing without becoming a prerequisite.
-- **Universal compatibility:** Bring different software ecosystems into
-  one coherent operating environment.
-- **Platform independence:** Preserve the identity of NordOS as its
-  underlying technologies evolve.
-- **Open technology:** Favor interoperability, open standards and user
-  autonomy over ecosystem lock-in.
+On Linux with QEMU installed, extract the [VM bundle](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live.zip)
+and run this command from the extracted folder.
+
+```bash
+bash run-nordos-live.sh
+```
+
+The launcher checks the ISO and starts an offline VM with four virtual CPUs,
+4 GiB of RAM and no persistent disk. For the smoothest motion, use KVM and
+accelerated VirtIO graphics.
+
+1. Open **Toolkit Gallery** with the four-square icon on the left dock. Its tiles are examples. The mountain icon opens the **Dashboard**.
+2. Choose **Wallpaper → Start screensaver and lock**, or press **Super + L**. The camera moves through seven layers of colored resin in the Boreal Light mountain scene.
+3. Click, type `password` and press **Enter**. The view settles back into the desktop wallpaper before your windows reappear. This public password only unlocks the demo.
+4. Select **Exit** on the dock to shut down.
 
 ## Architecture
 
-NordOS is organized into three architectural domains.
+A document should outlive the app that created it. The three Spaces define
+where your work lives, where apps run and how they reach the hardware.
+Two APIs control what can cross those boundaries.
 
-```mermaid
-flowchart TD
-    U["User Space"]
-    UA["Nord User API"]
-    A["Application Space"]
-    N["Nord Native Environment"]
-    L["Nord Linux Subsystem"]
-    W["Nord Windows Subsystem"]
-    D["Nord Darwin Subsystem"]
-    KA["Nord Kernel API"]
-    K["Kernel Space"]
+![User Space holds files and .nord references. The Nord User API connects it to Application Space, where software runs. The Nord Kernel API connects that software to Kernel Space and its drivers.](docs/images/nordos-architecture.svg)
 
-    U <--> UA
-    UA <--> A
-    A --- N
-    A --- L
-    A --- W
-    A --- D
-    A <--> KA
-    KA <--> K
+### One song, a whole sample library
+
+Suppose you want a music app to edit one song and read a library of samples.
+The [virtual home example](docs/DEVELOPMENT.md#application-facing-virtual-home)
+shows how the development VM handles those two permissions.
+
+1. **Launch.** Your `Applications` folder in **User Space** holds a non-executable `.nord` pointer. The [Nord User API](system/user-api) matches it to an installation in **Application Space**, where the app runs.
+2. **Edit.** The User API prepares a writable copy of the song and a read-only snapshot of the samples. The [Nord Kernel API](system/kernel-api) uses the Linux kernel in **Kernel Space** to confine the app to this private view of your files, called **Virtual User Space**.
+3. **Save.** The User API checks permission and looks for conflicting edits before writing changes back to the original song.
+
+On a dedicated Btrfs User Space volume, [reflinks](implementations/nordos-independent/tests/forge-appspace.md#user-space-trial)
+let the snapshot share unchanged disk blocks with the original library.
+Application Space uses the same technique on its own volume for
+[shared dependencies](implementations/nordos-independent/tests/dependency-reuse.md).
+Sharing disk blocks gives the app no additional permissions.
+
+The [platform design](docs/architecture/PLATFORM.md) describes the intended
+boundaries. Enforcement is still in development.
+
+## What works in the development VM
+
+[Forge](docs/DEVELOPMENT.md) builds and manages a persistent VM for testing
+features beyond the live preview.
+
+- **Install and publish.** [Thor](https://github.com/serjykalstryke/NordThor) verifies signed `.npkg` packages and manages dependency versions. [Heimdall](https://github.com/serjykalstryke/NordHeimdall) coordinates separate approvals to install an app and make it available for use.
+- **Find and launch.** The Dashboard and [Nord Software Center](https://github.com/serjykalstryke/NordSoftwareCenter) use the User API to [discover registered apps](implementations/nordos-independent/tests/software-lifecycle.md). The Dashboard can launch them.
+- **Keep your work.** [Nord Write](https://github.com/serjykalstryke/NordWrite) can reopen and save authorized documents. The [lifecycle test](implementations/nordos-independent/tests/write-lifecycle.md) removes and reinstalls the app, then checks that saved drafts survived.
+
+## Where we're headed
+
+We want people to choose tools for the work they do and let NordOS manage
+the software those tools need. That means supporting open standards, keeping
+local work account-free and making AI assistance optional.
+
+- **Desktop.** SoftGlass uses translucent controls, recessed symbols and light to show which actions are available. We're bringing those controls to more native apps and working toward system-wide search and task-oriented workspaces.
+- **Software distribution.** We're working toward a public package catalog, graphical installation through Nord Software Center and system updates coordinated by Heimdall.
+- **Compatibility.** The goal is to run native Nord apps alongside software from other ecosystems in managed environments within Application Space. We've tested a Linux compatibility runtime. A separately managed Linux subsystem and the Windows and Darwin (macOS) subsystems are planned.
+
+## Develop with NordOS
+
+[Nord Toolkit](https://github.com/serjykalstryke/NordToolkit) provides native
+controls built with C++20 and Skia. Its [portable SDK](https://github.com/serjykalstryke/NordToolkit/releases/tag/v1.0-preview1)
+also targets Linux, Windows and macOS. Shell and Compositor live in this repository.
+
+Start with the [Forge setup guide](docs/DEVELOPMENT.md#fresh-foundation-desktop).
+In an initialized workspace, shut down the managed VM before rebuilding and
+launching the Gallery.
+
+```bash
+./forge status
+./forge deploy
+./forge run --gallery
 ```
 
-This diagram represents the target architecture. Not every subsystem
-or architectural boundary is fully implemented.
-
-### User Space
-
-The human-facing environment of NordOS.
-
-User Space contains personal documents, media, projects and other
-user-owned content. Applications are represented by registered
-application objects that reference installations in Application Space.
-
-User Space is not intended to contain installed executable payloads.
-Development source files may reside here, while compilation tools and
-application execution belong to Application Space.
-
-### Application Space
-
-Application Space contains application installations, execution
-environments, shared libraries, development tools and system services.
-
-Native Nord Software executes within the Nord native environment.
-Software from other ecosystems executes through managed Nord Subsystems.
-
-Developer Mode is intended to provide authorized access to Application
-Space without exposing Kernel Space through the graphical interface.
-
-### Kernel Space
-
-Kernel Space supplies the underlying kernel, drivers and hardware
-capabilities required by the operating system.
-
-NordOS defines its own kernel-facing interfaces so that its application
-and user environments are not permanently defined by a particular
-kernel implementation.
-
-Linux currently supplies the underlying kernel technology.
-
-The three domains describe NordOS's architectural responsibilities
-and access policies, rather than conventional CPU privilege rings.
-Enforcement of these boundaries is an active development objective.
-
-## Nord APIs
-
-| Interface | Responsibility |
-| --- | --- |
-| Nord User API | Mediated application lifecycle, user resources and authorized access |
-| Nord Kernel API | Execution, resource and platform integration |
-
-These interfaces allow NordOS to maintain a consistent programming
-model while evolving the mechanisms beneath it.
-
-Existing implementations include application discovery, publication,
-retirement, execution-scoped resource grants and authorized document
-access.
-
-The [isolated installation walkthrough](implementations/nordos-independent/development/PROTECTED-AUTHORIZATION.md)
-covers graphical authorization, User Space provisioning and a
-post-restart launch through the User API.
-
-## Nord Subsystems
-
-Nord Subsystems are intended to provide coherent, versioned application
-execution environments for foreign software ecosystems.
-
-| Environment | Purpose | Development status |
-| --- | --- | --- |
-| Nord Native Environment | First-party and third-party native Nord applications | Working foundation |
-| Nord Linux Subsystem | Linux application compatibility | Existing compatibility runtime foundation |
-| Nord Windows Subsystem | Windows application compatibility | Planned |
-| Nord Darwin Subsystem | macOS application compatibility | Planned |
-
-Each subsystem is intended to maintain predictable execution contracts,
-managed dependencies, versioning, resource mediation and its own
-update lifecycle.
-
-Nord Linux Subsystem is distinct from the Linux technology currently
-used to implement the underlying operating system.
-
-The long-term objective is to support applications and games from
-different ecosystems without requiring users to manage their
-underlying execution environments manually.
-
-## Nord SoftGlass
-
-Nord SoftGlass is the shared design language of Nord Software.
-
-Inspired by natural materials, dimensional interfaces and functional
-physical instruments, SoftGlass combines:
-
-- Molded translucent controls with recessed symbols.
-- Frosted navigational surfaces.
-- Matte housings and quiet document surfaces.
-- Functional internal illumination.
-- Responsive, tactile interaction.
-- Discoverable graphical controls.
-- Accessible alternatives to visual and motion effects.
-
-Boreal, Arctic and Tundra are the approved first-party theme families,
-each supporting light and dark appearances.
-
-The intended NordOS desktop includes:
-
-- A full-height left-side dock.
-- Nord Grid for graphical application and content discovery.
-- Nord Launcher for system-wide search and intelligent assistance.
-- Nord HUD for application-specific commands.
-- Nord Spaces for task-oriented computing environments.
-- A floating System Status Pill.
-- Integrated screensavers and continuous session transitions.
-
-These describe the approved design direction, not a claim that every
-desktop feature is currently available.
-
-## Native software development
-
-NordOS is designed to serve as both a development platform and a
-development target.
-
-The native development environment includes GCC, CMake, Ninja,
-Nord Toolkit, Nord Framework and the nord-dev development interface.
-
-Native development tools and SDKs reside under:
-
-    /ApplicationSpace/NordOS/Development
-
-Native applications reside under:
-
-    /ApplicationSpace/NordOS/Applications
-
-Native system services reside under:
-
-    /ApplicationSpace/NordOS/System/Services
-
-Nord Toolkit provides a C++20 and Skia application development
-foundation, including a native NordOS backend and portable SDL3
-backends for Linux, Windows and macOS.
-
-The same application codebase should be usable across supported
-platforms wherever practical.
-
-[Nord Toolkit 1.0 Preview 1](https://github.com/serjykalstryke/NordToolkit/releases/tag/v1.0-preview1)
-
-## Packaging and software distribution
-
-NordOS intends to establish its own native package management,
-software distribution and update infrastructure.
-
-The target architecture distinguishes:
-
-- Native application packages.
-- Shared libraries and dependencies.
-- Operating system components.
-- Development SDKs.
-- Versioned subsystem distributions.
-- Application and system updates.
-
-Nord Software Center will provide the graphical software management
-experience.
-
-Application portability is a central objective: transferring an
-application between compatible NordOS installations should not require
-the user to manually reconstruct its dependencies.
-
-The independent developer VM supports signed native `.npkg`
-installation through Thor and Heimdall. Installation and publication
-are authorized separately; user registration and launch go through the
-Nord User API. Disposable VM tests cover the
-[application lifecycle](implementations/nordos-independent/tests/write-lifecycle.md),
-[software installation and discovery](implementations/nordos-independent/tests/software-lifecycle.md)
-and [Btrfs dependency reuse](implementations/nordos-independent/tests/dependency-reuse.md).
-These are local development workflows, not a production repository or
-general-purpose system updater.
-
-Debian packages and distribution infrastructure are currently used as
-bootstrap mechanisms rather than permanent NordOS platform contracts.
-
-## Development status
-
-NordOS is currently in active developer-preview development.
-
-The December 1, 2026 native development milestone established:
-
-- Physical NVMe installation and independent system boot.
-- Native graphical installation.
-- Networking and Bluetooth peripheral support.
-- Independent Linux application compatibility environments.
-- Successful ChatGPT execution and authentication.
-- Native development tools and SDK integration.
-- Native compilation of Nord Installer and Nord Write.
-- Successful installation and graphical execution of Nord Write.
-
-Subsequent development introduced permanent native and transitional
-SDK profiles, application lifecycle management, execution-aware
-resource mediation and cross-platform Nord Toolkit integration.
-
-The December 2, 2026 Nord Toolkit 1.0 Preview 1 release provides
-development SDK installers for Linux, Windows and macOS.
-
-NordOS is not yet a production-ready consumer operating system.
-Complete desktop migration, architectural enforcement, native
-distribution infrastructure and additional compatibility subsystems
-remain under development.
-
-See the [native development milestone](docs/milestones/0.1.0-native-development.md).
-
-## Nord Software ecosystem
-
-| Project | Responsibility |
-| --- | --- |
-| [NordOS](https://github.com/serjykalstryke/NordOS) | Operating system architecture and integration |
-| [Nord Toolkit](https://github.com/serjykalstryke/NordToolkit) | Native and cross-platform application toolkit |
-| [Nord Framework](https://github.com/serjykalstryke/NordFramework) | Shared system interfaces and service clients |
-| [Nord Shell](desktop/NordShell) | Dock, Dashboard and application launches |
-| [Nord Compositor](desktop/NordCompositor) | Window management, compositing and desktop infrastructure |
-| [Nord Settings](https://github.com/serjykalstryke/NordSettings) | System configuration |
-| [Nord Files](https://github.com/serjykalstryke/NordFiles) | User-facing file and content management |
-| [Nord Software Center](https://github.com/serjykalstryke/NordSoftwareCenter) | Software discovery and management |
-| [Nord Write](https://github.com/serjykalstryke/NordWrite) | Native writing and manuscript development |
-| [TypewriterOS](https://github.com/serjykalstryke/TypewriterOS) | Dedicated writing operating system |
-
-Nord Installer is maintained as a separate project.
-
-### Nord Cloud
-
-Nord Cloud is the intended shared online service infrastructure
-for Nord Software.
-
-Its initial proof of concept focuses on shared accounts and document
-synchronization between TypewriterOS and Nord Write.
-
-Potential future services include general cloud storage, media
-streaming, device synchronization and other account-based capabilities.
-
-Local computing must remain usable without a Nord Cloud account.
-
-## Relationship to Cutefish and Debian
-
-NordOS originated through the reuse and progressive replacement of
-Cutefish components on a Debian/Linux foundation.
-
-The long-term objective is an independently maintained Nord Software
-platform. Inherited components will either become actively maintained
-Nord projects or be replaced or retired.
-
-Existing open-source technology remains welcome where it serves the
-NordOS architecture.
-
-Cutefish App Center remains a separate community project.
-Nord Software Center was established from its source history and
-will develop independently according to the needs of NordOS.
-
-## Documentation
-
-- [Nord architecture specifications](docs/architecture/README.md)
-
-- [Current Nord Software project inventory](docs/COMPONENTS.md)
-
-- [Native development milestone](docs/milestones/0.1.0-native-development.md)
-- [Native SDK profiles](implementations/nordos-desktop/distribution/development/sdk-upgrade-notes.md)
-- [Original project vision](docs/VISION.md)
-- [Historical build baseline](docs/BUILDING.md)
-- [Upstream history and attribution](docs/UPSTREAM.md)
-
-Earlier documentation may describe transitional Cutefish-based
-implementations and superseded development plans.
-
-The medium-term documentation roadmap includes a public Nord Software
-website, an interactive desktop demonstration, an interactive toolkit
-gallery and a comprehensive wiki-style documentation environment.
-
-## License and attribution
-
-This repository retains its upstream BSD-3-Clause license.
-
-See [LICENSE](LICENSE) and the preserved
-[Cutefish README](README.Cutefish.md).
-
-Individual Nord Software projects and third-party dependencies retain
-their applicable licenses and attribution requirements.
+[Development guide](docs/DEVELOPMENT.md) · [Component inventory](docs/COMPONENTS.md) · [Architecture specifications](docs/architecture/README.md)
+
+## License and history
+
+Early prototypes used Debian and Cutefish before the move to an
+[independent foundation](docs/milestones/independent-foundation-v7.md).
+The [upstream history](docs/UPSTREAM.md)
+and [original README](README.Cutefish.md) preserve that work. This repository
+retains its [BSD-3-Clause license](LICENSE). Individual components and
+dependencies retain their own licenses.
