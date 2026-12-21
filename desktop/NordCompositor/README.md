@@ -143,10 +143,10 @@ with an unvalidated development build.
 
 ## Related projects
 
-- [NordOS](https://github.com/serjykalstryke/NordOS)
-- [Nord Toolkit](https://github.com/serjykalstryke/NordToolkit)
-- [Nord Framework](https://github.com/serjykalstryke/NordFramework)
-- [TypewriterOS](https://github.com/serjykalstryke/TypewriterOS)
+- [NordOS](https://github.com/Nord-Software/NordOS)
+- [Nord Toolkit](https://github.com/Nord-Software/NordToolkit)
+- [Nord Framework](https://github.com/Nord-Software/NordFramework)
+- [TypewriterOS](https://github.com/Nord-Software/TypewriterOS)
 
 ## History and attribution
 
