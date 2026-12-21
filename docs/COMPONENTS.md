@@ -11,15 +11,15 @@ Repository adoption does not imply completion of native migration.
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordOS](https://github.com/serjykalstryke/NordOS) | General-purpose operating system and development platform | [SoftGlass Live](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12) VM preview and independent Buildroot development desktop |
-| [TypewriterOS](https://github.com/serjykalstryke/TypewriterOS) | Dedicated writing operating system | Published 0.4.2 AMD64 UEFI preview; validated on physical hardware |
+| [NordOS](https://github.com/Nord-Software/NordOS) | General-purpose operating system and development platform | [SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12) VM preview and independent Buildroot development desktop |
+| [TypewriterOS](https://github.com/Nord-Software/TypewriterOS) | Dedicated writing operating system | Published 0.4.2 AMD64 UEFI preview; validated on physical hardware |
 
 ## Development infrastructure
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordToolkit](https://github.com/serjykalstryke/NordToolkit) | Native and cross-platform application toolkit | Native Forge SDK; portable SDL3 1.0 Preview 1 installers published |
-| [NordFramework](https://github.com/serjykalstryke/NordFramework) | Shared system interfaces and service clients | Native system-service clients and SDK; transitional runtime separate |
+| [NordToolkit](https://github.com/Nord-Software/NordToolkit) | Native and cross-platform application toolkit | Native Forge SDK; portable SDL3 1.0 Preview 1 installers published |
+| [NordFramework](https://github.com/Nord-Software/NordFramework) | Shared system interfaces and service clients | Native system-service clients and SDK; transitional runtime separate |
 
 ## System infrastructure
 
@@ -28,28 +28,28 @@ Repository adoption does not imply completion of native migration.
 | [NordShell](../desktop/NordShell) | Dock, Dashboard, User API launches | In-tree; application discovery, launch and Dock grouping validated |
 | [NordCompositor](../desktop/NordCompositor) | Graphical composition and window management | In-tree for NordOS; standalone release history retained |
 | NordInstaller | Native graphical operating-system installation | Native prototype; private repository |
-| [NordDisplayManager](https://github.com/serjykalstryke/NordDisplayManager) | Authentication and graphical session management | Transitional implementation |
-| [NordComputerUse](https://github.com/serjykalstryke/NordComputerUse) | Authorized graphical automation | Transitional implementation |
-| [NordDesktopPortal](https://github.com/serjykalstryke/NordDesktopPortal) | Desktop interoperability and resource mediation | Transitional implementation |
-| [NordIcons](https://github.com/serjykalstryke/NordIcons) | Shared graphical iconography | Native visual migration planned |
-| [NordBootTheme](https://github.com/serjykalstryke/NordBootTheme) | Startup and shutdown presentation | Native visual migration planned |
+| [NordDisplayManager](https://github.com/Nord-Software/NordDisplayManager) | Authentication and graphical session management | Transitional implementation |
+| [NordComputerUse](https://github.com/Nord-Software/NordComputerUse) | Authorized graphical automation | Transitional implementation |
+| [NordDesktopPortal](https://github.com/Nord-Software/NordDesktopPortal) | Desktop interoperability and resource mediation | Transitional implementation |
+| [NordIcons](https://github.com/Nord-Software/NordIcons) | Shared graphical iconography | Native visual migration planned |
+| [NordBootTheme](https://github.com/Nord-Software/NordBootTheme) | Startup and shutdown presentation | Native visual migration planned |
 
 ## First-party applications
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordWrite](https://github.com/serjykalstryke/NordWrite) | Creative writing and manuscript development | Debian 0.4.1 preview published; newer native NordOS document sessions in source |
-| [NordSettings](https://github.com/serjykalstryke/NordSettings) | Operating-system configuration | Native Toolkit port with appearance, fonts and image selection |
-| [NordFiles](https://github.com/serjykalstryke/NordFiles) | User-facing file and content management | Native migration planned |
-| [NordSoftwareCenter](https://github.com/serjykalstryke/NordSoftwareCenter) | Software discovery, installation and management | Native NordToolkit frontend and Thor package; installed-app discovery through the User API |
-| [NordTerminal](https://github.com/serjykalstryke/NordTerminal) | Terminal emulation | Native migration planned |
-| [NordCalculator](https://github.com/serjykalstryke/NordCalculator) | Everyday calculations | Native migration planned |
-| [NordVideo](https://github.com/serjykalstryke/NordVideo) | Multimedia playback | Native migration planned |
-| [NordTextEditor](https://github.com/serjykalstryke/NordTextEditor) | Plain-text editing | Native migration planned |
+| [NordWrite](https://github.com/Nord-Software/NordWrite) | Creative writing and manuscript development | Debian 0.4.1 preview published; newer native NordOS document sessions in source |
+| [NordSettings](https://github.com/Nord-Software/NordSettings) | Operating-system configuration | Native Toolkit port with appearance, fonts and image selection |
+| [NordFiles](https://github.com/Nord-Software/NordFiles) | User-facing file and content management | Native migration planned |
+| [NordSoftwareCenter](https://github.com/Nord-Software/NordSoftwareCenter) | Software discovery, installation and management | Native NordToolkit frontend and Thor package; installed-app discovery through the User API |
+| [NordTerminal](https://github.com/Nord-Software/NordTerminal) | Terminal emulation | Native migration planned |
+| [NordCalculator](https://github.com/Nord-Software/NordCalculator) | Everyday calculations | Native migration planned |
+| [NordVideo](https://github.com/Nord-Software/NordVideo) | Multimedia playback | Native migration planned |
+| [NordTextEditor](https://github.com/Nord-Software/NordTextEditor) | Plain-text editing | Native migration planned |
 
 ## Browser engine
 
-[Nord WebKit](https://github.com/serjykalstryke/NordWebKit) is an adapted
+[Nord WebKit](https://github.com/Nord-Software/NordWebKit) is an adapted
 WebKit embedding engine. It does not constitute a released Nord browser.
 
 ## Distribution infrastructure
@@ -59,8 +59,8 @@ Forge lives in this repository. Thor and Heimdall have their own public reposito
 | Project | Responsibility |
 | --- | --- |
 | [Forge](DEVELOPMENT.md) | Synchronize, build, test and deploy the independent desktop |
-| [Thor](https://github.com/serjykalstryke/NordThor) | Package verification, dependency resolution, installation and removal |
-| [Heimdall](https://github.com/serjykalstryke/NordHeimdall) | Coordinates native app approvals and stages signed local releases. Production OS updates are planned. |
+| [Thor](https://github.com/Nord-Software/NordThor) | Package verification, dependency resolution, installation and removal |
+| [Heimdall](https://github.com/Nord-Software/NordHeimdall) | Coordinates native app approvals and stages signed local releases. Production OS updates are planned. |
 
 Nord Software Center will consume the appropriate software
 management service interfaces rather than maintain its own
