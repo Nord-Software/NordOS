@@ -53,5 +53,15 @@ cmake --build "$build/shell" --parallel "$jobs"
 
 if [[ $mode == ci ]]; then
     ctest --test-dir "$build/shell" --output-on-failure
+    # Check the shared notice list against the source files in a fresh install.
+    (
+        stage="$(mktemp -d "$build/notices.XXXXXXXX")"
+        trap 'rm -rf -- "$stage"' EXIT
+        DESTDIR="$stage" cmake --install "$build/compositor" --component NordCompositorNotices
+        cd "$projects/NordOS/desktop/NordCompositor"
+        for file in LICENSE* protocols/{input-method-unstable-v2,virtual-keyboard-unstable-v1}.xml; do
+            cmp "$file" "$stage/usr/share/licenses/nord-compositor/${file##*/}"
+        done
+    )
 fi
 mv -f -- "$record" "$build/sources.txt"

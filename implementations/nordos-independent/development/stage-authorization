@@ -65,6 +65,12 @@ system="$tree/ApplicationSpace/NordOS/System"
 libraries="$system/Libraries"
 
 install -Dm755 "${NORD_BUILT_COMPOSITOR:-$work/compositor/nord-wayland}" "$tree/usr/bin/nord-wayland"
+# This path bypasses cmake --install. The independent build has Xwayland disabled.
+(
+    cd "$os/desktop/NordCompositor"
+    mapfile -t notices < notice-files.txt
+    install -Dm644 -t "$tree/usr/share/licenses/nord-compositor" "${notices[@]}"
+)
 install -Dm700 "$work/authorization/nord-admin-authenticate-fd" \
     "$tree/usr/bin/nord-admin-authenticate-fd"
 install -Dm755 "$here/nord-isolated-session.py" "$tree/usr/libexec/nord-isolated-session.py"
