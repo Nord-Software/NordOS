@@ -39,7 +39,7 @@ jobs:
       - name: Install build and test packages
         run: |
           packages=()
-          if [[ "$GITHUB_REPOSITORY" != serjykalstryke/NordShell ]]; then
+          if [[ "$GITHUB_REPOSITORY" != Nord-Software/NordShell ]]; then
             packages=(xwayland sound-theme-freedesktop python3-gi gir1.2-gtk-3.0 gtk-3-examples)
           fi
           .cutefish-ci/ci/install-packages.sh "${packages[@]}"
@@ -49,8 +49,8 @@ jobs:
       - name: Check out NordOS
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordOS
-          ref: ${{ github.repository == 'serjykalstryke/NordOS' && github.sha || 'main' }}
+          repository: Nord-Software/NordOS
+          ref: ${{ github.repository == 'Nord-Software/NordOS' && github.sha || 'main' }}
           path: src/NordOS
           persist-credentials: false
 
@@ -66,7 +66,7 @@ jobs:
       - name: Check out NordIcons
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordIcons
+          repository: Nord-Software/NordIcons
           ref: ${{ fromJSON(steps.desktop.outputs.pins).NordIcons }}
           path: src/NordIcons
           persist-credentials: false
@@ -74,7 +74,7 @@ jobs:
       - name: Check out NordToolkit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordToolkit
+          repository: Nord-Software/NordToolkit
           ref: ${{ fromJSON(steps.desktop.outputs.pins).NordToolkit }}
           path: src/NordToolkit
           persist-credentials: false
@@ -82,25 +82,25 @@ jobs:
       - name: Check out NordFramework
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordFramework
+          repository: Nord-Software/NordFramework
           ref: ${{ fromJSON(steps.desktop.outputs.pins).NordFramework }}
           path: src/NordFramework
           persist-credentials: false
 
       - name: Test legacy NordCompositor caller
-        if: github.repository == 'serjykalstryke/NordCompositor'
+        if: github.repository == 'Nord-Software/NordCompositor'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordCompositor
+          repository: Nord-Software/NordCompositor
           ref: ${{ github.sha }}
           path: src/NordOS/desktop/NordCompositor
           persist-credentials: false
 
       - name: Test legacy NordShell caller
-        if: github.repository == 'serjykalstryke/NordShell'
+        if: github.repository == 'Nord-Software/NordShell'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: serjykalstryke/NordShell
+          repository: Nord-Software/NordShell
           ref: ${{ github.sha }}
           path: src/NordOS/desktop/NordShell
           persist-credentials: false
@@ -145,11 +145,11 @@ jobs:
           CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)" src/NordOS/implementations/nordos-independent/forge/forge ci
 
       - name: Run compositor integration tests
-        if: github.repository != 'serjykalstryke/NordShell'
+        if: github.repository != 'Nord-Software/NordShell'
         run: .cutefish-ci/ci/build.sh NordOS/desktop/NordCompositor
 
       - name: Build and test NordOS
-        if: github.repository == 'serjykalstryke/NordOS'
+        if: github.repository == 'Nord-Software/NordOS'
         run: |
           .cutefish-ci/ci/build.sh \
             --test-project common/tests \
