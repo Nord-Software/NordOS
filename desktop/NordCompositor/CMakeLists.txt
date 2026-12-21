@@ -924,6 +924,11 @@ add_executable(nord-wayland
     src/core/compositor_shell.cpp
     src/core/compositor_shell.h
 )
+option(NORD_LIVE_DEMO "Build the disposable live ISO screen lock" OFF)
+if(NORD_LIVE_DEMO)
+    target_sources(nord-wayland PRIVATE src/session/live_lock.cpp)
+    target_compile_definitions(nord-wayland PRIVATE NORD_LIVE_DEMO=1)
+endif()
 target_link_libraries(nord-wayland PRIVATE nord-display-runtime
     nord-switcher nord-wayland-globals nord-headless)
 target_compile_definitions(nord-wayland PRIVATE

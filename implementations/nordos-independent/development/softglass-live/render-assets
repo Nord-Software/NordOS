@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd -- "$(dirname -- "$(realpath -- "$0")")"
+dest="${1:?Pass an absolute output directory}"
+test "${dest:0:1}" = /
+mkdir -p "$dest"
+work="$(mktemp -d "$dest/build.XXXXXXXX")"
+cxx=(g++ -std=c++20 -O2)
+if [[ -n "${NORD_SDK_SYSROOT:-}" ]]; then
+    for sub in EGL GLES3 GLES2 KHR; do
+        ln -s "$NORD_SDK_SYSROOT/usr/include/$sub" "$work/$sub"
+    done
+    cxx+=("-I$work")
+fi
+"${cxx[@]}" render.cpp -l:libEGL.so.1 -l:libGLESv2.so.2 -o "$work/render"
+export EGL_PLATFORM=surfaceless
+render() {
+    "$work/render" "$1" "$2" "$3" | magick -size "${1}x${2}" -depth 8 rgba:- -strip "PNG32:$dest/$4.png"
+}
+render 1920 1200 -1 mountain
+render 1680 1020 7 7
+for i in {0..6}; do
+    widths=(1950 1014 864 732 918 858 852)
+    heights=(1200 1200 1278 1230 1272 1476 1476)
+    render "${widths[i]}" "${heights[i]}" "$i" "$i"
+    test "$(magick identify -format '%[fx:p{0,0}.a]' "$dest/$i.png")" = 0
+done

@@ -1,0 +1,105 @@
+diff --git a/examples/gallery/main.cpp b/examples/gallery/main.cpp
+index bd47a40123524e9b5edc2b0f3d1872f2fc590e1c..a94e1d53a3741e1f52f616bbed6a1006ef779b1d 100644
+--- a/examples/gallery/main.cpp
++++ b/examples/gallery/main.cpp
+@@ -3,6 +3,10 @@
+ #include "ui/frosted_surface.h"
+ #include "ui/path.h"
+ #include <cstdlib>
++#if defined(__linux__)
++#include <charconv>
++#include <sys/socket.h>
++#endif
+ // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
+ // SPDX-License-Identifier: BSD-3-Clause
+
+@@ -425,6 +429,18 @@ Gallery::Gallery(Window& window)
+     examples->addDestination(
+         "Floating tools", "folder");
+
++    int lockRequest = -1;
++#if defined(__linux__)
++    if (const char* fd = std::getenv("NORD_LIVE_LOCK_FD")) {
++        const std::string_view number(fd);
++        const auto [end, error] = std::from_chars(number.begin(), number.end(), lockRequest);
++        if (error != std::errc() || end != number.end() || lockRequest < 3)
++            lockRequest = -1;
++    }
++#endif
++    if (lockRequest >= 0)
++        m_header->addDestination("Wallpaper", "folder");
++
+     ScrollView* scroll =
+         root->contentPane()->addChild<ScrollView>();
+
+@@ -1622,6 +1638,37 @@ Gallery::Gallery(Window& window)
+     description->setWrap(true);
+     description->setLayoutHints({.fillWidth = true});
+
++    Column* wallpaper = nullptr;
++#if defined(__linux__)
++    if (lockRequest >= 0) {
++        wallpaper = root->contentPane()->addChild<Column>();
++        wallpaper->setLayoutHints({.fillWidth = true, .fillHeight = true});
++        wallpaper->setMargins(Margins::all(24));
++        wallpaper->setSpacing(14);
++        heading(wallpaper, "SoftGlass Mountain");
++        auto paragraph = [wallpaper](const std::string& text) {
++            auto* label = wallpaper->addChild<Label>(text);
++            label->setWrap(true);
++            label->setLayoutHints({.fillWidth = true});
++            return label;
++        };
++        paragraph("The desktop uses the Boreal Light palette. When you lock the screen, "
++                  "the camera explores seven layers of colored resin. Unlock to watch "
++                  "the peaks settle back into the wallpaper.");
++        heading(wallpaper, "Screensaver and lock screen");
++        paragraph("Click or type to show the password field. "
++                  "Press Escape to hide it and stay locked.");
++        auto* hint = paragraph("To unlock Nord Guest, enter “password” and press Enter.");
++        hint->setWeight(600);
++        auto* lock = row(wallpaper)->addChild<Button>("Start screensaver and lock");
++        auto* status = paragraph("You can also press Super + L.");
++        lock->onClicked = [lockRequest, status] {
++            if (::send(lockRequest, "L", 1, MSG_DONTWAIT | MSG_NOSIGNAL) != 1)
++                status->setText("Unable to request a lock. The desktop is still open.");
++        };
++    }
++#endif
++
+     auto* navigation =
+         root->contentPane()->addChild<Column>();
+
+@@ -1724,7 +1771,7 @@ Gallery::Gallery(Window& window)
+
+     collapse->onClicked = [
+         split = root.get(),
+-        collapse, page, about, navigation, canvas
++        collapse, page, about, navigation, canvas, wallpaper
+     ] {
+         const bool collapsed = !split->isCollapsed();
+
+@@ -1748,18 +1795,22 @@ Gallery::Gallery(Window& window)
+         page->setMargins(padding);
+         about->setMargins(padding);
+         navigation->setMargins(padding);
++        if (wallpaper)
++            wallpaper->setMargins(padding);
+
+         canvas->setTopInset(
+             collapsed ? 50. : 12.);
+     };
+
+     m_header->onCurrentChanged = [
+-        scroll, about, navigation, canvas
++        scroll, about, navigation, canvas, wallpaper
+     ](int index) {
+         scroll->setVisible(index == 0);
+         about->setVisible(index == 1);
+         navigation->setVisible(index == 2);
+         canvas->setVisible(index == 3);
++        if (wallpaper)
++            wallpaper->setVisible(index == 4);
+     };
+
+     m_header->setCurrentIndex(0);

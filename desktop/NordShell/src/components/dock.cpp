@@ -9,6 +9,9 @@
 #include "ui/window.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <charconv>
+#include <sys/socket.h>
 
 namespace nord::shell {
 
@@ -17,6 +20,7 @@ namespace {
 constexpr char writeId[] = "nord-write";
 constexpr char writeWindowId[] = "org.nordos.write";
 const DockKey writeKey{writeWindowId};
+const DockKey galleryKey{"org.nordos.toolkit-gallery"};
 
 class TaskList final : public ui::Column
 {
@@ -78,10 +82,24 @@ DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
     scroll->onScrolled = [this] { updateTargets(); };
     m_taskList = list;
     m_write = addTaskItem(writeKey);
+    // The disposable ISO supplies an endpoint for its built-in system gallery.
+    // No application ID or executable path is sent over it.
+    if (const char *value = std::getenv("NORD_LIVE_GALLERY_FD")) {
+        const std::string_view number(value);
+        auto [end, error] = std::from_chars(number.begin(), number.end(), m_galleryRequest);
+        if (error == std::errc() && end == number.end() && m_galleryRequest >= 3) {
+            m_gallery = addTaskItem(galleryKey);
+            m_gallery->setApplicationState(DockState::Closed, "Open Toolkit Gallery");
+        }
+    }
 
     auto* close =
         m_rail->addChild<Button>("Close");
 
+    if (m_gallery) {
+        close->setText("Exit");
+        close->setToolTip("Shut down this live session");
+    }
     close->setLayoutHints({
         .fillWidth = true,
         .margins = {}
@@ -149,7 +167,15 @@ DockItem* DockView::addTaskItem(const DockKey& key)
     item->setLayoutHints({.alignment = ui::Alignment::Center, .margins = {}});
     item->onClicked = [this, key](bool cycle) {
         // Only the default pin can initiate a launch. A window ID is a hint.
-        if (!controlGroup(key, true, cycle) && key == writeKey)
+        if (controlGroup(key, true, cycle))
+            return;
+        if (key == galleryKey && m_gallery) {
+            setExpanded(false);
+            if (send(m_galleryRequest, "G", 1, MSG_DONTWAIT | MSG_NOSIGNAL) != 1)
+                m_gallery->setApplicationState(DockState::Closed, "Toolkit Gallery unavailable");
+            return;
+        }
+        if (key == writeKey)
             activateApplication(writeId, true);
     };
     return item;
@@ -162,11 +188,15 @@ void DockView::taskChanged(uint32_t token, const std::string& appId, DockApplica
         return;
     auto& group = m_groups[key];
     if (!group.item)
-        group.item = key == writeKey ? m_write : addTaskItem(key);
+        group.item = key == writeKey ? m_write
+                : key == galleryKey && m_gallery ? m_gallery : addTaskItem(key);
     group.windows.change(token, state);
     const auto& tasks = group.windows.tasks();
     if (tasks.empty()) {
-        if (group.item != m_write)
+        if (group.item == m_gallery) {
+            m_gallery->setWindowCount(0);
+            m_gallery->setApplicationState(DockState::Closed, "Open Toolkit Gallery");
+        } else if (group.item != m_write)
             m_taskList->takeChild(group.item);
         m_groups.erase(key);
         if (key == writeKey)
@@ -214,6 +244,8 @@ bool DockView::controlGroup(const DockKey& key, bool toggle, bool cycle)
 void DockView::updateWritePin()
 {
     using State = DockApplication::State;
+    if (m_gallery)
+        m_write->setVisible(m_groups.contains(writeKey) || m_catalog.available(writeId));
     if (m_groups.contains(writeKey))
         return;
     if (m_writeState != State::Closed) {

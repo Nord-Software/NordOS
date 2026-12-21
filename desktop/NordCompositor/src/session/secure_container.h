@@ -44,6 +44,7 @@ struct CoverSample {
     float backdrop = 1;
     float panelOpacity = 1;
     double panelScale = 1;
+    double wallpaperReturn = 0;
 };
 
 class SecureContainer
@@ -93,6 +94,10 @@ public:
 
     // Without `animate` it is there at once.
     void setCovered(bool covered, bool animate);
+
+    // Optional first phase of an animated unlock. Keep the cover opaque
+    // while its landscape returns, on the same clock as presentation.
+    void setWallpaperReturnDuration(int milliseconds);
 
     // For a lock taken as the displays go dark: they must wake to the lock screen.
     void finishTransition();
@@ -161,6 +166,7 @@ private:
     bool m_blocked = false;
     bool m_covered = true;
     bool m_animating = false;
+    int m_returnMs = 0;
     double m_requested = 0;
     mutable std::optional<double> m_start;
 };

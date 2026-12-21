@@ -262,6 +262,9 @@ private:
     IdleInhibitionPolicy m_idleInhibitionPolicy;
     ComputerControlPolicy m_computerControlPolicy;
     session::ScreenSaverService m_screenSaver;
+#ifdef NORD_LIVE_DEMO
+    std::unique_ptr<session::SessionObserver> m_liveLock;
+#endif
     session::SleepLock m_sleepLock;
     input::KeyboardSettings m_keyboardSettings;
     std::vector<base::Subscription> m_inputSubscriptions;

@@ -35,6 +35,7 @@
 #include "scene/surface_node.h"
 #include "session/authorization_credential.h"
 #include "session/secure_container.h"
+#include "session/live_landscape.h"
 #include "session/session_controller.h"
 #include "session/session_teardown.h"
 #include "shm_test_util.h"
@@ -1303,6 +1304,87 @@ TEST_F(SessionLockTest, TheUnlockLiftsThePanelAndClearsTheBackdrop)
     const double end = first - 16 + session::SecureContainer::kUncoverDurationMs;
     EXPECT_TRUE(secure.isSettled(end));
     EXPECT_EQ(0, secure.sample(end, 16).backdrop);
+}
+
+TEST(LiveLandscape, TheTourLoopsAndCanReturnFromAnyPhaseWithoutReversingOrSnapping)
+{
+    using namespace session::mountain;
+    auto values = [](View v) { return std::array{v.pull, v.pan, v.tilt, v.light, v.skyHeight, v.mix}; };
+    const double dt = 1e-5;
+    const auto home = values(camera(0));
+    for (int step = 0; step <= 420; ++step) {
+        const double t = step * .1;
+        const auto pose = values(camera(t));
+        const auto loop = values(camera(t + cycle));
+        const auto before = values(camera(t - dt));
+        const auto after = values(camera(t, dt / arrival));
+        const auto approach = values(camera(t, 1. - dt / arrival));
+        const auto end = values(camera(t, 1.));
+        for (size_t i = 0; i < pose.size(); ++i) {
+            if (t >= departure)
+                EXPECT_NEAR(pose[i], loop[i], 1e-12);
+            EXPECT_NEAR((pose[i] - before[i])/dt, (after[i] - pose[i])/dt, .001);
+            EXPECT_NEAR(approach[i], home[i], 1e-10);
+            EXPECT_EQ(end[i], home[i]);
+        }
+    }
+}
+
+TEST(LiveLandscape, TheSkyCoversTheWholeViewportAndPanesExtendBelowIt)
+{
+    using namespace session::mountain;
+    for (double width : {720., 1280., 1920., 2560.}) {
+        constexpr double height = 800.;
+        for (int step = 0; step <= 420; ++step) {
+            for (double u : {0., .25, .5, .75, 1.}) {
+                const auto view = camera(step * .1, u);
+                for (const auto &pane : panes) {
+                    const auto r = project(pane, view, width, height);
+                    EXPECT_GE(r.y + r.height, height);
+                    if (pane.depth == 0.) {
+                        EXPECT_LE(r.x, 0.);
+                        EXPECT_LE(r.y, 0.);
+                        EXPECT_GE(r.x + r.width, width);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_F(SessionLockTest, WallpaperReturnsBeforeTheCoverLiftsEvenAfterALateFirstFrame)
+{
+    lockFully();
+    ASSERT_TRUE(controller.requestUnlock());
+    secure.setWallpaperReturnDuration(2800);
+    const double first = steadyMs() + 1000;
+    EXPECT_EQ(0, secure.sample(first, 16).wallpaperReturn);
+    const auto middle = secure.sample(first + 1400, 16);
+    EXPECT_DOUBLE_EQ(.5, middle.wallpaperReturn);
+    EXPECT_EQ(1, middle.backdrop);
+    const auto home = secure.sample(first + 2800, 16);
+    EXPECT_EQ(1, home.wallpaperReturn);
+    EXPECT_EQ(1, home.backdrop);
+    EXPECT_FALSE(secure.isSettled(first + 2800));
+    const double end = first + 2800 + session::SecureContainer::kUncoverDurationMs;
+    EXPECT_TRUE(secure.isSettled(end));
+    EXPECT_EQ(0, secure.sample(end, 16).backdrop);
+}
+
+TEST_F(SessionLockTest, RelockCancelsTheReturnAndDoesNotDelayTheNextUnlock)
+{
+    lockFully();
+    ASSERT_TRUE(controller.requestUnlock());
+    secure.setWallpaperReturnDuration(2800);
+    const double now = steadyMs();
+    secure.sample(now, 16);
+    ASSERT_TRUE(controller.requestLock());
+    EXPECT_EQ(0, secure.sample(now + 500, 16).wallpaperReturn);
+    EXPECT_EQ(1, secure.sample(now + 500, 16).backdrop);
+    controller.notifyFramePresented();
+    ASSERT_TRUE(controller.requestUnlock());
+    secure.sample(now, 16);
+    EXPECT_TRUE(secure.isSettled(now + session::SecureContainer::kUncoverDurationMs));
 }
 
 TEST_F(SessionLockTest, ALockNoScreenDrewInTimeIsAlreadyOver)
