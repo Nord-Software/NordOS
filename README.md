@@ -7,9 +7,9 @@ hardware it uses into [three Spaces](#architecture).
 We build the system with Buildroot and Linux. [Nord Shell](desktop/NordShell)
 and [Nord Compositor](desktop/NordCompositor) provide the Wayland desktop.
 
-**[Try SoftGlass Live](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12)** ·
-[Download the x86-64 ISO](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live-x86_64.iso) ·
-[Watch the 22-second demo](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Return.mp4) ·
+**[Try SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12)** ·
+[Download the x86-64 ISO](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live-x86_64.iso) ·
+[Watch the 22-second demo](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Return.mp4) ·
 [Project status](docs/PROJECT-STATE.md)
 
 <p>
@@ -25,7 +25,7 @@ and [Nord Compositor](desktop/NordCompositor) provide the Wayland desktop.
 developer preview runs in memory and discards changes on shutdown. It has
 no hardware installer or application installation demo.
 
-On Linux with QEMU installed, extract the [VM bundle](https://github.com/serjykalstryke/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live.zip)
+On Linux with QEMU installed, extract the [VM bundle](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live.zip)
 and run this command from the extracted folder.
 
 ```bash
@@ -92,7 +92,7 @@ unchanged blocks and the blocks the editor just wrote.
 
 In **Application Space**, Btrfs lets apps share storage while each keeps
 its own library versions. Each package declares its exact dependencies.
-[Thor](https://github.com/serjykalstryke/NordThor) verifies the libraries,
+[Thor](https://github.com/Nord-Software/NordThor) verifies the libraries,
 records the selection in a lockfile and creates private, read-only library
 files in each app’s bundle. Reflinks let those files share disk blocks
 with the verified library in Thor's store.
@@ -108,9 +108,9 @@ approval.
 [Forge](docs/DEVELOPMENT.md) builds and manages a persistent VM for testing
 features beyond the live preview.
 
-- **Install and publish.** [Thor](https://github.com/serjykalstryke/NordThor) verifies signed `.npkg` packages and manages dependency versions. [Heimdall](https://github.com/serjykalstryke/NordHeimdall) coordinates separate approvals to install an app and make it available for use.
-- **Find and launch.** The Dashboard and [Nord Software Center](https://github.com/serjykalstryke/NordSoftwareCenter) use the User API to [discover registered apps](implementations/nordos-independent/tests/software-lifecycle.md). The Dashboard can launch them.
-- **Keep your work.** [Nord Write](https://github.com/serjykalstryke/NordWrite) can reopen and save authorized documents. The [lifecycle test](implementations/nordos-independent/tests/write-lifecycle.md) removes and reinstalls the app, then checks that saved drafts survived.
+- **Install and publish.** [Thor](https://github.com/Nord-Software/NordThor) verifies signed `.npkg` packages and manages dependency versions. [Heimdall](https://github.com/Nord-Software/NordHeimdall) coordinates separate approvals to install an app and make it available for use.
+- **Find and launch.** The Dashboard and [Nord Software Center](https://github.com/Nord-Software/NordSoftwareCenter) use the User API to [discover registered apps](implementations/nordos-independent/tests/software-lifecycle.md). The Dashboard can launch them.
+- **Keep your work.** [Nord Write](https://github.com/Nord-Software/NordWrite) can reopen and save authorized documents. The [lifecycle test](implementations/nordos-independent/tests/write-lifecycle.md) removes and reinstalls the app, then checks that saved drafts survived.
 
 ## Where we're headed
 
@@ -124,8 +124,8 @@ local work account-free and making AI assistance optional.
 
 ## Develop with NordOS
 
-[Nord Toolkit](https://github.com/serjykalstryke/NordToolkit) provides native
-controls built with C++20 and Skia. Its [portable SDK](https://github.com/serjykalstryke/NordToolkit/releases/tag/v1.0-preview1)
+[Nord Toolkit](https://github.com/Nord-Software/NordToolkit) provides native
+controls built with C++20 and Skia. Its [portable SDK](https://github.com/Nord-Software/NordToolkit/releases/tag/v1.0-preview1)
 also targets Linux, Windows and macOS. Shell and Compositor live in this repository.
 
 Start with the [Forge setup guide](docs/DEVELOPMENT.md#fresh-foundation-desktop).
