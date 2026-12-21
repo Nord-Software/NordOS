@@ -66,12 +66,12 @@ protocol remain implementation decisions.
 
 Each native package declares exact dependency versions. In the protected
 developer VM, [Heimdall](HEIMDALL.md) coordinates the request and delegates
-installation to Thor. [Thor's resolver](https://github.com/serjykalstryke/NordThor/blob/main/nord_thor/protected_dependencies.py)
+installation to Thor. [Thor's resolver](https://github.com/Nord-Software/NordThor/blob/main/nord_thor/protected_dependencies.py)
 checks the installed inventory first. It verifies missing libraries from
 signed packages. This workflow requires a matching architecture, publisher
 and signing key, as well as authorization for the library.
 
-Thor [builds a private dependency directory](https://github.com/serjykalstryke/NordThor/blob/main/nord_thor/native_dependencies.py)
+Thor [builds a private dependency directory](https://github.com/Nord-Software/NordThor/blob/main/nord_thor/native_dependencies.py)
 for each app. In the confined process the published bundle is read-only
 under `/app`. Its `Contents/Runtime/Dependencies/lock.json` records the
 resolved versions and artifact identities. The `lib/` directory beside that
