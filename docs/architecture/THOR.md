@@ -64,19 +64,38 @@ protocol remain implementation decisions.
 
 ## Dependency architecture
 
-Applications must be logically self-contained without
-requiring physically redundant copies of shared dependencies.
+Each native package declares exact dependency versions. In the protected
+developer VM, [Heimdall](HEIMDALL.md) coordinates the request and delegates
+installation to Thor. [Thor's resolver](https://github.com/serjykalstryke/NordThor/blob/main/nord_thor/protected_dependencies.py)
+checks the installed inventory first. It verifies missing libraries from
+signed packages. This workflow requires a matching architecture, publisher
+and signing key, as well as authorization for the library.
 
-Identical compatible library artifacts may be stored once
-and referenced by multiple applications.
+Thor [builds a private dependency directory](https://github.com/serjykalstryke/NordThor/blob/main/nord_thor/native_dependencies.py)
+for each app. In the confined process the published bundle is read-only
+under `/app`. Its `Contents/Runtime/Dependencies/lock.json` records the
+resolved versions and artifact identities. The `lib/` directory beside that
+lock contains separate files reflinked from verified library payloads.
+Unchanged blocks are shared within the Btrfs Application Space volume.
+The running app cannot replace a library in another app's bundle.
 
-Different versions must be capable of coexisting.
+The Forge trials test three properties.
 
-Installing or updating an application must not silently
-replace dependencies required by unrelated applications.
+- [Reuse](../../implementations/nordos-independent/tests/dependency-reuse.md).
+  The editor and viewer both require version 1. The viewer installation
+  reuses the verified library without receiving its archive again. The
+  store and both bundles have distinct files with shared extents.
+- [Coexistence](../../implementations/nordos-independent/forge/dependency_versions.py).
+  A third app requires version 2. The earlier apps keep their version 1
+  locks and library files.
+- [Removal](../../implementations/nordos-independent/forge/dependency_reclamation.py).
+  Version 1 remains in use after removing the editor. After removing the
+  viewer, the unreferenced version becomes eligible for separately approved
+  reclamation. Version 2 stays available to the third app.
 
-Installed application generations retain their resolved
-dependency sets.
+The same copy-on-write mechanism supports [Virtual User Space](PLATFORM.md#virtual-user-space)
+on the User Space volume. Thor manages library versions independently of
+the User API's file permissions.
 
 ## System Library
 

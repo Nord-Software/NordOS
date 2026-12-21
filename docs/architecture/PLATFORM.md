@@ -58,6 +58,68 @@ These are architectural contracts. Their enforcement must
 be supported by the underlying operating-system security
 and isolation mechanisms.
 
+## Virtual User Space
+
+Virtual User Space connects User Space and Application Space for the
+lifetime of one execution. An app can have persistent permission to use a
+file or folder. Each launch still gets a fresh view and its own session.
+
+![The music editor sees the broker’s session files in its temporary home. Only the editable project has a save path back to User Space.](../images/virtual-user-space.svg)
+
+### From a permission to a file
+
+1. The [User API permission manager](../../system/user-api/nord_user_api/permission_manager.py)
+   checks the app's grants. In the [music example](../DEVELOPMENT.md#application-facing-virtual-home),
+   the editor can synchronize one song and read a folder of samples. Granting
+   the song leaves the other files in its parent folder private.
+2. On a dedicated User Space volume the [session broker](../../system/user-api/nord_user_api/resource_session.py)
+   creates a private directory under `/UserSpace/System/VirtualUserSpace/Sessions/<uid>/`.
+   It prepares a working file for the song and a snapshot of eligible samples.
+   A writable folder grant covers eligible existing files individually.
+3. The [Kernel API](../../system/kernel-api/nord_kernel_api/adapters/linux_virtual_home.py)
+   maps the session directories into the app's temporary home. The editor can
+   write to `/home/nord/Music/Project.song` and read from
+   `/home/nord/Music/Samples/`. These paths expose the broker's session files
+   through mounts. The user's real home stays outside the sandbox. Writes
+   reach the working file directly, avoiding a second copy across volumes.
+
+### From an edit to a save
+
+Writes in the app's home change the working file. For synchronized documents,
+the [writeback monitor](../../system/user-api/nord_user_api/linux_writeback_monitor.py)
+detects writes when the app closes a file or moves a replacement into place.
+The broker also checks for unsaved changes at session close. The read-only
+snapshot has no writeback target.
+
+Before a [save](../../system/user-api/nord_user_api/document_writeback.py),
+the broker checks the grant and the original file's identity and version.
+It stages the new version beside the original, preserves metadata, rechecks
+the files and atomically replaces the original. A conflicting edit blocks
+replacement. At close the broker tries to preserve unsynchronized edits in
+`/UserSpace/System/VirtualUserSpace/Recovery/<uid>/`. If recovery fails,
+it retains the working directory. A successful close removes the session.
+
+Revoking a writable grant blocks further saves under that grant. Revoking
+a read-only library excludes it from the next launch. An already running
+process keeps the snapshot it received until it exits.
+
+### What Btrfs shares
+
+On the verified Btrfs User Space volume, the broker reflinks eligible working
+copies, snapshots and staged saves. Each file has a distinct identity. Btrfs
+shares unchanged data extents and allocates space for writes and metadata.
+An app that rewrites an entire file can still allocate the full file's worth
+of data. The broker stages a complete file. Btrfs handles block sharing
+without requiring the broker to compute a byte-level patch.
+
+Reflinks stay within one filesystem. Legacy setups without a dedicated User
+Space volume use temporary storage, and transfers across filesystems use
+byte copies. A required reflink failure stops the operation. The
+[storage trials](../../implementations/nordos-independent/tests/forge-appspace.md#user-space-trial)
+check sharing, isolated edits, conflicts and revocation. Thor applies the
+[same storage technique to libraries](THOR.md#dependency-architecture)
+within the separate Application Space volume.
+
 ## Nord Application Objects
 
 The .nord extension is reserved for non-executable

@@ -49,24 +49,59 @@ Two APIs control what can cross those boundaries.
 
 ![User Space holds files and .nord references. The Nord User API connects it to Application Space, where software runs. The Nord Kernel API connects that software to Kernel Space and its drivers.](docs/images/nordos-architecture.svg)
 
-### One song, a whole sample library
+Your `Applications` folder in **User Space** holds non-executable `.nord`
+pointers. When you open one, the [Nord User API](system/user-api) looks up
+the registered app in **Application Space**. The [Nord Kernel API](system/kernel-api)
+uses the Linux kernel in **Kernel Space** to run the app in isolation.
+Enforcement of the [full platform design](docs/architecture/PLATFORM.md)
+is still in development.
 
-Suppose you want a music app to edit one song and read a library of samples.
-The [virtual home example](docs/DEVELOPMENT.md#application-facing-virtual-home)
-shows how the development VM handles those two permissions.
+### Virtual User Space
 
-1. **Launch.** Your `Applications` folder in **User Space** holds a non-executable `.nord` pointer. The [Nord User API](system/user-api) matches it to an installation in **Application Space**, where the app runs.
-2. **Edit.** The User API prepares a writable copy of the song and a read-only snapshot of the samples. The [Nord Kernel API](system/kernel-api) uses the Linux kernel in **Kernel Space** to confine the app to this private view of your files, called **Virtual User Space**.
-3. **Save.** The User API checks permission and looks for conflicting edits before writing changes back to the original song.
+**Virtual User Space connects a running app to the files you let it use.**
+The User API tracks which files and folders each app may read or change.
+Permissions can persist across launches. Each launch gets a fresh session.
+Suppose you let a music editor change one song and read a library of samples.
 
-On a dedicated Btrfs User Space volume, [reflinks](implementations/nordos-independent/tests/forge-appspace.md#user-space-trial)
-let the snapshot share unchanged disk blocks with the original library.
-Application Space uses the same technique on its own volume for
-[shared dependencies](implementations/nordos-independent/tests/dependency-reuse.md).
-Sharing disk blocks gives the app no additional permissions.
+- **In Application Space**, the editor gets a temporary home at `/home/nord`. It can edit `Music/Project.song` and read `Music/Samples`. Your other projects stay outside that view.
+- **In User Space**, the User API’s document broker keeps a private working copy of the song and a read-only snapshot of the samples.
 
-The [platform design](docs/architecture/PLATFORM.md) describes the intended
-boundaries. Enforcement is still in development.
+The Kernel API maps those session files into the editor’s temporary home.
+These are two views of the same working files. Edits through the app’s view
+reach the broker’s copy directly, leaving your original untouched until save.
+
+![The editor can change its working copy of Project.song. Only the User API can save that copy back to the original. Samples flow one way into a read-only snapshot.](docs/images/virtual-user-space.svg)
+
+**On save**, the broker rechecks permission and verifies that the original
+hasn't changed. If both checks pass, it stages the edited file and atomically
+replaces the original. If someone else edited the song, their version stays
+in place. When the session ends, the broker preserves conflicting edits
+for recovery before cleaning up the temporary files.
+
+On a dedicated Btrfs User Space volume, a **reflink** lets separate files
+share unchanged blocks. Opening a 100 GiB sample library this way avoids
+copying another 100 GiB of audio. Editing the song allocates space for
+new writes. When the broker saves the whole song, Btrfs can reuse both the
+unchanged blocks and the blocks the editor just wrote.
+
+[How permissions and saves work](docs/architecture/PLATFORM.md#virtual-user-space) ·
+[Try the music example](docs/DEVELOPMENT.md#application-facing-virtual-home) ·
+[Storage tests](implementations/nordos-independent/tests/forge-appspace.md#user-space-trial)
+
+### Private dependencies on shared storage
+
+In **Application Space**, Btrfs lets apps share storage while each keeps
+its own library versions. Each package declares its exact dependencies.
+[Thor](https://github.com/serjykalstryke/NordThor) verifies the libraries,
+records the selection in a lockfile and creates private, read-only library
+files in each app’s bundle. Reflinks let those files share disk blocks
+with the verified library in Thor's store.
+
+In the [dependency tests](docs/architecture/THOR.md#dependency-architecture),
+an editor and a viewer both use version 1 of a library. A third app uses
+version 2 alongside them. Removing the editor leaves the viewer’s library
+intact. Once nothing needs version 1, Thor can reclaim it with separate
+approval.
 
 ## What works in the development VM
 
