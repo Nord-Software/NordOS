@@ -194,4 +194,4 @@ void DrmCursor::setFlipPending(bool pending)
         m_device->moveCursor(m_crtcId, m_position - m_hotspot);
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

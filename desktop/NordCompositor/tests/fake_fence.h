@@ -54,6 +54,6 @@ private:
     int m_fds[2] = {-1, -1};
 };
 
-} // namespace cutefish::testsupport
+} // namespace nord::testsupport
 
 #endif // CUTEFISH_TESTS_FAKE_FENCE_H_

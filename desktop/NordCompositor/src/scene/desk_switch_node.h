@@ -168,6 +168,6 @@ private:
     std::function<void()> m_finished;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_DESK_SWITCH_NODE_H_

@@ -156,6 +156,6 @@ private:
     std::optional<base::Region> m_contentShape;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_SURFACE_NODE_H_

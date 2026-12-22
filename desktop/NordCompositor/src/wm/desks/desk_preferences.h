@@ -40,6 +40,6 @@ private:
     bool m_restoring = false;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DESKS_DESK_PREFERENCES_H_

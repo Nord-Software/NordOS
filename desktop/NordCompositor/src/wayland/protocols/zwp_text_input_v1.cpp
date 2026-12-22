@@ -323,4 +323,4 @@ wl_global *createTextInputV1Global(wl_display *display, InputMethodRelay *relay)
                                         });
                             });
 }
-} // namespace cutefish::wayland
+} // namespace nord::wayland

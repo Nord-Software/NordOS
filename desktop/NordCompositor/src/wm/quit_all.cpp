@@ -135,4 +135,4 @@ void QuitAll::finish(const Result &result)
     done(result);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

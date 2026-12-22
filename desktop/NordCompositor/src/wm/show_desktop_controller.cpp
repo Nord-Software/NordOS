@@ -225,4 +225,4 @@ void ShowDesktopController::requestFrame()
         compositor->scheduleRepaint();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

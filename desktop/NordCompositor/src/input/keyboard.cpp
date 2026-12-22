@@ -140,4 +140,4 @@ void Keyboard::onKey(Timestamp timestamp, uint32_t evdevCode, bool pressed)
     }
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

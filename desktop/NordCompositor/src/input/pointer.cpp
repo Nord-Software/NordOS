@@ -480,4 +480,4 @@ void Pointer::onSurfaceCommit(compositor::Surface *surface)
         traceCursor("cursor-commit");
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

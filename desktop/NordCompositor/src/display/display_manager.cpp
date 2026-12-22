@@ -405,4 +405,4 @@ const DisplaySnapshot *DisplayManager::physicalDisplay(const DisplayId &id) cons
     return nullptr;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

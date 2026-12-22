@@ -437,4 +437,4 @@ bool AcceleratorService::hasCustomAccelerators()
     return m_configuration->hasCustomAccelerators();
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

@@ -58,6 +58,6 @@ private:
     KeyboardDelegate::PressedKeys m_pressedKeys;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_KEYBOARD_H_

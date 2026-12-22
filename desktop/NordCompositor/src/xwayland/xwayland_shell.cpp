@@ -161,4 +161,4 @@ void XwaylandShell::getSurface(wl_client* client, wl_resource* resource, uint32_
     self->m_roles.push_back(std::move(role));
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

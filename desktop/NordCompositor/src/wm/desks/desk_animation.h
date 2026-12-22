@@ -106,6 +106,6 @@ private:
     const int m_deskToRemove;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DESKS_DESK_ANIMATION_H_

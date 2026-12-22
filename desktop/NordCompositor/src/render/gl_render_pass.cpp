@@ -549,4 +549,4 @@ void GlRenderPass::limitMipmapLevel(Texture *texture, int level)
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

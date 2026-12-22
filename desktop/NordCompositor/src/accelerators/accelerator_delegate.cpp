@@ -129,4 +129,4 @@ void DBusAcceleratorDelegate::keyboardBrightnessUp()
     callOsd("keyboardBrightnessUp");
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

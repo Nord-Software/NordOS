@@ -269,7 +269,7 @@ struct ConfigurationResult {
     std::optional<DisplayConfiguration> selected;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display
 
 template<>
 struct std::hash<nord::display::DisplayId>

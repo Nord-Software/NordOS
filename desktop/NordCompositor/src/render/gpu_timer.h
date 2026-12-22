@@ -58,4 +58,4 @@ private:
     void *m_getQueryObjectui64 = nullptr;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

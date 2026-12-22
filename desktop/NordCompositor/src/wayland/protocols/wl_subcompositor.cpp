@@ -98,4 +98,4 @@ wl_global* createSubcompositorGlobal(wl_display* display)
 {
     return wl_global_create(display, &wl_subcompositor_interface, 1, nullptr, bind_subcompositor);
 }
-} // namespace cutefish::wayland
+} // namespace nord::wayland

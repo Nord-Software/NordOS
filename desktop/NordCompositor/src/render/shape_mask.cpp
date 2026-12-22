@@ -112,4 +112,4 @@ ui::Bitmap rasterizeShapeOutline(const ui::Path &path, const ShapeRaster &raster
     return image;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

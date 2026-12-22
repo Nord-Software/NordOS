@@ -52,6 +52,6 @@ private:
 // The rate in Hz that wl_keyboard.repeat_info carries.
 int32_t waylandRepeatRate(bool enabled, std::chrono::milliseconds interval);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_WAYLAND_KEYBOARD_DELEGATE_H_

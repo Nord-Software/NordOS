@@ -21,4 +21,4 @@ struct EdidInfo {
 
 EdidInfo parseEdid(std::string_view edid);
 
-} // namespace cutefish::display
+} // namespace nord::display

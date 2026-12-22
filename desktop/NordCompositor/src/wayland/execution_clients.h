@@ -75,4 +75,4 @@ private:
     > m_clients;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

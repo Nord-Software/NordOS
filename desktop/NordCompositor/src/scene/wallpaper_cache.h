@@ -98,6 +98,6 @@ private:
     std::chrono::milliseconds m_expiryDelay = kExpiry;
 };
 
-} // namespace cutefish::shell
+} // namespace nord::shell
 
 #endif // CUTEFISH_SHELL_WALLPAPER_WALLPAPER_CACHE_H_

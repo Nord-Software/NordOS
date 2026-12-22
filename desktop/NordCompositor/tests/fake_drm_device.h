@@ -224,6 +224,6 @@ private:
     uint32_t m_nextHandle = 1;
 };
 
-} // namespace cutefish::testing
+} // namespace nord::testing
 
 #endif // CUTEFISH_TESTS_FAKE_DRM_DEVICE_H_

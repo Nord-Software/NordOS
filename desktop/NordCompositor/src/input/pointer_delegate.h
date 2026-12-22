@@ -56,6 +56,6 @@ protected:
     virtual ~PointerDelegate() = default;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_DELEGATE_H_

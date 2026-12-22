@@ -47,6 +47,6 @@ private:
     base::Subscription m_windowMoved;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_WINDOW_PLACEMENT_H_

@@ -41,6 +41,6 @@ private:
     std::map<const void*, Zone> m_zones;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WORK_AREA_H_

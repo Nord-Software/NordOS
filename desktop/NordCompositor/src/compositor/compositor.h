@@ -25,12 +25,12 @@ class DmaBufDevice;
 class PresentationSubmission;
 class Renderer;
 struct DmaBufAttributes;
-} // namespace cutefish::render
+} // namespace nord::render
 
 namespace nord::scene {
 class Node;
 class SurfaceNode;
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 namespace nord::compositor {
 
@@ -153,6 +153,6 @@ private:
     int m_placementIndex = 0;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_COMPOSITOR_H_

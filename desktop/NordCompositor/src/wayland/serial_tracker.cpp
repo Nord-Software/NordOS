@@ -145,4 +145,4 @@ std::string SerialTracker::toString() const
     return ss.str();
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

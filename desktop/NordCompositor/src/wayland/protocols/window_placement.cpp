@@ -104,4 +104,4 @@ void WaylandWindowPlacement::sendPosition(wm::Window *window)
     }
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

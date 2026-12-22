@@ -239,4 +239,4 @@ wl_global *createXdgActivationGlobal(wl_display *display, WaylandXdgActivation *
     return wl_global_create(display, &xdg_activation_v1_interface, 1, activation, bind);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

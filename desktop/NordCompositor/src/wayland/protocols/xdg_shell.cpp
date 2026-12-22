@@ -1016,4 +1016,4 @@ wl_global* createXdgShellGlobal(wl_display* display, WaylandXdgShell* shell)
                             &bindXdgShell);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

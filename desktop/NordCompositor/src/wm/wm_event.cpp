@@ -21,4 +21,4 @@ SetBoundsWMEvent::SetBoundsWMEvent(const base::Rect &bounds)
 
 SetBoundsWMEvent::~SetBoundsWMEvent() = default;
 
-} // namespace cutefish::wm
+} // namespace nord::wm

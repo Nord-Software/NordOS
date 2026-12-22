@@ -177,4 +177,4 @@ bool ShmBuffer::endPixelAccess()
     return false;
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

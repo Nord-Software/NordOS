@@ -110,4 +110,4 @@ bool hardwareCloneEligible(const std::string &firstDevice, const std::string &se
             && firstMode == secondMode && (firstPossibleCrtcs & secondPossibleCrtcs) != 0;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

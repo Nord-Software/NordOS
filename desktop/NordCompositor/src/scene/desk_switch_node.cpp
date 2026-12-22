@@ -620,4 +620,4 @@ void DeskSwitchNode::releaseRenderResources()
     Node::releaseRenderResources();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

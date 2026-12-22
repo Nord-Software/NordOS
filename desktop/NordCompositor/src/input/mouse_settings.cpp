@@ -127,4 +127,4 @@ void MouseSettings::setPointerAcceleration(double value)
     save("pointerAcceleration", value);
     notify(pointerAccelerationChanged, "pointerAccelerationChanged");
 }
-} // namespace cutefish::input
+} // namespace nord::input

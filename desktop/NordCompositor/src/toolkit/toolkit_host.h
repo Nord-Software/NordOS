@@ -15,12 +15,12 @@
 namespace nord::render {
 class Renderer;
 class Texture;
-} // namespace cutefish::render
+} // namespace nord::render
 
 namespace nord::ui {
 class Application;
 class EmbeddedWindow;
-} // namespace cutefish::ui
+} // namespace nord::ui
 
 namespace nord::toolkit {
 
@@ -93,6 +93,6 @@ private:
     const render::Renderer *m_cpuRenderer = nullptr;
 };
 
-} // namespace cutefish::toolkit
+} // namespace nord::toolkit
 
 #endif // CUTEFISH_TOOLKIT_TOOLKIT_HOST_H_

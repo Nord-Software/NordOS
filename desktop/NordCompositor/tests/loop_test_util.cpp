@@ -54,4 +54,4 @@ void processPendingEvents()
     loop->dispatch();
 }
 
-} // namespace cutefish::test
+} // namespace nord::test

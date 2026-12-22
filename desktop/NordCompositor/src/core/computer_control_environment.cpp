@@ -193,4 +193,4 @@ computer_control::Environment computerControlEnvironment(ComputerControlHosts ho
     return environment;
 }
 
-} // namespace cutefish::core
+} // namespace nord::core

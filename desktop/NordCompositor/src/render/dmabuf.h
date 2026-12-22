@@ -63,6 +63,6 @@ public:
     virtual std::shared_ptr<Texture> importDmaBuf(const DmaBufAttributes& attributes) = 0;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_DMABUF_H_

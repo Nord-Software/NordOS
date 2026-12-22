@@ -1909,4 +1909,4 @@ void WindowManager::onWindowActivated(Window *gainedActive, Window *)
     activeWindowChanged(gainedActive);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

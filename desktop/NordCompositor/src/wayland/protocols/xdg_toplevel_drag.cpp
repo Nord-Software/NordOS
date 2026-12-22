@@ -100,4 +100,4 @@ wl_global *createXdgToplevelDragGlobal(wl_display *display, wm::WindowManager *w
                             &bindXdgToplevelDragManager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

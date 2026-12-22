@@ -157,6 +157,6 @@ private:
     SessionState m_unlockingFrom = SessionState::Locked;
 };
 
-} // namespace cutefish::session
+} // namespace nord::session
 
 #endif // CUTEFISH_SESSION_SESSION_CONTROLLER_H_

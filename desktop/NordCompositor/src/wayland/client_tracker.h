@@ -52,6 +52,6 @@ private:
     std::unordered_map<wl_client*, std::unique_ptr<ClientListener>> m_clientDestroyedListeners;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_CLIENT_TRACKER_H_

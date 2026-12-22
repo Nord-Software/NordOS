@@ -92,4 +92,4 @@ ResizeEdge serverResizeEdgeAt(const Window &window, const decoration::WindowVisu
                          kResizeAreaCornerSize);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

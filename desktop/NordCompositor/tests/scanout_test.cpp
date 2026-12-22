@@ -1049,7 +1049,7 @@ TEST_F(ScanoutTest, AClientDestroyedMidScanoutLeavesItsBufferOnTheScreen)
     EXPECT_TRUE(m_device->openHandles.empty());
 }
 
-} // namespace cutefish
+} // namespace nord
 
 TEST(CrossGpuScanout, CpuTransferCopiesRowsAndRetiresFramebufferBeforeDumbBuffer)
 {
@@ -1222,7 +1222,7 @@ TEST_F(ScanoutTest, NonIdentityPlaneStateFallsBackEvenIfKernelWouldAccept)
         EXPECT_FALSE(result.front().isDirectScanout());
     }
 }
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 TEST_F(ScanoutTest, YuvNeedsColorStateEvenWhenAdvertisedByThePlane)
@@ -1238,7 +1238,7 @@ TEST_F(ScanoutTest, YuvNeedsColorStateEvenWhenAdvertisedByThePlane)
     EXPECT_FALSE(result.front().isDirectScanout());
     EXPECT_EQ(m_device->testCommitCount(), 0u);
 }
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 namespace {
@@ -1305,4 +1305,4 @@ TEST_F(ScanoutTest, ASecureDirectScanoutConfigurationIsNotSecure)
             backend::DrmOutput::isSecureConfiguration({compositedContent(), compositedContent()}));
 }
 
-} // namespace cutefish
+} // namespace nord

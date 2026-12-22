@@ -168,4 +168,4 @@ void WindowResizer::revertDrag()
         m_window->setBounds(m_initialBounds);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

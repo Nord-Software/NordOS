@@ -121,4 +121,4 @@ bool isClientDestroyed(wl_client* client)
     return server ? server->isClientDestroyed(client) : true;
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

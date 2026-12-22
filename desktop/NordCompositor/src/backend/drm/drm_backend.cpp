@@ -782,4 +782,4 @@ void DrmBackend::onSessionActiveChanged(bool active)
     invalidateOutputs();
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

@@ -104,6 +104,6 @@ private:
     std::optional<base::PointF> m_pointerOrigin;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_CYCLE_CONTROLLER_H_

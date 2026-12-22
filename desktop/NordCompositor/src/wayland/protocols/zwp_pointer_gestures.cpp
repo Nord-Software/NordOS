@@ -194,4 +194,4 @@ wl_global *createPointerGesturesGlobal(wl_display *display, WaylandSeat *seat)
                             seat, bind_pointer_gestures);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

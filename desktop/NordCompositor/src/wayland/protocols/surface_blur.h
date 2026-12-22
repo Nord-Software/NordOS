@@ -18,6 +18,6 @@ wl_global* createSurfaceBlurGlobal(wl_display* display);
 // cutefish_surface_blur_v1.path_command values and wl_fixed points; false when malformed or past 4096 values.
 bool pathFromArray(const wl_array* array, ui::Path* result);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif

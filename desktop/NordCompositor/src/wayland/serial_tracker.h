@@ -86,6 +86,6 @@ private:
     std::optional<uint32_t> m_keySerial;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SERIAL_TRACKER_H_

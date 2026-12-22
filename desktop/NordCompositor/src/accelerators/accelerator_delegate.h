@@ -71,6 +71,6 @@ public:
     void keyboardBrightnessUp() override;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_DELEGATE_H_

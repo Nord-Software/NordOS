@@ -91,4 +91,4 @@ private:
     std::optional<AppliedConfiguration> m_applied;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

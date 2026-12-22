@@ -43,4 +43,4 @@ void removeOutputGlobal(wl_global *global);
 std::shared_ptr<compositor::CaptureSource> outputCaptureSource(wl_resource *resource);
 std::optional<std::string> outputNameFromResource(wl_resource *resource);
 wl_global *createXdgOutputManagerGlobal(wl_display *display);
-} // namespace cutefish::wayland
+} // namespace nord::wayland

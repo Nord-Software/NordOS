@@ -78,6 +78,6 @@ void paintShadow(render::Renderer &renderer, const ShadowGeometry &geometry,
 void paintStretchedShadow(render::Renderer &renderer, const ShadowGeometry &geometry,
                           const base::Rect &window, float opacity = 1);
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_SHADOW_H_

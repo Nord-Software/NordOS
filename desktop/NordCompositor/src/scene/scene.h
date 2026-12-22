@@ -53,6 +53,6 @@ private:
     render::Color m_background;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_SCENE_H_

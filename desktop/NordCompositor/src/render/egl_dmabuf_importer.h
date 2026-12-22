@@ -41,4 +41,4 @@ private:
     DmaBufFormats m_dmaBufFormats;
     dev_t m_dmaBufMainDevice = 0;
 };
-} // namespace cutefish::render
+} // namespace nord::render

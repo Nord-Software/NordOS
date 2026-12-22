@@ -47,4 +47,4 @@ private:
     bool m_lockedHint = false;
     bool m_started = false;
 };
-} // namespace cutefish::session
+} // namespace nord::session

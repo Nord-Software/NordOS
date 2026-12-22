@@ -100,6 +100,6 @@ ParentlessPopupResult adoptParentlessPopup(wl_resource* popupResource, wm::Shell
                                            const base::Point& anchorOffset,
                                            const std::function<bool(wm::ShellSurface*, const base::Rect&)>& adopt);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_XDG_SHELL_H_

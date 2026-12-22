@@ -35,6 +35,6 @@ private:
     WindowManager *m_manager = nullptr;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_MODALITY_CONTROLLER_H_

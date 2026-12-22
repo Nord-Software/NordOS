@@ -433,4 +433,4 @@ bool ScanoutController::disable()
     return true;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

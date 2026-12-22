@@ -49,6 +49,6 @@ struct ComputerControlHosts {
 computer_control::Environment computerControlEnvironment(ComputerControlHosts hosts);
 
 } // namespace core
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_CORE_COMPUTER_CONTROL_ENVIRONMENT_H_

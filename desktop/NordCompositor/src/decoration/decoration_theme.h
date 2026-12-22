@@ -167,6 +167,6 @@ private:
     std::map<std::string, std::unique_ptr<render::Texture>> m_textures;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_DECORATION_THEME_H_

@@ -22,4 +22,4 @@ public:
     void send(const std::string &mime, int fd) override;
 };
 
-} // namespace cutefish::clipboard
+} // namespace nord::clipboard

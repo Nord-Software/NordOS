@@ -55,6 +55,6 @@ private:
     int m_fd = -1;
 };
 
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_CORE_SCOPED_FD_H_

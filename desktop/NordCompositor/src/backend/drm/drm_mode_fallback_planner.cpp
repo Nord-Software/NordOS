@@ -90,4 +90,4 @@ DrmModeFallbackPlanner::choose(const std::vector<DrmFallbackHead> &heads, Tester
     return std::nullopt;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

@@ -51,6 +51,6 @@ private:
     mutable std::vector<Caption> m_captions;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_DECORATION_NODE_H_

@@ -54,6 +54,6 @@ protected:
     virtual ~PointerConstraintDelegate() = default;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_CONSTRAINT_DELEGATE_H_

@@ -27,6 +27,6 @@ private:
     base::FileWatch m_watch;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DOCK_PREFERENCES_H_

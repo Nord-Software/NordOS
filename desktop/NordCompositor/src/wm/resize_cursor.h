@@ -30,4 +30,4 @@ inline input::CursorShape resizeCursor(ResizeEdge edge)
     }
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

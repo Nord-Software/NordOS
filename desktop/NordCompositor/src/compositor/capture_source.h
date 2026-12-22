@@ -49,4 +49,4 @@ public:
     base::Signal<> changed;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

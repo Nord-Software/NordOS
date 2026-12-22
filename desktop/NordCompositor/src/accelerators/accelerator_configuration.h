@@ -139,6 +139,6 @@ private:
     AcceleratorActionMap m_defaultAcceleratorsToId;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_CONFIGURATION_H_

@@ -37,6 +37,6 @@ public:
     virtual void moveCursor(const base::PointF& position) = 0;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_CURSOR_SINK_H_

@@ -56,6 +56,6 @@ private:
     int m_watch = 0;
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland
 
 #endif // CUTEFISH_XWAYLAND_FD_WATCH_H_

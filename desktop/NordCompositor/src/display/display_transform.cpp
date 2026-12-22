@@ -125,4 +125,4 @@ base::PointF DisplayTransform::nativeToRotated(const base::PointF& point) const
     return point;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

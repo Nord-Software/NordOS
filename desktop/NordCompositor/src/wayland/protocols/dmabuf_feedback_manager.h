@@ -113,6 +113,6 @@ private:
     std::map<compositor::Surface*, std::unique_ptr<DmaBufSurfaceFeedback>> m_surfaceFeedbacks;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_DMABUF_FEEDBACK_MANAGER_H_

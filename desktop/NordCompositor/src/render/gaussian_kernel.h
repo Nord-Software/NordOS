@@ -19,4 +19,4 @@ void setGaussianKernel(const GlProgram &program, float sigma, float stepX, float
 // Rows count bottom-up, as GL lays them.
 void setGaussianClamp(const GlProgram &program, const base::Rect &texels, const base::Size &size);
 
-} // namespace cutefish::render
+} // namespace nord::render

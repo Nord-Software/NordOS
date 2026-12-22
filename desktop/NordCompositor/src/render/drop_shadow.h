@@ -36,4 +36,4 @@ private:
     GlProgram m_program;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

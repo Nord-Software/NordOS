@@ -90,4 +90,4 @@ private:
     base::Subscription m_windowRemoved;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

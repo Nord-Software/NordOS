@@ -13,6 +13,6 @@ class Theme;
 
 scene::OverviewWindowFrame overviewWindowFrame(const Theme *theme);
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_OVERVIEW_WINDOW_FRAME_H_

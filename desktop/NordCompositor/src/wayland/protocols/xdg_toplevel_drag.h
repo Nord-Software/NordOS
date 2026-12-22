@@ -19,6 +19,6 @@ constexpr uint32_t kXdgToplevelDragManagerVersion = 1;
 
 wl_global *createXdgToplevelDragGlobal(wl_display *display, wm::WindowManager *windowManager);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_XDG_TOPLEVEL_DRAG_H_

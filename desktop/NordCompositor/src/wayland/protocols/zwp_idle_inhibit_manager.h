@@ -12,4 +12,4 @@ struct wl_global;
 namespace nord::wayland {
 class IdleInhibition;
 wl_global *createIdleInhibitManagerGlobal(wl_display *display, IdleInhibition *inhibition);
-} // namespace cutefish::wayland
+} // namespace nord::wayland

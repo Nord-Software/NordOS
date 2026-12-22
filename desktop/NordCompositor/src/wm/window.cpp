@@ -825,4 +825,4 @@ bool Window::hasObserver(const WindowObserver *observer) const
     return std::find(m_observers.begin(), m_observers.end(), observer) != m_observers.end();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

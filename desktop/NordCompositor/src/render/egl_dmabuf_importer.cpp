@@ -222,4 +222,4 @@ std::shared_ptr<Texture> EglDmaBufImporter::import(const DmaBufAttributes &attri
     return texture;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

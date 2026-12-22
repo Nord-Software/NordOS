@@ -75,4 +75,4 @@ void DisplayIdentity::assign(std::vector<DisplaySnapshot> &displays)
             *it = display;
     }
 }
-} // namespace cutefish::display
+} // namespace nord::display

@@ -64,6 +64,6 @@ private:
     base::Point m_offset;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_XDG_POSITIONER_H_

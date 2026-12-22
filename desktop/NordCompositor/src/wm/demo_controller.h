@@ -64,6 +64,6 @@ private:
     base::Timer m_scriptTimer;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DEMO_CONTROLLER_H_

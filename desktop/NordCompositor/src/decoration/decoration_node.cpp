@@ -181,4 +181,4 @@ void DecorationNode::paintButtons(render::Renderer& renderer, const base::Rect& 
     }
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

@@ -107,4 +107,4 @@ void CallbackNativeDisplayDelegate::setDisplayPower(const std::vector<DisplayId>
             });
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

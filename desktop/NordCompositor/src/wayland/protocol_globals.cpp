@@ -353,4 +353,4 @@ void ProtocolGlobals::shutdown()
         m_privileged->shutdown();
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

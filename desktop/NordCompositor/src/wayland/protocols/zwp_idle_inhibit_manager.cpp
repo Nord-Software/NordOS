@@ -103,4 +103,4 @@ wl_global *createIdleInhibitManagerGlobal(wl_display *display, IdleInhibition *i
 {
     return wl_global_create(display, &zwp_idle_inhibit_manager_v1_interface, 1, inhibition, bind);
 }
-} // namespace cutefish::wayland
+} // namespace nord::wayland

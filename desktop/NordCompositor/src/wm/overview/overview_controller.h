@@ -212,6 +212,6 @@ private:
     base::Subscription m_outputsChanged;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_OVERVIEW_OVERVIEW_CONTROLLER_H_

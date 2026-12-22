@@ -149,4 +149,4 @@ private:
     bool m_ready = false, m_stopping = false, m_xwmReady = false, m_published = false;
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

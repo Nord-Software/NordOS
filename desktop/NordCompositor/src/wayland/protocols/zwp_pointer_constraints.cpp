@@ -268,4 +268,4 @@ wl_global *createPointerConstraintsGlobal(wl_display *display, WaylandSeat *seat
                             bind_pointer_constraints);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

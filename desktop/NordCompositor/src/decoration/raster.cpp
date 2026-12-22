@@ -171,4 +171,4 @@ void fillContinuousRoundedRect(Image& image, const base::RectF& rect, double rad
         color);
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

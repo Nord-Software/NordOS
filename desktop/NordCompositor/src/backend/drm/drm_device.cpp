@@ -229,4 +229,4 @@ void DrmDevice::unmapDumbBuffer(void* data, uint64_t size)
         munmap(data, size);
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

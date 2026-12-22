@@ -879,4 +879,4 @@ wl_global* createCutefishShellGlobal(wl_display* display, WaylandCutefishShell* 
     return global;
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

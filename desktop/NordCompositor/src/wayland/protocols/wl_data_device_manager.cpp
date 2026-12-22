@@ -854,4 +854,4 @@ wl_global* createDataDeviceManagerGlobal(wl_display* display, WaylandSeat* seat)
                             seat, bind);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

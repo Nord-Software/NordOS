@@ -58,6 +58,6 @@ private:
     bool m_permitted = true;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_SHORTCUTS_INHIBITION_H_

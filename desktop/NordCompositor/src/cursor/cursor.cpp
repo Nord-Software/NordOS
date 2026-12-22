@@ -328,4 +328,4 @@ void Cursor::onCursorPositionChanged()
     m_node->setPointerPosition(m_seat.cursorPosition());
 }
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

@@ -110,4 +110,4 @@ bool ExecutableSecurityDelegate::bindsCommandKey(int64_t pid) const
     return runsOneOf(static_cast<pid_t>(pid), m_windowPlacementClients);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -67,4 +67,4 @@ private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };
-} // namespace cutefish::wayland
+} // namespace nord::wayland

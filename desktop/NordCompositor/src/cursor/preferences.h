@@ -26,4 +26,4 @@ private:
     base::FileWatch m_watch;
     std::vector<base::dbus::Match> m_appearanceSignals;
 };
-} // namespace cutefish::cursor
+} // namespace nord::cursor

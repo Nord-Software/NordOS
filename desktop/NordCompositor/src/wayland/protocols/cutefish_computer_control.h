@@ -37,6 +37,6 @@ private:
     wl_global *m_global = nullptr;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_CUTEFISH_COMPUTER_CONTROL_H_

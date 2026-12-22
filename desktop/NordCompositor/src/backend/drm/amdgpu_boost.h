@@ -56,6 +56,6 @@ private:
     std::thread m_thread;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_AMDGPU_BOOST_H_

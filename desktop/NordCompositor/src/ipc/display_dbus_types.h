@@ -140,7 +140,7 @@ std::vector<PhysicalDisplay> toWire(const std::vector<display::DisplaySnapshot>&
 std::vector<LogicalDisplay> toWire(const std::vector<display::LogicalDisplay>& displays);
 std::vector<Placement> toWire(const std::vector<display::DisplayPlacement>& placements);
 
-} // namespace cutefish::display::ipc
+} // namespace nord::display::ipc
 
 namespace nord::base::dbus {
 
@@ -180,4 +180,4 @@ template<> struct Type<display::ipc::LogicalDisplay> : TiedDisplayType<display::
 template<> struct Type<display::ipc::DisplayRequest> : TiedDisplayType<display::ipc::DisplayRequest> {};
 template<> struct Type<display::ipc::Placement> : TiedDisplayType<display::ipc::Placement> {};
 
-} // namespace cutefish::base::dbus
+} // namespace nord::base::dbus

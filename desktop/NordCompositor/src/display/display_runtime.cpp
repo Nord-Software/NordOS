@@ -1249,4 +1249,4 @@ void DisplayRuntime::publish()
     for (auto *global : outputGlobals)
         nord::wayland::updateOutputMembership(global);
 }
-} // namespace cutefish::display
+} // namespace nord::display

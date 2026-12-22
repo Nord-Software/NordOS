@@ -52,6 +52,6 @@ inline std::unique_ptr<Texture> labelled(std::unique_ptr<Texture> texture, const
     return texture;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_TEXTURE_H_

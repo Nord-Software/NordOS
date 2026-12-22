@@ -100,4 +100,4 @@ std::optional<GpuTimer::Time> GpuTimer::reached(const Mark &mark)
     return cpuNow - std::chrono::nanoseconds(gpuNow - GLint64(reachedNs));
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

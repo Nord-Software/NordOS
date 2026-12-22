@@ -55,6 +55,6 @@ private:
     bool m_framePending = false;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_TOUCH_H_

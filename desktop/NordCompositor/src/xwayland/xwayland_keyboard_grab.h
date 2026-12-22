@@ -33,4 +33,4 @@ private:
     input::Seat* m_seat;
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

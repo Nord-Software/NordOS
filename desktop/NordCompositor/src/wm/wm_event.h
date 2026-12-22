@@ -58,6 +58,6 @@ private:
     base::Rect m_requestedBounds;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WM_EVENT_H_

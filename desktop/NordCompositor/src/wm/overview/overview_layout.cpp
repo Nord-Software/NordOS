@@ -209,4 +209,4 @@ std::vector<base::RectF> spreadLayout(const std::vector<base::Rect> &windows, co
     return result;
 }
 
-} // namespace cutefish::wm::overview
+} // namespace nord::wm::overview

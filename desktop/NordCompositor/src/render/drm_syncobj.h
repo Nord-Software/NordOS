@@ -47,6 +47,6 @@ private:
     uint32_t m_handle = 0;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_DRM_SYNCOBJ_H_

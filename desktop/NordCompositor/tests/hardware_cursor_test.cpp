@@ -694,4 +694,4 @@ TEST(SessionLockCursor, WakingWithARefusingPlaneStillLeavesNoSessionCursor)
     EXPECT_TRUE(fixture.node->isVisible());
 }
 
-} // namespace cutefish
+} // namespace nord

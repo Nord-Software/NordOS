@@ -24,4 +24,4 @@ struct OutputRenderContext {
     base::Rect nativeContentRect;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

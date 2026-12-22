@@ -178,4 +178,4 @@ void LibseatSession::onDisableSeat(libseat* seat, void* userData)
     libseat_disable_seat(seat);
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

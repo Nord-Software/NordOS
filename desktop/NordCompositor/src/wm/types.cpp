@@ -77,4 +77,4 @@ const char* toString(ResizeEdge edge)
     return "unknown";
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

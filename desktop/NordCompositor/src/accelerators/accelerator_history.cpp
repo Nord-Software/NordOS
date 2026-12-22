@@ -31,4 +31,4 @@ void AcceleratorHistory::storeCurrentAccelerator(const Accelerator &accelerator)
     }
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

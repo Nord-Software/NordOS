@@ -154,4 +154,4 @@ base::PointF locationInSurface(const compositor::Surface *surface, const base::P
     return display::DisplayManager::globalToSurfaceLocal(location, node->absolutePosition());
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

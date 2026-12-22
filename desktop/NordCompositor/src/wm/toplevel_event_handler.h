@@ -89,6 +89,6 @@ private:
     WindowStateType m_initialStateType = WindowStateType::Normal;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_TOPLEVEL_EVENT_HANDLER_H_

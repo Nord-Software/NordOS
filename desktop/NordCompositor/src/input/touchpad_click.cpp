@@ -66,4 +66,4 @@ bool isTwoFingerClick(const TouchpadContact &first, const TouchpadContact &secon
     return true;
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

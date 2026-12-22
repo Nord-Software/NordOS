@@ -206,4 +206,4 @@ void DisplayTopologyCoordinator::run()
     m_operationToken = m_controller->apply(request, "topology", -1);
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

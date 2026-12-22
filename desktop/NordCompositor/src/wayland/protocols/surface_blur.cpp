@@ -410,4 +410,4 @@ wl_global *createSurfaceBlurGlobal(wl_display *display)
     return wl_global_create(display, &cutefish_surface_blur_v1_interface, 1, nullptr, bind);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

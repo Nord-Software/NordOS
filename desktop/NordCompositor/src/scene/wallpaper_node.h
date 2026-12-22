@@ -62,6 +62,6 @@ private:
     mutable int m_gradientRows = 0;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_WALLPAPER_NODE_H_

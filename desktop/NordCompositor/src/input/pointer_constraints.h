@@ -76,6 +76,6 @@ private:
     bool m_capturePermitted = true;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_CONSTRAINTS_H_

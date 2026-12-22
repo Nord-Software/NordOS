@@ -279,4 +279,4 @@ void OutputScheduler::failed(uint64_t frame)
     m_next = std::max(m_next, m_now() + backoff);
     settle();
 }
-} // namespace cutefish::render
+} // namespace nord::render

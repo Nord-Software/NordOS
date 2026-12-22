@@ -269,4 +269,4 @@ bool AcceleratorFilter::shouldProcessAcceleratorNow(const Accelerator &accelerat
     return !fullscreen;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

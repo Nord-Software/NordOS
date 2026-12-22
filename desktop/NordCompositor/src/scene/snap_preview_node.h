@@ -52,4 +52,4 @@ private:
     render::Color m_highlight {1, 1, 1, 0.16f};
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene

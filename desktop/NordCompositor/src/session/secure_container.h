@@ -24,7 +24,7 @@ class Renderer;
 namespace nord::scene {
 class ColorNode;
 class Node;
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 namespace nord::session {
 
@@ -171,6 +171,6 @@ private:
     mutable std::optional<double> m_start;
 };
 
-} // namespace cutefish::session
+} // namespace nord::session
 
 #endif // CUTEFISH_SESSION_SECURE_CONTAINER_H_

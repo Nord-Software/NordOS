@@ -138,4 +138,4 @@ void Activation::removeObserver(ActivationObserver *observer)
                       m_observers.end());
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

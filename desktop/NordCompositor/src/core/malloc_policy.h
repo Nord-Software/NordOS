@@ -17,6 +17,6 @@ inline void applyMallocPolicy()
     mallopt(M_ARENA_MAX, 4);
 }
 
-} // namespace cutefish::core
+} // namespace nord::core
 
 #endif // CUTEFISH_CORE_MALLOC_POLICY_H_

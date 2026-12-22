@@ -55,4 +55,4 @@ private:
     bool m_ignoreRelease = false;
     bool m_started = false;
 };
-} // namespace cutefish::session
+} // namespace nord::session

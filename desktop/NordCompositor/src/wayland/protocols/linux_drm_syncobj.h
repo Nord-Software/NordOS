@@ -31,6 +31,6 @@ struct SyncobjCommit {
 
 int syncobjCommitError(const SyncobjCommit& commit);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_LINUX_DRM_SYNCOBJ_H_

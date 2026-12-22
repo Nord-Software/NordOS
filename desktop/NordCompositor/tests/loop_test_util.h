@@ -24,4 +24,4 @@ void runFor(std::chrono::milliseconds duration);
 // Runs whatever is ready on the main loop once, without waiting.
 void processPendingEvents();
 
-} // namespace cutefish::test
+} // namespace nord::test

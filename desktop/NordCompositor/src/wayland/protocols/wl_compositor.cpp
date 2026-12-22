@@ -302,4 +302,4 @@ wl_global* createCompositorGlobal(wl_display* display, compositor::Compositor* c
                             compositor, bind_compositor);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

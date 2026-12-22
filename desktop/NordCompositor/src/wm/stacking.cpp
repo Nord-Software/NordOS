@@ -64,4 +64,4 @@ StackingLayer layerFor(const Window *window)
     return layerFor(window->role(), window->panelBehavior());
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

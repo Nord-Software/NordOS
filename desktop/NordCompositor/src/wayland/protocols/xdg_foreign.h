@@ -17,6 +17,6 @@ constexpr uint32_t kXdgImporterV2Version = 1;
 wl_global *createXdgExporterV2Global(wl_display *display);
 wl_global *createXdgImporterV2Global(wl_display *display);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_XDG_FOREIGN_H_

@@ -13,7 +13,7 @@
 
 namespace nord::input {
 class Seat;
-} // namespace cutefish::input
+} // namespace nord::input
 
 namespace nord::accelerators {
 
@@ -53,4 +53,4 @@ private:
     base::PointF m_lastPosition {-1e9, -1e9};
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

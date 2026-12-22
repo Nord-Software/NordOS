@@ -77,6 +77,6 @@ private:
     bool m_valid = false;
 };
 
-} // namespace cutefish::test
+} // namespace nord::test
 
 #endif // CUTEFISH_TESTS_FAKE_LOGIND_H

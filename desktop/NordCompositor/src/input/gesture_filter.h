@@ -22,6 +22,6 @@ public:
     virtual void onGestureEnd(Timestamp timestamp, bool cancelled) = 0;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_GESTURE_FILTER_H_

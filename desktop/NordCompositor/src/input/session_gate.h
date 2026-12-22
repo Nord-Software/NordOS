@@ -42,6 +42,6 @@ public:
     virtual bool allowsActivation() const = 0;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_SESSION_GATE_H_

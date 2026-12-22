@@ -95,4 +95,4 @@ void ApplicationsService::quitAll(base::dbus::MethodCall &call)
     });
 }
 
-} // namespace cutefish::session
+} // namespace nord::session

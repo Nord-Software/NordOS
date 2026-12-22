@@ -146,4 +146,4 @@ private:
     base::Subscription m_recipientChanged;
 };
 
-} // namespace cutefish::clipboard
+} // namespace nord::clipboard

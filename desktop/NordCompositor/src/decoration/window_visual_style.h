@@ -33,4 +33,4 @@ struct WindowVisualStyle {
     render::Color snapPreviewHighlight;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

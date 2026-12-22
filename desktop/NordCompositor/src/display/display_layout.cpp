@@ -167,4 +167,4 @@ DisplayLayout::Result DisplayLayout::resolve(const DisplayId& primary,
     return result;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

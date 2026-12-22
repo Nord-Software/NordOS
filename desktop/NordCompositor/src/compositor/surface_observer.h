@@ -38,6 +38,6 @@ public:
     virtual bool onSurfaceStateApplying(Surface* surface) { return true; }
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_SURFACE_OBSERVER_H_

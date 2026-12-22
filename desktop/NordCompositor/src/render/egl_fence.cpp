@@ -113,4 +113,4 @@ SyncFence EglFence::release(bool inFrame)
     return SyncFence(ScopedFd(fd));
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

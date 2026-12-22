@@ -155,4 +155,4 @@ bool PrivilegedClients::isCaptureConnection(const wl_client *client) const
                            });
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -85,4 +85,4 @@ wl_client *WaylandTouchDelegate::client() const
     return wl_resource_get_client(m_touchResource);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

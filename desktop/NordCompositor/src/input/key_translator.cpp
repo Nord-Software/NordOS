@@ -501,4 +501,4 @@ std::vector<uint32_t> KeyTranslator::deliveredKeys() const
     return keys;
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

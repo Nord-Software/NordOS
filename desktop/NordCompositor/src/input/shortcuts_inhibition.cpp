@@ -108,4 +108,4 @@ void ShortcutsInhibition::onSurfaceDestroying(compositor::Surface *surface)
     }
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

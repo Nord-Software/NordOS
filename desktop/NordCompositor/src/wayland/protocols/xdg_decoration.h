@@ -19,6 +19,6 @@ constexpr uint32_t kZxdgDecorationManagerVersion = 1;
 
 wl_global* createXdgDecorationGlobal(wl_display* display);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_XDG_DECORATION_H_

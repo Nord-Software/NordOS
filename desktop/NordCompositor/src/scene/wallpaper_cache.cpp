@@ -341,4 +341,4 @@ void WallpaperCache::scheduleExpiry(bool restart)
         m_expiry->start(m_expiryDelay);
 }
 
-} // namespace cutefish::shell
+} // namespace nord::shell

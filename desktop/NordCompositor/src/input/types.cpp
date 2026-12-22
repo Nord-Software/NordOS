@@ -30,4 +30,4 @@ ButtonFlags buttonFlagFromEvdev(uint32_t code)
     }
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

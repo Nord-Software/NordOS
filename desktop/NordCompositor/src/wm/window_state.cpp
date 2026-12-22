@@ -311,4 +311,4 @@ void WindowState::setBoundsDirect(const base::Rect &bounds)
     m_window->setBounds(adjusted);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

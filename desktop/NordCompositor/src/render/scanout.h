@@ -76,6 +76,6 @@ private:
     std::vector<std::pair<const void*, std::unique_ptr<Import>>> m_imports;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_SCANOUT_H_

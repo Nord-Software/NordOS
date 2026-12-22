@@ -86,4 +86,4 @@ void SlideOutNode::releaseRenderResources()
     Node::releaseRenderResources();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

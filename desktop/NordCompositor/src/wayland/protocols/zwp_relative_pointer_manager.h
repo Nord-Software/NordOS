@@ -11,4 +11,4 @@ struct wl_global;
 
 namespace nord::wayland {
 wl_global *createRelativePointerManagerGlobal(wl_display *display);
-} // namespace cutefish::wayland
+} // namespace nord::wayland

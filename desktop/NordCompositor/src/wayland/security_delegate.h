@@ -65,6 +65,6 @@ private:
     const bool m_captureEnabled;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SECURITY_DELEGATE_H_

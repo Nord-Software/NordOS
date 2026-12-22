@@ -43,4 +43,4 @@ private:
     Surface* m_parent;
     bool m_isSynchronized = true;
 };
-} // namespace cutefish::compositor
+} // namespace nord::compositor

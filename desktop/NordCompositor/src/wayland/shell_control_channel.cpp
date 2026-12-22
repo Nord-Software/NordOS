@@ -161,4 +161,4 @@ void ShellControlChannel::closeControl()
     }
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

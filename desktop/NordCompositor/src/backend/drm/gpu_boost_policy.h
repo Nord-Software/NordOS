@@ -38,6 +38,6 @@ private:
     std::optional<Time> m_holdUntil;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_GPU_BOOST_POLICY_H_

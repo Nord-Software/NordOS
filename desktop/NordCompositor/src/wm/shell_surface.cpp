@@ -1290,4 +1290,4 @@ void ShellSurface::removeChildShell(ShellSurface *child)
                         m_childShells.end());
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

@@ -218,4 +218,4 @@ void Theme::clearTextures()
     m_renderer = nullptr;
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

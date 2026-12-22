@@ -302,4 +302,4 @@ void ExecutionClients::shutdown()
     m_display = nullptr;
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

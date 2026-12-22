@@ -37,6 +37,6 @@ private:
 // `shell` must outlive the global; registering it with the privileged registry hides it from ordinary clients.
 wl_global* createCutefishShellGlobal(wl_display* display, WaylandCutefishShell* shell);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_CUTEFISH_SHELL_H_

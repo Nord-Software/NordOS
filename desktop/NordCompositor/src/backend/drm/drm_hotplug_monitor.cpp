@@ -98,4 +98,4 @@ void DrmHotplugMonitor::fire()
     reprobeRequested();
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

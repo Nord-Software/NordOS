@@ -419,4 +419,4 @@ AcceleratorController::acceleratorProcessingRestriction(AcceleratorAction action
     return Restriction::None;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

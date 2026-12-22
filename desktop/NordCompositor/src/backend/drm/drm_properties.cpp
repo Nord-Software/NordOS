@@ -63,4 +63,4 @@ std::vector<std::string> DrmPropertyMap::missing(const std::vector<std::string>&
     return result;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

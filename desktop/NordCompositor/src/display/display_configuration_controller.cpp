@@ -418,4 +418,4 @@ DisplayConfigurationController::makeRequest(const HardwareSnapshot &hardware,
     return result;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

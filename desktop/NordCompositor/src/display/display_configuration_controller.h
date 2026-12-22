@@ -89,4 +89,4 @@ private:
     uint64_t m_hardwareEpoch = 0;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

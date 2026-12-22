@@ -107,6 +107,6 @@ public:
     virtual void unmapDumbBuffer(void* data, uint64_t size) = 0;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_DEVICE_API_H_

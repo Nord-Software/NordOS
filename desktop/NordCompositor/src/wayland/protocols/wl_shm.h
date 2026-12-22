@@ -34,6 +34,6 @@ void setBufferImplementation(wl_resource* resource, const void* implementation, 
 
 wl_global* createShmGlobal(wl_display* display, compositor::Compositor* compositor);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_WL_SHM_H_

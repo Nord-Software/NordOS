@@ -65,6 +65,6 @@ private:
     base::Subscription m_windowRemoved;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_SHADOW_CONTROLLER_H_

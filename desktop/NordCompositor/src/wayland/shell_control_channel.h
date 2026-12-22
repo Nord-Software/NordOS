@@ -46,6 +46,6 @@ private:
     std::string m_path;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SHELL_CONTROL_CHANNEL_H_

@@ -120,4 +120,4 @@ TEST_F(SerialTrackerTest, ToStringCoversEveryEventType)
 }
 
 } // namespace
-} // namespace cutefish::wayland
+} // namespace nord::wayland

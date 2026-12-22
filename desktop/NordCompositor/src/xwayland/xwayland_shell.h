@@ -13,7 +13,7 @@
 namespace nord::wayland {
 class PrivilegedClients;
 class Server;
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 namespace nord::xwayland {
 
@@ -43,4 +43,4 @@ private:
     std::vector<std::unique_ptr<Role>> m_roles;
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

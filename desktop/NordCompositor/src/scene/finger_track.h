@@ -55,6 +55,6 @@ private:
     std::deque<Sample> m_samples;
 };
 
-} // namespace cutefish::scene::motion
+} // namespace nord::scene::motion
 
 #endif // CUTEFISH_SCENE_FINGER_TRACK_H_

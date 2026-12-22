@@ -37,6 +37,6 @@ public:
     }
 };
 
-} // namespace cutefish::test
+} // namespace nord::test
 
 #endif // CUTEFISH_TESTS_TEMPORARY_DIRECTORY_H

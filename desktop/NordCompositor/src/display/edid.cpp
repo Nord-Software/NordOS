@@ -73,4 +73,4 @@ EdidInfo parseEdid(std::string_view edid)
     return info;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

@@ -103,4 +103,4 @@ void SnapPreviewNode::paint(render::Renderer &renderer, const base::Rect &absolu
         notifyChanged();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

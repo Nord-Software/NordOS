@@ -79,6 +79,6 @@ private:
     uint64_t m_dumbSize = 0;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_FRAMEBUFFER_H_

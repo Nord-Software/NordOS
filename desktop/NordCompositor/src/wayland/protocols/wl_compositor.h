@@ -24,6 +24,6 @@ constexpr uint32_t kWlCompositorVersion = WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION
 
 wl_global* createCompositorGlobal(wl_display* display, compositor::Compositor* compositor);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_WL_COMPOSITOR_H_

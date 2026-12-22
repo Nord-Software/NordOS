@@ -100,4 +100,4 @@ void SessionTeardown::onSessionUnblocked()
         activation->activate(window);
 }
 
-} // namespace cutefish::session
+} // namespace nord::session

@@ -65,6 +65,6 @@ private:
     std::unique_ptr<input::DBusExport> m_object;
 };
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control
 
 #endif // CUTEFISH_COMPUTER_CONTROL_REMEMBERED_APPS_H_

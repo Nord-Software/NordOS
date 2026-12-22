@@ -43,6 +43,6 @@ private:
     base::dbus::Connection *m_bus;
 };
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control
 
 #endif // CUTEFISH_COMPUTER_CONTROL_PERMISSION_CONSENT_H_

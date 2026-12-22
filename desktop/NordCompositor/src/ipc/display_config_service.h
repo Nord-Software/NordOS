@@ -64,4 +64,4 @@ private:
     std::vector<base::Subscription> m_subscriptions;
 };
 
-} // namespace cutefish::display::ipc
+} // namespace nord::display::ipc

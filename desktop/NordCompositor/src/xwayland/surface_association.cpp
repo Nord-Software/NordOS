@@ -79,4 +79,4 @@ void SurfaceAssociation::removeWindow(uint32_t window)
     });
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

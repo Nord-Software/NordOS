@@ -63,4 +63,4 @@ void TransientManager::windowDestroying(Window *window)
         setTransientParent(child, nullptr);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

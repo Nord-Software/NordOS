@@ -362,4 +362,4 @@ void TextureNode::paint(render::Renderer &renderer, const base::Rect &absoluteGe
     }
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

@@ -103,4 +103,4 @@ void SubSurface::onSurfaceDestroying(Surface* surface)
     // No observer registration remains on the parent after the child dies.
     m_parent = nullptr;
 }
-} // namespace cutefish::compositor
+} // namespace nord::compositor

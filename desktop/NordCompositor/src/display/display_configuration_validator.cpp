@@ -164,4 +164,4 @@ DisplayConfigurationValidator::Result DisplayConfigurationValidator::validateExt
     return result;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

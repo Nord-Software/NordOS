@@ -376,4 +376,4 @@ void toggleAssignToAllDesks(const CommandContext &context)
     desks->setVisibleOnAllDesks(window, !desks->isVisibleOnAllDesks(window));
 }
 
-} // namespace cutefish::accelerators::commands
+} // namespace nord::accelerators::commands

@@ -323,4 +323,4 @@ wl_global *createWindowHintsGlobal(wl_display *display, wm::WindowManager *windo
     return global;
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

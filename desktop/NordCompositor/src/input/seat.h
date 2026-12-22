@@ -326,6 +326,6 @@ private:
     std::set<uint32_t> m_suppressedKeys;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_SEAT_H_

@@ -74,6 +74,6 @@ private:
     base::Subscription m_frameStarted;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_SHOW_DESKTOP_CONTROLLER_H_

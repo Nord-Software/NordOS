@@ -377,4 +377,4 @@ std::optional<DisplayConfiguration> DisplayPreferences::restore(const HardwareSn
     return result;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

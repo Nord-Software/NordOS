@@ -201,6 +201,6 @@ private:
     std::vector<DesksObserver *> m_observers;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DESKS_DESKS_CONTROLLER_H_

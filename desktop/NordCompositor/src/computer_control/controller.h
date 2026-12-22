@@ -247,6 +247,6 @@ private:
     std::map<uint32_t, uint64_t> m_handleWindows;
 };
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control
 
 #endif // CUTEFISH_COMPUTER_CONTROL_CONTROLLER_H_

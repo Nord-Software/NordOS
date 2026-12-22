@@ -12,4 +12,4 @@ namespace nord::wayland {
 bool validBusName(std::string_view name);
 bool validObjectPath(std::string_view path);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

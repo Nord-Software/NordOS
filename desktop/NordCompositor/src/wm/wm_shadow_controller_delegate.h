@@ -20,6 +20,6 @@ public:
     ShadowElevation elevationForWindow(const Window* window) override;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WM_SHADOW_CONTROLLER_DELEGATE_H_

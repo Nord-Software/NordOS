@@ -55,4 +55,4 @@ private:
     scene::WindowVisualNode* m_node = nullptr;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm

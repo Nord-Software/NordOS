@@ -84,4 +84,4 @@ private:
     uint32_t m_numerator = denominator;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

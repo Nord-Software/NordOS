@@ -623,4 +623,4 @@ int AcceleratorConfiguration::totalNumberOfModifications() const
     return count;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

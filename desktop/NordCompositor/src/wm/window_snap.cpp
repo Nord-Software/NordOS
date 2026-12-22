@@ -107,4 +107,4 @@ const char *toString(SnapType type)
     return "unknown";
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

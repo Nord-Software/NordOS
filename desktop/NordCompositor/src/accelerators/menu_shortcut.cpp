@@ -64,4 +64,4 @@ std::string menuShortcutText(const std::string &key, uint32_t modifiers, input::
     return text;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

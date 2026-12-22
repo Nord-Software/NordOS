@@ -437,6 +437,6 @@ private:
     uint64_t m_saved;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_RENDERER_H_

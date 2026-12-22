@@ -45,4 +45,4 @@ ui::Bitmap rasterizeShape(const ui::Path &path, const ShapeRaster &raster);
 ui::Bitmap rasterizeShapeOutline(const ui::Path &path, const ShapeRaster &raster, double widthPx,
                                  const Color &outline, const Color &highlight);
 
-} // namespace cutefish::render
+} // namespace nord::render

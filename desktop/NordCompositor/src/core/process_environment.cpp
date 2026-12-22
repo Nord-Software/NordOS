@@ -16,4 +16,4 @@ std::vector<std::string> childEnvironment()
     return environment;
 }
 
-} // namespace cutefish
+} // namespace nord

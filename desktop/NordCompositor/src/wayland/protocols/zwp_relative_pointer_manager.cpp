@@ -111,4 +111,4 @@ wl_global *createRelativePointerManagerGlobal(wl_display *display)
                             bind_relative_pointer_manager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

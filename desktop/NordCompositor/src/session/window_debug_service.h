@@ -76,4 +76,4 @@ private:
     bool m_registered = false;
 };
 
-} // namespace cutefish::session
+} // namespace nord::session

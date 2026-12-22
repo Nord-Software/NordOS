@@ -35,4 +35,4 @@ void setThemePathsForTesting(std::vector<std::string> paths);
 bool validThemeName(std::string_view theme);
 int defaultSize();
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

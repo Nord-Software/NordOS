@@ -253,4 +253,4 @@ void WaylandComputerControl::bind(wl_client *client, void *data, uint32_t versio
     wl_resource_set_implementation(resource, &managerImplementation, self->m_controller, nullptr);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

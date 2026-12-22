@@ -92,6 +92,6 @@ std::optional<AcceleratorAction> acceleratorActionFromName(std::string_view name
 // An action need not have a default binding to exist.
 std::vector<AcceleratorAction> allAcceleratorActions();
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_ACTIONS_H_

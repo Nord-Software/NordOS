@@ -86,6 +86,6 @@ private:
     volatile std::sig_atomic_t m_faulted = 0;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_SHM_POOL_H_

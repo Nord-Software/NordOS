@@ -141,6 +141,6 @@ private:
     std::string m_socketName;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SERVER_H_

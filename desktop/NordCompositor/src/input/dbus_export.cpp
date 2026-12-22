@@ -51,4 +51,4 @@ void DBusExport::emitSignal(const char *member) const
     m_object.emitSignal(member);
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

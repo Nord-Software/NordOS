@@ -116,4 +116,4 @@ uint32_t HotCornerController::heldModifiers() const
     return modifiers;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

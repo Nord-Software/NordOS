@@ -37,6 +37,6 @@ public:
     virtual void onSessionOutputsChanged() { }
 };
 
-} // namespace cutefish::session
+} // namespace nord::session
 
 #endif // CUTEFISH_SESSION_SESSION_STATE_H_

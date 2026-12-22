@@ -99,4 +99,4 @@ inline const std::map<std::string, const wl_interface *> &knownInterfaces()
     return interfaces;
 }
 
-} // namespace cutefish::testing
+} // namespace nord::testing

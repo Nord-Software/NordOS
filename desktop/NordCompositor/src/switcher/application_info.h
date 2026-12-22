@@ -49,6 +49,6 @@ private:
     std::optional<std::unordered_map<std::string, std::string>> m_wmClasses;
 };
 
-} // namespace cutefish::switcher
+} // namespace nord::switcher
 
 #endif // CUTEFISH_SWITCHER_APPLICATION_INFO_H_

@@ -39,6 +39,6 @@ bool areBoundsValidSnappedBounds(WindowStateType type, const base::Rect &bounds,
 
 const char *toString(SnapType type);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_SNAP_H_
