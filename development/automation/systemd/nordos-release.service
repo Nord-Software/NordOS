@@ -1,0 +1,9 @@
+[Unit]
+Description=NordOS automated desktop release generation
+After=nordos-update.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/Development/NordOS/development/automation/release-desktop
+Nice=15
+TimeoutStartSec=infinity

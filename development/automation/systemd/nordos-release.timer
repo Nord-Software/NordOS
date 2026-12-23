@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for new approved NordOS releases
+
+[Timer]
+OnBootSec=15min
+OnUnitInactiveSec=30min
+Unit=nordos-release.service
+
+[Install]
+WantedBy=timers.target
