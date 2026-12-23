@@ -65,6 +65,9 @@ cp implementations/nordos-independent/forge/desktop.lock.json \
 
 printf '%s\n' "$revision" > "$work/dist/NordOS.revision"
 
+echo "===== PACKAGE CORRESPONDING SOURCES ====="
+development/automation/package-sources "$foundation" "$work/dist"
+
 echo "===== RELEASE ARTIFACTS ====="
 ls -lh "$work/dist"
 printf 'Release directory: %s\n' "$work"
