@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+repo="Nord-Software/NordOS"
+
+test "$(git branch --show-current)" = main
+test -z "$(git status --porcelain)"
+
+git fetch origin main
+git merge --ff-only origin/main
+
+revision="$(git rev-parse HEAD)"
+test "$revision" = "$(git rev-parse origin/main)"
+
+tag="softglass-${revision:0:12}"
+
+export NORD_BUILD_ROOT="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+
+mkdir -p "$NORD_BUILD_ROOT/releases"
+
+exec 8>"$NORD_BUILD_ROOT/releases/.orchestration.lock"
+flock -n 8
+
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+    echo "Release already staged: $tag"
+    exit 0
+fi
+
+echo "===== VERIFY INTEGRATION CI ====="
+
+status="$(gh run list \
+    --repo "$repo" \
+    --workflow build.yml \
+    --branch main \
+    --commit "$revision" \
+    --event push \
+    --limit 1 \
+    --json conclusion \
+    --jq '.[0].conclusion // empty')"
+
+if [[ "$status" != success ]]; then
+    echo "Release deferred: integration CI has not passed."
+    exit 0
+fi
+
+echo "===== BUILD RELEASE ====="
+
+log="$(mktemp "$NORD_BUILD_ROOT/releases/orchestration-XXXXXXXX.log")"
+
+development/automation/build-release | tee "$log"
+
+work="$(sed -n 's/^Release directory: //p' "$log" | tail -n 1)"
+
+test -n "$work"
+test -d "$work/dist"
+test "$(cat "$work/dist/NordOS.revision")" = "$revision"
+
+echo "===== STAGE RELEASE ====="
+
+development/automation/publish-release "$work/dist"
+
+echo "===== RELEASE PIPELINE COMPLETE ====="
