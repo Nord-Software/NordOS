@@ -23,13 +23,15 @@ Run from the root of the clean release checkout. The NordToolkit Gallery is now 
 set -euo pipefail
 live="$PWD/implementations/nordos-independent/development/softglass-live"
 work="$(mktemp -d)"
-"$live/build-live" --check "$NORD_VM_ROOT/current" "$work/dist" "$work/build"
-"$live/build-live" "$NORD_VM_ROOT/current" "$work/dist" "$work/build"
+# Set vm to the absolute VM directory printed by Forge deployment.
+: "${vm:?Set vm to the staged VM directory}"
+"$live/build-live" --check "$vm" "$work/dist" "$work/build"
+"$live/build-live" "$vm" "$work/dist" "$work/build"
 (cd "$work/dist" && sha256sum -c *.sha256)
 ```
 
-The preflight checks the recorded foundation manifest, clean source revisions, Toolkit lock and matching Forge SDK, without creating a build or ISO. The normal invocation builds the demo-specific compositor, Shell and current Gallery, generates the shared SoftGlass artwork, and assembles the read-only live image from the staged disks. Use a new output directory and a private build directory. The SDK defaults to the foundation-specific Forge cache under `NORD_BUILD_ROOT`; for a custom cache set `NORD_FORGE_ROOT` explicitly.
+The preflight checks the recorded foundation manifest, clean source revisions, Toolkit lock and matching Forge SDK, without creating a build or ISO. The normal invocation packages the canonical Forge desktop, including its compositor, Shell, Gallery and shared SoftGlass artwork, without rebuilding desktop components. Use a new output directory and a private build directory. The SDK defaults to the foundation-specific Forge cache under `NORD_BUILD_ROOT`; for a custom cache set `NORD_FORGE_ROOT` explicitly.
 
 The host needs the Forge prerequisites, CMake, Ninja, a C++20 compiler, Mesa EGL and GLES, ImageMagick, QEMU image tools, e2fsprogs, cpio, Zstandard, GRUB rescue tools and xorriso. The build scripts use the Fedora command names `magick` and `grub2-mkrescue`. Generated filesystem identifiers and timestamps can change the checksum across builds.
 
-The live compositor uses `NORD_LIVE_DEMO`, the live boot flags and a private session channel. The published password only unlocks Nord Guest in this image. Keep these demo settings out of installed systems.
+The live image uses standard NordOS session authentication. Packaging provisions the public guest account password in the disposable image and locks the root account. Never use the public guest password for persistent installations.
