@@ -4,6 +4,17 @@ umask 077
 
 cd "$(dirname "$(realpath "$0")")/../.."
 
+# Serialize automated deployment and release operations.
+lock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/nordos"
+mkdir -p "$lock_dir"
+exec 7>"$lock_dir/automation.lock"
+
+if ! flock -n 7; then
+    echo "Deferred: another NordOS automation task is active."
+    exit 0
+fi
+
+
 repo="Nord-Software/NordOS"
 
 test "$(git branch --show-current)" = main
