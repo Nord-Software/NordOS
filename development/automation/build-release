@@ -28,7 +28,7 @@ echo "===== BUILD FOUNDATION ====="
 
 ./forge check
 
-./forge foundation --jobs "$jobs" \
+(umask 022; ./forge foundation --jobs "$jobs") \
     | tee "$work/foundation.log"
 
 foundation="$(sed -n 's/^Foundation directory: //p' \
@@ -38,7 +38,7 @@ test -f "$foundation/foundation.json"
 
 echo "===== STAGE CLEAN RELEASE DESKTOP ====="
 
-./forge deploy --foundation "$foundation" --user-space
+(umask 022; ./forge deploy --foundation "$foundation" --user-space)
 
 vm="$(realpath "$NORD_VM_ROOT/current")"
 

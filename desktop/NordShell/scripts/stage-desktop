@@ -147,7 +147,7 @@ Type=simple
 StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/ttyS0
-ExecStart=/bin/sh -ec 'mkdir /run/nord-preview && cd /run/nord-preview && tar xf /dev/vdb && exec /bin/sh start'
+ExecStart=/bin/sh -ec 'mkdir -m 0755 /run/nord-preview && cd /run/nord-preview && tar xf /dev/vdb && chmod 0755 application-catalog-test dock-group-test && exec /bin/sh start'
 UNIT
 debugfs -w -R 'write nord-preview.service /etc/systemd/system/nord-preview.service' guest.raw
 debugfs -R 'cat /etc/systemd/system/nord-preview.service' guest.raw | cmp - nord-preview.service
