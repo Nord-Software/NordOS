@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+if [[ "$(git branch --show-current)" != main ]]; then
+    echo "Deployment deferred: development branch active."
+    exit 0
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+    echo "Deployment deferred: uncommitted changes."
+    exit 0
+fi
+
+if pgrep -f '(^|/)qemu-system-' >/dev/null; then
+    echo "Deployment deferred: QEMU is running."
+    exit 0
+fi
+
+git fetch origin main
+
+if ! git merge-base --is-ancestor HEAD origin/main; then
+    echo "Deployment deferred: local commits not integrated."
+    exit 0
+fi
+
+./forge update

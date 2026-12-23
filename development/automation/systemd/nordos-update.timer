@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for approved NordOS desktop updates
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+Unit=nordos-update.service
+
+[Install]
+WantedBy=timers.target
