@@ -71,18 +71,26 @@ jobs:
 
           branch="automation/nordtoolkit-update"
 
-          if [[ -n "$(git ls-remote --heads origin "$branch")" ]]; then
-              echo "An integration update is already in progress."
-              exit 0
+          if [[ -z "$(git ls-remote --heads origin "$branch")" ]]; then
+              git switch -c "$branch"
+              git add implementations/nordos-independent/forge/desktop.lock.json
+              git commit -m "Update NordToolkit dependency"
+              git push origin "$branch"
           fi
 
-          git switch -c "$branch"
-          git add implementations/nordos-independent/forge/desktop.lock.json
-          git commit -m "Update NordToolkit dependency"
-          git push origin "$branch"
+          pr="$(gh pr list --state open --base main --head "$branch" \
+              --json number --jq '.[0].number // empty')"
 
-          gh pr create \
-              --base main \
-              --head "$branch" \
-              --title "Synchronize NordToolkit dependency" \
-              --body "Automated update to the latest NordToolkit main revision."
+          if [[ -z "$pr" ]]; then
+              gh pr create \
+                  --base main \
+                  --head "$branch" \
+                  --title "Synchronize NordToolkit dependency" \
+                  --body "Automated update to the latest NordToolkit main revision."
+
+              pr="$(gh pr list --state open --base main --head "$branch" \
+                  --json number --jq '.[0].number // empty')"
+          fi
+
+          test -n "$pr"
+          gh pr merge "$pr" --auto --squash
