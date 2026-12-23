@@ -57,6 +57,10 @@ if [[ "$status" != success ]]; then
     exit 0
 fi
 
+echo "===== SYNCHRONIZE RELEASE DEPENDENCIES ====="
+./forge sync
+test "$(git rev-parse HEAD)" = "$revision"
+
 echo "===== BUILD RELEASE ====="
 
 log="$(mktemp "$NORD_BUILD_ROOT/releases/orchestration-XXXXXXXX.log")"

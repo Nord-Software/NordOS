@@ -23,7 +23,7 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Update Toolkit revision
+      - name: Update Nord component revisions
         id: update
         run: |
           python3 - <<'PY'
@@ -36,18 +36,28 @@ jobs:
           )
           pins = json.loads(lock.read_text())
 
-          revision = subprocess.check_output([
-              "git", "ls-remote", "--exit-code",
-              "https://github.com/Nord-Software/NordToolkit.git",
-              "refs/heads/main"
-          ], text=True).split()[0]
+          repositories = {
+              "NordToolkit": "Nord-Software/NordToolkit",
+              "NordFramework": "serjykalstryke/NordFramework",
+              "NordIcons": "serjykalstryke/NordIcons",
+              "NordThor": "Nord-Software/NordThor",
+              "NordHeimdall": "Nord-Software/NordHeimdall",
+          }
 
-          if pins["NordToolkit"] != revision:
-              print(f'NordToolkit: {pins["NordToolkit"]} -> {revision}')
-              pins["NordToolkit"] = revision
-              lock.write_text(json.dumps(pins, indent=2) + "\n")
-          else:
-              print("NordToolkit is already synchronized")
+          for component, repository in repositories.items():
+              revision = subprocess.check_output([
+                  "git", "ls-remote", "--exit-code",
+                  f"https://github.com/{repository}.git",
+                  "refs/heads/main"
+              ], text=True).split()[0]
+
+              if pins[component] != revision:
+                  print(f"{component}: {pins[component]} -> {revision}")
+                  pins[component] = revision
+              else:
+                  print(f"{component} is already synchronized")
+
+          lock.write_text(json.dumps(pins, indent=2) + "\\n")
           PY
 
           git diff --check
@@ -69,12 +79,12 @@ jobs:
           git config user.name "Nord Software Automation"
           git config user.email "nord-automation@users.noreply.github.com"
 
-          branch="automation/nordtoolkit-update"
+          branch="automation/nord-dependency-update"
 
           if [[ -z "$(git ls-remote --heads origin "$branch")" ]]; then
               git switch -c "$branch"
               git add implementations/nordos-independent/forge/desktop.lock.json
-              git commit -m "Update NordToolkit dependency"
+              git commit -m "Update Nord component dependencies"
               git push origin "$branch"
           fi
 
@@ -85,8 +95,8 @@ jobs:
               gh pr create \
                   --base main \
                   --head "$branch" \
-                  --title "Synchronize NordToolkit dependency" \
-                  --body "Automated update to the latest NordToolkit main revision."
+                  --title "Synchronize Nord component dependencies" \
+                  --body "Automated integration of current Nord component main revisions."
 
               pr="$(gh pr list --state open --base main --head "$branch" \
                   --json number --jq '.[0].number // empty')"
