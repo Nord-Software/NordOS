@@ -71,7 +71,7 @@ def sanitize():
                 raise ValueError('Source guest already has a password')
             fields[1] = subprocess.check_output(
                 ['openssl', 'passwd', '-6', '-stdin'],
-                input='password\\n', text=True
+                input='password' + chr(10), text=True
             ).strip()
             fields[2] = str(int(time.time() // 86400))
             fields[3:8] = ['0', '99999', '7', '', '']
