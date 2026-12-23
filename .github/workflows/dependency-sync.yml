@@ -57,7 +57,7 @@ jobs:
               else:
                   print(f"{component} is already synchronized")
 
-          lock.write_text(json.dumps(pins, indent=2) + "\\n")
+          lock.write_text(json.dumps(pins, indent=2) + "\n")
           PY
 
           git diff --check
