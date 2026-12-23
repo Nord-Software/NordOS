@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Rebuild from a dedicated, never-booted Forge desktop and its matching SDK.
+set -Eeuo pipefail
+umask 077
+die() { echo "build-live: $*" >&2; exit 1; }
+check_only=false
+if [[ "${1:-}" == --check ]]; then
+    check_only=true
+    shift
+fi
+[[ $# == 3 ]] || die "Usage: build-live [--check] FRESH_VM OUTPUT BUILD_DIR"
+here="$(cd "$(dirname -- "$(realpath -- "$0")")" && pwd)"
+os="$(realpath "$here/../../../..")"
+kit="$(realpath "${TOOLKIT_SOURCE:-$os/../NordToolkit}")"
+export VM="$(realpath "${1:?Pass the fresh Forge live staging vm directory}")"
+export P="$(realpath -m "${2:?Pass a new output directory}")"
+export LIVE_BUILD="$(realpath -m "${3:?Pass a private build directory}")"
+record() {
+    awk -v key="$1" '$1 == key { sub(/^[^ ]+ /, ""); print }' "$VM/build-info.txt"
+}
+test -f "$VM/build-info.txt" || die "Missing VM build record; use a fresh Forge foundation deployment"
+export F="$(record FoundationRoot)"
+manifest="$(record FoundationManifest)"
+[[ "$F" = /* && "$manifest" =~ ^[0-9a-f]{64}$ ]] ||
+    die "Missing foundation provenance; use forge deploy --foundation"
+[[ -f "$F/foundation.json" ]] || die "Missing foundation manifest"
+[[ "$(sha256sum "$F/foundation.json" | cut -d' ' -f1)" == "$manifest" ]] ||
+    die "Foundation manifest does not match the staged VM"
+os_revision="$(git -C "$os" rev-parse HEAD)"
+toolkit_revision="$(git -C "$kit" rev-parse HEAD)"
+toolkit_pin="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["NordToolkit"])' "$here/../../forge/desktop.lock.json")"
+[[ "$(record NordOS)" == "$os_revision" && -z "$(git -C "$os" status --porcelain)" ]] ||
+    die "NordOS checkout must be clean and match the staged VM revision"
+[[ "$(record NordToolkit)" == "$toolkit_revision" && "$toolkit_revision" == "$toolkit_pin" &&
+    -z "$(git -C "$kit" status --porcelain)" ]] ||
+    die "NordToolkit checkout must be clean and match the VM and desktop lock"
+export NORD_RUNTIME_ROOT="$F"
+export NORD_FORGE_ROOT="${NORD_FORGE_ROOT:-${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}/forge/foundations/${manifest:0:16}}"
+export NORD_SDK_SYSROOT="$F/host/x86_64-buildroot-linux-gnu/sysroot"
+dev="$here/../nord-dev"
+test -f "$NORD_FORGE_ROOT/sdk/lib/cmake/NordToolkit/NordToolkitConfig.cmake" ||
+    die "Missing matching Forge SDK at $NORD_FORGE_ROOT"
+grep -Fxq "NordToolkit $toolkit_revision" "$NORD_FORGE_ROOT/sdk/sources.txt" ||
+    die "Forge SDK Toolkit revision does not match staged VM"
+test -f "$kit/examples/gallery/main.cpp"
+test -f "$VM/nordos.qcow2"
+test -f "$VM/kernel"
+test -d "$NORD_SDK_SYSROOT" || die "Missing foundation SDK sysroot"
+test -f "$VM/user-space.raw"
+test -f "$VM/application-space.raw"
+if [[ -f "$VM/../../iso-inputs/sources.sha256" ]]; then
+    (cd "$VM/../../iso-inputs" && sha256sum -c sources.sha256)
+fi
+test -x "$here/../softglass-assets/render-assets" || die "Missing shared SoftGlass asset builder"
+test ! -e "$P" || die "Output already exists: $P"
+[[ "$P" != "$VM" && "$P" != "$VM/"* && "$LIVE_BUILD" != "$VM" && "$LIVE_BUILD" != "$VM/"* ]] ||
+    die "Keep build and output directories outside the staged VM"
+printf 'Verified staged VM and matching source revisions.\nNordOS %s\nNordToolkit %s\n' "$os_revision" "$toolkit_revision"
+if $check_only; then exit 0; fi
+mkdir -p "$LIVE_BUILD"
+build() {
+    local source=$1 dir=$2 target=$3
+    shift 3
+    "$dev" cmake -S "$source" -B "$LIVE_BUILD/$dir" -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$(realpath "$here/../independent.cmake")" \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON "$@"
+    "$dev" cmake --build "$LIVE_BUILD/$dir" --target "$target" --parallel "${JOBS:-6}"
+}
+build "$os/desktop/NordCompositor" cbuild nord-wayland \
+    -DCMAKE_INSTALL_PREFIX=/usr -DNORD_LIVE_DEMO=ON -DBUILD_TESTING=OFF \
+    -DCUTEFISH_ENABLE_XWAYLAND=OFF -DWAYLAND_SCANNER="$F/host/bin/wayland-scanner" \
+    -DWAYLAND_PROTOCOLS_DATADIR="$NORD_SDK_SYSROOT/usr/share/wayland-protocols"
+build "$os/desktop/NordShell" shell all -DBUILD_TESTING=ON
+build "$here" gallery nord-toolkit-gallery -DTOOLKIT_SOURCE="$kit"
+"$here/../softglass-assets/render-assets" "$LIVE_BUILD/landscape"
+mkdir "$P"
+python3 -IB "$here/package.py"
+install -m755 "$here/run-nordos-live.sh" "$P/"
+install -m644 "$here/README.md" "$P/"
+cd "$P"
+sha256sum NordOS-SoftGlass-Live-x86_64.iso > NordOS-SoftGlass-Live-x86_64.iso.sha256
+sha256sum -c NordOS-SoftGlass-Live-x86_64.iso.sha256

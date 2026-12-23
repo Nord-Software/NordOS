@@ -17,6 +17,10 @@ ISO=P/"NordOS-SoftGlass-Live-x86_64.iso"
 BUILD=Path(os.environ["LIVE_BUILD"]).resolve(strict=True)
 if ISO.exists():
     raise FileExistsError(ISO)
+revision = next((line.partition(' ')[2] for line in (VM/'build-info.txt').read_text().splitlines()
+                 if line.startswith('NordOS ')), '')
+if not re.fullmatch('[a-f0-9]{40}', revision):
+    raise ValueError('Invalid staged NordOS revision')
 
 def run(*args,**kwargs):
     return subprocess.run(args,check=True,**kwargs)
@@ -151,7 +155,7 @@ with tempfile.TemporaryDirectory(dir=P) as tmp:
     run('bash','-euo','pipefail','-c','find . -print0 | LC_ALL=C sort -z | cpio --null --reproducible -o -H newc --owner=0:0 | zstd -q -8 -T4 -o "$1"','pack',iso/'boot/nord-live.zst',cwd=init)
     shutil.copyfile(VM/'kernel',iso/'boot/nord-kernel')
     shutil.copyfile(HERE/'grub.cfg',iso/'boot/grub/grub.cfg')
-    (iso/'README.txt').write_text('NordOS Independent Developer Preview | x86-64 | '+debug('cat /usr/lib/os-release').splitlines()[0]+'\nBase a09935c99ec92d8f1d967cbabf56228718c964fd + SoftGlass Live preview\nUse QEMU with VirtIO VGA, 4 GiB RAM, and 4 virtual CPUs. Boot from CD.\nOpen Toolkit Gallery from the Dock and select Wallpaper. Unlock Nord Guest with password. This live session resets on reboot.\nNo installation or virtual hard drive is needed.\n')
+    (iso/'README.txt').write_text('NordOS Independent Developer Preview | x86-64 | '+debug('cat /usr/lib/os-release').splitlines()[0]+'\nBase '+revision+' + SoftGlass Live preview\nUse QEMU with VirtIO VGA, 4 GiB RAM, and 4 virtual CPUs. Boot from CD.\nOpen Toolkit Gallery from the Dock and select Wallpaper. Unlock Nord Guest with password. This live session resets on reboot.\nNo installation or virtual hard drive is needed.\n')
     run("grub2-mkrescue","-o",stage/"live.iso",iso,"-volid","NORDOS_LIVE")
     os.replace(stage/'live.iso',ISO)
 with ISO.open('rb') as f: print(hashlib.file_digest(f,"sha256").hexdigest(),ISO)
