@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+foundation="$(realpath "${1:?Foundation directory required}")"
+dist="$(realpath "${2:?Distribution directory required}")"
+
+projects="$(dirname "$PWD")"
+builds="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+
+sources="$work/source-distribution"
+mkdir -p "$sources"/{upstream,nord,configuration,licenses}
+
+echo "===== COLLECT BUILDROOT SOURCES ====="
+
+buildroot="$(python3 -c \
+    'import json,sys; print(json.load(open(sys.argv[1]))["buildrootSource"])' \
+    "$foundation/foundation.json")"
+
+make -C "$buildroot" \
+    O="$foundation" \
+    BR2_EXTERNAL="$PWD/implementations/nordos-independent/buildroot-external" \
+    legal-info
+
+cp -a "$foundation/legal-info" "$sources/"
+
+linux_version="$(python3 -c \
+    'import json,sys; print(json.load(open(sys.argv[1]))["linuxVersion"])' \
+    "$foundation/foundation.json")"
+
+cp "$builds/sources/$(basename "$buildroot").tar.xz" \
+    "$sources/upstream/"
+
+cp "$builds/sources/linux-$linux_version.tar.xz" \
+    "$sources/upstream/"
+
+echo "===== ARCHIVE PINNED NORD SOURCES ====="
+
+python3 - "$projects" "$foundation" "$dist" "$sources" <<'PY'
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+projects, foundation, dist, sources = map(Path, sys.argv[1:])
+
+manifest = json.loads((foundation / "foundation.json").read_text())
+pins = json.loads((dist / "desktop.lock.json").read_text())
+desktop = (dist / "NordOS.revision").read_text().strip()
+
+def archive(repo, revision, name):
+    subprocess.run([
+        "git", "-C", str(repo), "archive",
+        "--format=tar.gz",
+        f"--prefix={name}/",
+        f"--output={sources / 'nord' / (name + '.tar.gz')}",
+        revision,
+    ], check=True)
+
+archive(projects / "NordOS", desktop, "NordOS-desktop")
+archive(
+    projects / "NordOS",
+    manifest["sourceRevisions"]["NordOS"],
+    "NordOS-foundation",
+)
+
+for name in ("NordToolkit", "NordFramework", "NordIcons",
+             "NordThor", "NordHeimdall"):
+    revision = manifest["sourceRevisions"].get(name) or pins[name]
+    archive(projects / name, revision, name)
+
+archive(
+    projects / "NordToolkit" / "third_party" / "skia",
+    pins["Skia"],
+    "Skia",
+)
+PY
+
+echo "===== COLLECT BUILD CONFIGURATIONS ====="
+
+cp "$foundation/foundation.json" "$sources/configuration/"
+cp "$foundation/.config" "$sources/configuration/buildroot.config"
+
+cp "$dist"/{build-info.txt,desktop.lock.json,NordOS.revision} \
+    "$sources/configuration/"
+
+kernel_config="$(find "$foundation" \
+    -maxdepth 2 -path '*/kernel-appspace.*/.config' -print -quit)"
+
+test -f "$kernel_config"
+cp "$kernel_config" "$sources/configuration/linux.config"
+
+cp "$foundation"/build/busybox-*/.config \
+    "$sources/configuration/busybox.config"
+
+git show "$(cat "$dist/NordOS.revision"):LICENSE" \
+    > "$sources/licenses/NordOS-LICENSE"
+
+cp "$foundation"/build/xdg-desktop-portal-*/COPYING \
+    "$sources/licenses/xdg-desktop-portal-COPYING"
+
+cat > "$sources/README.md" <<'README'
+# NordOS Source Distribution
+
+This archive contains pinned Nord project sources, upstream
+source archives, Buildroot legal information, build
+configurations and release provenance.
+
+See configuration/ for the exact foundation and desktop
+revisions. Build instructions are included in the NordOS
+source archives.
+
+This collection is not a certification of license compliance.
+README
+
+echo "===== GENERATE SOURCE ARCHIVE ====="
+
+(
+    cd "$sources"
+    find . -type f ! -name SHA256SUMS -print0 \
+        | sort -z \
+        | xargs -0 sha256sum > SHA256SUMS
+
+    sha256sum -c SHA256SUMS > /dev/null
+)
+
+archive="$dist/NordOS-SoftGlass-Sources.tar.zst"
+test ! -e "$archive"
+
+tar -C "$work" -cf - source-distribution \
+    | zstd -T4 -6 -o "$work/sources.tar.zst"
+
+zstd -t "$work/sources.tar.zst"
+
+mv "$work/sources.tar.zst" "$archive"
+
+(
+    cd "$dist"
+    sha256sum "$(basename "$archive")" \
+        > "$(basename "$archive").sha256"
+    sha256sum -c "$(basename "$archive").sha256"
+)
