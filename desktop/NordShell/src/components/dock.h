@@ -56,6 +56,8 @@ private:
     std::unique_ptr<DockApplication> m_writeWindows;
     ui::Column* m_taskList = nullptr;
     DockItem* m_write = nullptr;
+    DockItem* m_gallery = nullptr;
+    int m_galleryRequest = -1;
     ui::Column* m_rail = nullptr;
     DockItem* m_launcher = nullptr;
     ui::View* m_gridClip = nullptr;

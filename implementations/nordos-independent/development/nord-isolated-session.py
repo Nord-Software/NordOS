@@ -34,6 +34,8 @@ startup.add_argument("--no-gallery", action="store_true",
                      help="Launch the desktop without the Toolkit Gallery")
 startup.add_argument("--launch-application", metavar="ID",
                      help="Start a registered application through the User API in place of the gallery")
+parser.add_argument("--live-demo", action="store_true",
+                    help="Enable the gallery and lock channels on the disposable live ISO")
 parser.add_argument("--desktop-user", default="nordtest",
                     help="Account selected by the development session authority")
 parser.add_argument("--installation-admin", help="Separate PAM account for one request")
@@ -56,6 +58,11 @@ mode.add_argument(
     help="Test the protected library review with sample data and dummy digits only",
 )
 options = parser.parse_args()
+if options.live_demo and not (
+    options.no_gallery and options.exit_with_shell and options.desktop_user == "nordtest"
+    and {"nord.live", "nord.softglass-demo"} <= set(Path("/proc/cmdline").read_text().split())
+):
+    parser.error("The demo requires the disposable live boot and desktop-only startup")
 if options.dependency_preview and not options.no_gallery:
     parser.error("Use --no-gallery with the dependency preview")
 previewing = options.broker_preview or options.dependency_preview
@@ -361,12 +368,30 @@ try:
 
     start_bus(desktop, desktop_env, ())
 
+    # These endpoints carry only single, fixed requests. Never give the
+    # Gallery a shell connection, an authorization endpoint or the seat.
+    def request_channel():
+        receiver, sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        receiver.shutdown(socket.SHUT_WR)
+        sender.shutdown(socket.SHUT_RD)
+        receiver.setblocking(False)
+        sender.setblocking(False)
+        return receiver, sender
+
+    if options.live_demo:
+        lock_rx, lock_tx = request_channel()
+        gallery_rx, gallery_tx = request_channel()
+        compositor_env["NORD_LIVE_LOCK_FD"] = str(lock_rx.fileno())
+        gallery = None
+
     with tempfile.TemporaryFile(dir=base) as ready:
         server, client = socket.socketpair()
 
         try:
             arguments = []
             inherited = [ready.fileno(), server.fileno()]
+            if options.live_demo:
+                inherited.append(lock_rx.fileno())
             if previewing or reviewing:
                 broker, endpoint = socket.socketpair(
                     socket.AF_UNIX, socket.SOCK_SEQPACKET
@@ -393,6 +418,8 @@ try:
                 pass_fds=tuple(inherited),
             )
 
+            if options.live_demo:
+                lock_rx.close()
             server.close()
             if endpoint is not None:
                 endpoint.close()
@@ -454,13 +481,20 @@ try:
                 timeout=20,
             )
 
+            shell_env = desktop_env.copy()
+            shell_fds = [client.fileno()]
+            if options.live_demo:
+                shell_env["NORD_LIVE_GALLERY_FD"] = str(gallery_tx.fileno())
+                shell_fds.append(gallery_tx.fileno())
             shell = launch(
                 [SHELL, str(client.fileno())],
                 desktop,
-                desktop_env,
+                shell_env,
                 desktop_groups,
-                pass_fds=(client.fileno(),),
+                pass_fds=tuple(shell_fds),
             )
+            if options.live_demo:
+                gallery_tx.close()
 
         finally:
             server.close()
@@ -540,7 +574,23 @@ try:
                 result = shell.poll()
                 if result is not None:
                     raise SystemExit(result)
-                time.sleep(0.2)
+                if options.live_demo:
+                    if gallery is not None and gallery.poll() is not None:
+                        processes.remove(gallery)
+                        gallery = None
+                    if select.select([gallery_rx], [], [], 0.2)[0]:
+                        request = gallery_rx.recv(2)
+                        if not request:
+                            raise SystemExit(shell.wait(timeout=5))
+                        if request == b"G" and gallery is None:
+                            gallery = launch(
+                                [GALLERY], desktop,
+                                dict(desktop_env, NORD_LIVE_LOCK_FD=str(lock_tx.fileno())),
+                                pass_fds=(lock_tx.fileno(),),
+                            )
+                            print(f"Gallery PID={gallery.pid} UID={desktop.pw_uid}", flush=True)
+                else:
+                    time.sleep(0.2)
 
         raise SystemExit(compositor.wait())
 

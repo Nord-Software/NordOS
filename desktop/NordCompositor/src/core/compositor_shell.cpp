@@ -3,6 +3,9 @@
 // found in the LICENSE file.
 
 #include "core/compositor_shell.h"
+#ifdef NORD_LIVE_DEMO
+#include "session/live_lock.h"
+#endif
 #include "ui/nord_appearance.h"
 #include "base/settings.h"
 #include <filesystem>
@@ -1095,6 +1098,15 @@ bool CompositorShell::initDrm()
     // linux-dmabuf can only be advertised once the renderer exists: what it
     // advertises is exactly what this EGL/GBM stack can import.
     m_compositor.setDmaBufDevice(m_backend->renderer());
+#ifdef NORD_LIVE_DEMO
+    if (!m_options.login && !m_authorizationBroker) {
+        const auto &driver = m_backend->renderer()->glesRenderer();
+        const bool accelerated = driver.find("softpipe") == std::string::npos
+                && driver.find("llvmpipe") == std::string::npos;
+        m_liveLock = session::installLiveLock(m_sessionController, *m_seat.xkbTracker(),
+                                              *mainLoop(), accelerated);
+    }
+#endif
     m_globals->imageCapture()->setRenderer(m_backend->renderer());
     m_dmabufGlobal = wayland::LinuxDmabufGlobal::create(m_server->display(), &m_compositor,
                                                         m_backend->renderer());
@@ -1304,6 +1316,9 @@ bool CompositorShell::updateStartupNotification(bool succeeded)
 
 CompositorShell::~CompositorShell()
 {
+#ifdef NORD_LIVE_DEMO
+    m_liveLock.reset();
+#endif
     m_authorizationBroker.reset();
     m_decorationTheme.removeObserver(this);
     clearWallpapers();

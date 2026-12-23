@@ -968,9 +968,16 @@ void SecureContainer::setCovered(bool covered, bool animate)
 {
     m_covered = covered;
     m_animating = animate;
+    m_returnMs = 0;
     m_requested = steadyNow();
     m_start.reset();
     requestAnimationFrame();
+}
+
+void SecureContainer::setWallpaperReturnDuration(int milliseconds)
+{
+    if (!m_covered && m_animating && !m_start)
+        m_returnMs = std::max(0, milliseconds);
 }
 
 void SecureContainer::finishTransition()
@@ -983,7 +990,7 @@ void SecureContainer::finishTransition()
 
 int SecureContainer::transitionDuration() const
 {
-    return m_covered ? kCoverDurationMs : kUncoverDurationMs;
+    return m_covered ? kCoverDurationMs : m_returnMs + kUncoverDurationMs;
 }
 
 CoverSample SecureContainer::sample(const render::Renderer &renderer) const
@@ -996,11 +1003,15 @@ CoverSample SecureContainer::sample(double frameTime, double framePeriod) const
     const double time = frameTime >= 0 ? frameTime : steadyNow();
     const double duration = transitionDuration();
     if (m_animating && !m_start) {
-        m_start = time - kLateStartMs > m_requested ? time - duration : time - framePeriod;
+        // Start from the last displayed pose even when a frame was late.
+        if (m_returnMs)
+            m_start = time;
+        else
+            m_start = time - kLateStartMs > m_requested ? time - duration : time - framePeriod;
     }
     const bool over = !m_animating || time >= *m_start + duration;
     if (over)
-        return m_covered ? CoverSample {} : CoverSample {0, 0, 1};
+        return m_covered ? CoverSample {} : CoverSample {0, 0, 1, 1};
 
     const double elapsed = time - *m_start;
     if (m_covered) {
@@ -1008,9 +1019,13 @@ CoverSample SecureContainer::sample(double frameTime, double framePeriod) const
         const double raise = easeOut(elapsed / kCoverDurationMs);
         return {float(fade), float(fade), kPanelRaiseFrom + (1 - kPanelRaiseFrom) * raise};
     }
-    const double lift = easeOut(elapsed / kUncoverDurationMs);
-    return {float(1 - easeInOut(elapsed / kUncoverDurationMs)),
-            float(1 - easeInOut(elapsed / kPanelLiftFadeMs)), 1 + (kPanelLiftTo - 1) * lift};
+    if (m_returnMs && elapsed < m_returnMs)
+        return {1, 1, 1, std::max(0., elapsed / m_returnMs)};
+
+    const double fadeTime = elapsed - m_returnMs;
+    const double lift = easeOut(fadeTime / kUncoverDurationMs);
+    return {float(1 - easeInOut(fadeTime / kUncoverDurationMs)),
+            float(1 - easeInOut(fadeTime / kPanelLiftFadeMs)), 1 + (kPanelLiftTo - 1) * lift, 1};
 }
 
 bool SecureContainer::isSettled(double frameTime) const

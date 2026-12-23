@@ -46,7 +46,7 @@ if [[ $mode != ci ]]; then
     if [[ $mode == sdk ]]; then exit 0; fi
 fi
 
-configure NordOS/desktop/NordCompositor compositor -DCUTEFISH_ENABLE_XWAYLAND=OFF -DBUILD_TESTING=OFF
+configure NordOS/desktop/NordCompositor compositor -DCUTEFISH_ENABLE_XWAYLAND=OFF -DNORD_LIVE_DEMO=OFF -DBUILD_TESTING=OFF
 cmake --build "$build/compositor" --parallel "$jobs" --target nord-wayland
 configure NordOS/desktop/NordShell shell -DBUILD_TESTING=ON
 cmake --build "$build/shell" --parallel "$jobs"

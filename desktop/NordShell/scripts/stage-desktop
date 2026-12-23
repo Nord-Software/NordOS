@@ -156,6 +156,11 @@ e2fsck -fn guest.raw
 cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
+
+# Shared SoftGlass resources for every desktop deployment.
+"$dev/softglass-assets/render-assets" "$tmp/softglass-assets"
+cp "$dev/softglass-live/appearance.conf" softglass-appearance.conf
+files+=(softglass-assets softglass-appearance.conf)
 if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
     # Older foundations shipped the Heimdall CLI without its activation units.
     for unit in nord-heimdall-install.socket nord-heimdall-install@.service; do
