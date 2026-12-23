@@ -48,7 +48,6 @@ class SoftGlassLiveTest(unittest.TestCase):
         # modifying any real VM or requiring a guest image or graphics driver.
         (self.live / "package.py").write_text(
             'import os\nfrom pathlib import Path\n'
-            'assert (Path(os.environ["LIVE_BUILD"]) / "landscape/marker").is_file()\n'
             '(Path(os.environ["P"]) / "NordOS-SoftGlass-Live-x86_64.iso").write_bytes(b"fixture")\n')
         assets = base / "development/softglass-assets"
         assets.mkdir()
@@ -99,11 +98,14 @@ class SoftGlassLiveTest(unittest.TestCase):
         self.assertFalse(self.build.exists())
         self.assertFalse(self.out.exists())
 
-    def test_build_uses_shared_assets_and_current_gallery(self):
+    def test_build_packages_canonical_desktop_without_rebuilding(self):
         self.run_live()
-        calls = (self.build / "cmake.calls").read_text()
-        self.assertIn("-DNORD_LIVE_DEMO=ON", calls)
-        self.assertIn(f"-DTOOLKIT_SOURCE={self.kit}", calls)
+        self.assertFalse((self.build / "cmake.calls").exists())
+        self.assertFalse((self.build / "landscape/marker").exists())
+        self.assertEqual(
+            (self.out / "NordOS-SoftGlass-Live-x86_64.iso").read_bytes(),
+            b"fixture",
+        )
         self.assertTrue((self.out / "run-nordos-live.sh").is_file())
         self.assertTrue((self.out / "NordOS-SoftGlass-Live-x86_64.iso.sha256").is_file())
         for name in ("kernel", "nordos.qcow2", "user-space.raw", "application-space.raw"):
