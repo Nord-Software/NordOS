@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+repo="Nord-Software/NordOS"
+dist="$(realpath "${1:?Distribution directory required}")"
+revision="$(cat "$dist/NordOS.revision")"
+
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+
+git fetch origin main
+git merge-base --is-ancestor "$revision" origin/main
+
+tag="softglass-${revision:0:12}"
+
+echo "===== VERIFY RELEASE ARTIFACTS ====="
+
+(
+    cd "$dist"
+
+    sha256sum -c NordOS-SoftGlass-Live-x86_64.iso.sha256
+    sha256sum -c NordOS-SoftGlass-Sources.tar.zst.sha256
+
+    zstd -t NordOS-SoftGlass-Sources.tar.zst
+)
+
+echo "===== CREATE DRAFT RELEASE ====="
+
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+    echo "Release already exists: $tag"
+    exit 1
+fi
+
+gh release create "$tag" \
+    --repo "$repo" \
+    --target "$revision" \
+    --draft \
+    --prerelease \
+    --title "NordOS SoftGlass Preview — ${revision:0:12}" \
+    --notes-file "$dist/README.md"
+
+gh release upload "$tag" \
+    --repo "$repo" \
+    "$dist/NordOS-SoftGlass-Live-x86_64.iso" \
+    "$dist/NordOS-SoftGlass-Live-x86_64.iso.sha256" \
+    "$dist/NordOS-SoftGlass-Sources.tar.zst" \
+    "$dist/NordOS-SoftGlass-Sources.tar.zst.sha256" \
+    "$dist/desktop.lock.json" \
+    "$dist/NordOS.revision" \
+    "$dist/README.md" \
+    "$dist/run-nordos-live.sh"
+
+echo "===== DRAFT RELEASE CREATED ====="
+
+gh release view "$tag" --repo "$repo" \
+    --json url,isDraft,tagName,assets \
+    --jq '{url,isDraft,tagName,assets:[.assets[].name]}'
