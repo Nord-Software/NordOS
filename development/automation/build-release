@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+test -z "$(git status --porcelain)"
+
+revision="$(git rev-parse HEAD)"
+jobs="${NORD_RELEASE_JOBS:-8}"
+
+export NORD_BUILD_ROOT="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+
+release_root="$NORD_BUILD_ROOT/releases"
+mkdir -p "$release_root"
+
+work="$(mktemp -d "$release_root/${revision:0:12}-XXXXXXXX")"
+
+exec 9>"$release_root/.build.lock"
+flock -n 9
+
+export NORD_VM_ROOT="$work/staging"
+
+# Do not inherit an SDK cache belonging to another foundation.
+unset NORD_FORGE_ROOT
+
+echo "===== BUILD FOUNDATION ====="
+
+./forge check
+
+./forge foundation --jobs "$jobs" \
+    | tee "$work/foundation.log"
+
+foundation="$(sed -n 's/^Foundation directory: //p' \
+    "$work/foundation.log" | tail -n 1)"
+
+test -f "$foundation/foundation.json"
+
+echo "===== STAGE CLEAN RELEASE DESKTOP ====="
+
+./forge deploy --foundation "$foundation" --user-space
+
+vm="$(realpath "$NORD_VM_ROOT/current")"
+
+test -f "$vm/build-info.txt"
+test -f "$vm/user-space.raw"
+test -f "$vm/application-space.raw"
+
+echo "===== PACKAGE ISO ====="
+
+live="$PWD/implementations/nordos-independent/development/softglass-live"
+
+"$live/build-live" --check "$vm" "$work/dist" "$work/build"
+"$live/build-live" "$vm" "$work/dist" "$work/build"
+
+(
+    cd "$work/dist"
+    sha256sum -c *.sha256
+)
+
+cp "$foundation/foundation.json" "$work/dist/"
+cp "$vm/build-info.txt" "$work/dist/"
+cp implementations/nordos-independent/forge/desktop.lock.json \
+    "$work/dist/"
+
+printf '%s\n' "$revision" > "$work/dist/NordOS.revision"
+
+echo "===== RELEASE ARTIFACTS ====="
+ls -lh "$work/dist"
+printf 'Release directory: %s\n' "$work"
