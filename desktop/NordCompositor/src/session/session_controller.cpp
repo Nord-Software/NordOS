@@ -132,6 +132,10 @@ bool SessionController::endAuthorization()
 
 bool SessionController::requestLock()
 {
+    if (m_requireLockAuthentication
+        && (!m_authInput || !m_lockAuthenticationAvailable))
+        return false;
+
     // An actual lock supersedes any pending authorization.
     if (authorizing()) {
         setState(SessionState::Locking);

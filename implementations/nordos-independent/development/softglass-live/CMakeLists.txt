@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(NordLive LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(NordToolkit REQUIRED)
+add_executable(nord-toolkit-gallery "${TOOLKIT_SOURCE}/examples/gallery/main.cpp")
+target_link_libraries(nord-toolkit-gallery PRIVATE Nord::Toolkit)

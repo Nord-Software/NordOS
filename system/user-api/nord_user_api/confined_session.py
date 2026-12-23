@@ -21,6 +21,7 @@ from .large_requests import (
 )
 
 ALLOWED_OPERATIONS = {
+    "session.lock": {"version", "operation"},
     "applications.discover": {
         "version", "operation", "response_transport"
     },
@@ -154,6 +155,24 @@ class SessionBroker:
                 )
 
             request["application"] = self._application_id
+
+            if operation == "session.lock":
+                if self._application_id != "org.nordos.toolkit-gallery":
+                    return failure("Session lock request not permitted.")
+
+                if self._execution is None:
+                    return failure("Resource execution unavailable.")
+
+                lock = getattr(self._user_api, "lock_session", None)
+
+                if not callable(lock) or not lock():
+                    return failure("Session lock service unavailable.")
+
+                return {
+                    "version": API_VERSION,
+                    "ok": True,
+                    "result": {"requested": True},
+                }
 
             if operation == "applications.discover":
                 if (

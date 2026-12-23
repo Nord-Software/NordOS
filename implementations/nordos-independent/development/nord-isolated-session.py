@@ -34,6 +34,8 @@ startup.add_argument("--no-gallery", action="store_true",
                      help="Launch the desktop without the Toolkit Gallery")
 startup.add_argument("--launch-application", metavar="ID",
                      help="Start a registered application through the User API in place of the gallery")
+parser.add_argument("--live-demo", action="store_true",
+                    help="Enable the gallery and lock channels on the disposable live ISO")
 parser.add_argument("--desktop-user", default="nordtest",
                     help="Account selected by the development session authority")
 parser.add_argument("--installation-admin", help="Separate PAM account for one request")
@@ -56,6 +58,11 @@ mode.add_argument(
     help="Test the protected library review with sample data and dummy digits only",
 )
 options = parser.parse_args()
+if options.live_demo and not (
+    options.no_gallery and options.exit_with_shell and options.desktop_user == "nordtest"
+    and {"nord.live", "nord.softglass-demo"} <= set(Path("/proc/cmdline").read_text().split())
+):
+    parser.error("The demo requires the disposable live boot and desktop-only startup")
 if options.dependency_preview and not options.no_gallery:
     parser.error("Use --no-gallery with the dependency preview")
 previewing = options.broker_preview or options.dependency_preview
@@ -111,6 +118,7 @@ if reviewing:
         desktop_groups.append(request_group)
 
 processes = []
+lock_thread = None
 
 
 def session_account(shell):
@@ -361,12 +369,132 @@ try:
 
     start_bus(desktop, desktop_env, ())
 
+    # These endpoints carry only single, fixed requests. Never give the
+    # Gallery a shell connection, an authorization endpoint or the seat.
+    def request_channel():
+        receiver, sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        receiver.shutdown(socket.SHUT_WR)
+        sender.shutdown(socket.SHUT_RD)
+        receiver.setblocking(False)
+        sender.setblocking(False)
+        return receiver, sender
+
+    if options.live_demo:
+        lock_rx, lock_tx = request_channel()
+        gallery_rx, gallery_tx = request_channel()
+        compositor_env["NORD_LIVE_LOCK_FD"] = str(lock_rx.fileno())
+        gallery = None
+
+    import struct
+    import threading
+
+    session_lock_rx = None
+    session_lock_tx = None
+
+    import re
+
+    authentication_enabled = False
+
+    try:
+        with Path("/etc/shadow").open() as shadow:
+            entries = [
+                line.rstrip("\n").split(":")
+                for line in shadow
+                if line.startswith(desktop.pw_name + ":")
+            ]
+
+        if len(entries) == 1 and len(entries[0]) == 9:
+            fields = entries[0]
+            today = int(time.time() // 86400)
+
+            changed = int(fields[2] or "-1")
+            maximum = int(fields[4] or "-1")
+            expires = int(fields[7] or "-1")
+
+            authentication_enabled = (
+                desktop.pw_uid > 0
+                and not options.live_demo
+                and bool(re.fullmatch(
+                    r"\$[^:$]+\$(?:[^:$]+\$)+[^:$]+",
+                    fields[1]
+                ))
+                and (expires < 0 or today < expires)
+                and changed != 0
+                and (
+                    maximum < 0
+                    or (changed > 0 and today < changed + maximum)
+                )
+            )
+
+    except (OSError, ValueError):
+        authentication_enabled = False
+
+    print(
+        "Session authentication: "
+        + ("enabled" if authentication_enabled else "unavailable"),
+        flush=True,
+    )
+
+    if authentication_enabled:
+        session_lock_rx, session_lock_tx = socket.socketpair(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
+        )
+        compositor_env["NORD_SESSION_LOCK_FD"] = str(
+            session_lock_rx.fileno()
+        )
+
+    auth_endpoint = None
+
+    if authentication_enabled:
+        # The root-owned launcher selects the authenticated account.
+        # Only the compositor inherits the authentication endpoint.
+        auth_broker, auth_endpoint = socket.socketpair(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
+        )
+
+        try:
+            authenticator = subprocess.Popen(
+                [
+                    "/usr/bin/python3", "-IB",
+                    "/usr/libexec/nord-session-authentication.py",
+                    str(desktop.pw_uid),
+                    str(auth_broker.fileno()),
+                ],
+                pass_fds=(auth_broker.fileno(),),
+                cwd="/",
+                env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                stdin=subprocess.DEVNULL,
+            )
+            processes.append(authenticator)
+        except BaseException:
+            if auth_endpoint is not None:
+                auth_endpoint.close()
+            raise
+        finally:
+            auth_broker.close()
+
+        compositor_env["NORD_SESSION_AUTH_FD"] = str(
+            auth_endpoint.fileno()
+        )
+        compositor_env["NORD_SESSION_ACCOUNT"] = desktop.pw_name
+
     with tempfile.TemporaryFile(dir=base) as ready:
         server, client = socket.socketpair()
 
         try:
             arguments = []
-            inherited = [ready.fileno(), server.fileno()]
+            inherited = [
+                ready.fileno(),
+                server.fileno(),
+            ]
+            if auth_endpoint is not None:
+                inherited.append(auth_endpoint.fileno())
+
+            if session_lock_rx is not None:
+                inherited.append(session_lock_rx.fileno())
+
+            if options.live_demo:
+                inherited.append(lock_rx.fileno())
             if previewing or reviewing:
                 broker, endpoint = socket.socketpair(
                     socket.AF_UNIX, socket.SOCK_SEQPACKET
@@ -393,6 +521,14 @@ try:
                 pass_fds=tuple(inherited),
             )
 
+            if auth_endpoint is not None:
+                auth_endpoint.close()
+
+            if session_lock_rx is not None:
+                session_lock_rx.close()
+
+            if options.live_demo:
+                lock_rx.close()
             server.close()
             if endpoint is not None:
                 endpoint.close()
@@ -454,15 +590,166 @@ try:
                 timeout=20,
             )
 
+            if session_lock_tx is not None:
+                lock_root = Path("/run/nord-session-lock")
+                lock_directory = lock_root / str(desktop.pw_uid)
+
+                for directory in (lock_root, lock_directory):
+                    directory.mkdir(mode=0o755, exist_ok=True)
+                    info = directory.lstat()
+
+                    if (
+                        not stat.S_ISDIR(info.st_mode)
+                        or info.st_uid != 0
+                        or info.st_mode & 0o022
+                    ):
+                        raise RuntimeError("Unsafe session lock directory")
+
+                import fcntl
+
+                lock_guard = os.open(
+                    lock_directory / "service.lock",
+                    os.O_CREAT | os.O_RDWR
+                    | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    0o600,
+                )
+
+                info = os.fstat(lock_guard)
+
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != 0
+                    or info.st_mode & 0o077
+                    or info.st_nlink != 1
+                ):
+                    os.close(lock_guard)
+                    raise RuntimeError("Unsafe session lock guard")
+
+                try:
+                    fcntl.flock(
+                        lock_guard,
+                        fcntl.LOCK_EX | fcntl.LOCK_NB
+                    )
+                except OSError:
+                    os.close(lock_guard)
+                    raise
+
+                lock_path = lock_directory / "request.sock"
+
+                # Recover a stale endpoint without replacing a live service.
+                if lock_path.exists() or lock_path.is_symlink():
+                    info = lock_path.lstat()
+
+                    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0:
+                        raise RuntimeError("Unsafe session lock endpoint")
+
+                    with socket.socket(
+                        socket.AF_UNIX, socket.SOCK_SEQPACKET
+                    ) as probe:
+                        probe.settimeout(1.0)
+
+                        try:
+                            probe.connect(str(lock_path))
+                        except ConnectionRefusedError:
+                            lock_path.unlink()
+                        else:
+                            raise RuntimeError(
+                                "Session lock service already running"
+                            )
+
+                lock_listener = socket.socket(
+                    socket.AF_UNIX, socket.SOCK_SEQPACKET
+                )
+                lock_listener.bind(str(lock_path))
+                os.chown(lock_path, 0, desktop.pw_gid)
+                os.chmod(lock_path, 0o660)
+                lock_listener.listen(4)
+                lock_listener.settimeout(1.0)
+                session_lock_tx.settimeout(2.0)
+
+                def serve_session_lock():
+                    try:
+                        while compositor.poll() is None:
+                            try:
+                                connection, _ = lock_listener.accept()
+                            except socket.timeout:
+                                continue
+
+                            with connection:
+                                connection.settimeout(1.0)
+
+                                try:
+                                    credentials = connection.getsockopt(
+                                        socket.SOL_SOCKET,
+                                        socket.SO_PEERCRED,
+                                        struct.calcsize("3i")
+                                    )
+                                    _, uid, _ = struct.unpack(
+                                        "3i", credentials
+                                    )
+
+                                    if uid != desktop.pw_uid:
+                                        continue
+
+                                    message, _, flags, _ = (
+                                        connection.recvmsg(16)
+                                    )
+
+                                    if (
+                                        flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+                                        or message != b"LOCK"
+                                    ):
+                                        continue
+
+                                except OSError:
+                                    continue
+
+                                try:
+                                    session_lock_tx.sendall(b"LOCK")
+                                    reply = session_lock_tx.recv(16)
+                                except OSError:
+                                    return
+
+                                try:
+                                    connection.sendall(
+                                        b"OK" if reply == b"OK" else b"NO"
+                                    )
+                                except OSError:
+                                    pass
+
+                    finally:
+                        lock_listener.close()
+                        session_lock_tx.close()
+                        try:
+                            lock_path.unlink(missing_ok=True)
+                        finally:
+                            os.close(lock_guard)
+
+                lock_thread = threading.Thread(
+                    target=serve_session_lock,
+                    name="nord-session-lock",
+                    daemon=False
+                )
+                lock_thread.start()
+
+            shell_env = desktop_env.copy()
+            shell_fds = [client.fileno()]
+            if options.live_demo:
+                shell_env["NORD_LIVE_GALLERY_FD"] = str(gallery_tx.fileno())
+                shell_fds.append(gallery_tx.fileno())
             shell = launch(
                 [SHELL, str(client.fileno())],
                 desktop,
-                desktop_env,
+                shell_env,
                 desktop_groups,
-                pass_fds=(client.fileno(),),
+                pass_fds=tuple(shell_fds),
             )
+            if options.live_demo:
+                gallery_tx.close()
 
         finally:
+            if auth_endpoint is not None:
+                auth_endpoint.close()
             server.close()
             client.close()
 
@@ -540,7 +827,23 @@ try:
                 result = shell.poll()
                 if result is not None:
                     raise SystemExit(result)
-                time.sleep(0.2)
+                if options.live_demo:
+                    if gallery is not None and gallery.poll() is not None:
+                        processes.remove(gallery)
+                        gallery = None
+                    if select.select([gallery_rx], [], [], 0.2)[0]:
+                        request = gallery_rx.recv(2)
+                        if not request:
+                            raise SystemExit(shell.wait(timeout=5))
+                        if request == b"G" and gallery is None:
+                            gallery = launch(
+                                [GALLERY], desktop,
+                                dict(desktop_env, NORD_LIVE_LOCK_FD=str(lock_tx.fileno())),
+                                pass_fds=(lock_tx.fileno(),),
+                            )
+                            print(f"Gallery PID={gallery.pid} UID={desktop.pw_uid}", flush=True)
+                else:
+                    time.sleep(0.2)
 
         raise SystemExit(compositor.wait())
 
@@ -559,5 +862,8 @@ finally:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+    if lock_thread is not None:
+        lock_thread.join()
 
     shutil.rmtree(base)

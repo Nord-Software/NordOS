@@ -58,3 +58,22 @@ install(TARGETS nord-admin-authenticate-fd
     RUNTIME DESTINATION bin
     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
 )
+
+# Desktop session authentication is independent of administrator approval.
+add_executable(nord-session-authenticate-fd
+    session_auth.c
+    session_authenticate_fd.c
+)
+
+target_link_libraries(nord-session-authenticate-fd PRIVATE
+    ${PAM_LIBRARY}
+)
+
+target_compile_options(nord-session-authenticate-fd PRIVATE
+    -Wall -Wextra -Wpedantic
+)
+
+install(TARGETS nord-session-authenticate-fd
+    RUNTIME DESTINATION bin
+    PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+)

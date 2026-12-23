@@ -42,7 +42,7 @@ fi
 cmake -G Ninja -S "$os/system/authorization" -B "$work/authorization" \
     -U'CMAKE_*_FLAGS*' -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN_FILE" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build "$work/authorization" --parallel "$jobs" --target nord-admin-authenticate-fd
+cmake --build "$work/authorization" --parallel "$jobs" --target nord-admin-authenticate-fd nord-session-authenticate-fd
 
 # Build the protected User API permission dialog against
 # the same Toolkit SDK as the desktop.
@@ -73,6 +73,15 @@ install -Dm755 "${NORD_BUILT_COMPOSITOR:-$work/compositor/nord-wayland}" "$tree/
 )
 install -Dm700 "$work/authorization/nord-admin-authenticate-fd" \
     "$tree/usr/bin/nord-admin-authenticate-fd"
+install -Dm700 "$work/authorization/nord-session-authenticate-fd" \
+    "$tree/usr/bin/nord-session-authenticate-fd"
+
+install -Dm644 "$os/system/authorization/pam/nord-session-authentication" \
+    "$tree/etc/pam.d/nord-session-authentication"
+
+install -Dm700 "$here/nord-session-authentication.py" \
+    "$tree/usr/libexec/nord-session-authentication.py"
+
 install -Dm755 "$here/nord-isolated-session.py" "$tree/usr/libexec/nord-isolated-session.py"
 install -Dm644 -t "$system/Services/Heimdall" \
     "$projects/NordHeimdall"/{heimdall,installation_requests,request_review,system_installation}.py

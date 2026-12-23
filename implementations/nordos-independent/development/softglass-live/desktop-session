@@ -1,0 +1,23 @@
+#!/bin/sh
+# Installed only into the disposable live root. The two Btrfs volumes were
+# restored into RAM by the initramfs and mounted by the normal guest boot.
+set -eu
+grep -qw nord.softglass-demo /proc/cmdline
+grep -qw nord.live /proc/cmdline
+grep -q ' /ApplicationSpace btrfs ' /proc/mounts
+grep -q ' /UserSpace btrfs ' /proc/mounts
+source=/usr/share/nord-live
+system=/ApplicationSpace/NordOS/System
+art=$system/Resources/Wallpapers/SoftGlass
+install -d -m755 "$art"
+install -m644 "$source"/*.png "$art/"
+install -m755 "$source/nord-shell" "$system/Services/NordShell/nord-shell"
+install -m755 "$source/nord-toolkit-gallery" /ApplicationSpace/NordOS/Applications/NordToolkitGallery/nord-toolkit-gallery
+config=/var/lib/nord-compositor/.config
+install -d -m700 -o nord-compositor -g "$(id -gn nord-compositor)" "$config" "$config/nordos"
+install -m600 -o nord-compositor -g "$(id -gn nord-compositor)" "$source/appearance.conf" "$config/nordos/appearance.conf"
+install -d -m700 -o nord-compositor -g "$(id -gn nord-compositor)" "$config/cutefish"
+printf '[Keyboard]\nshortcutConvention=pc\n' > "$config/cutefish/compositor.conf"
+chown "nord-compositor:$(id -gn nord-compositor)" "$config/cutefish/compositor.conf"
+echo "SoftGlass live | Starting Nord Guest"
+exec python3 -IB /usr/libexec/nord-isolated-session.py --desktop-user nordtest --exit-with-shell --no-gallery --live-demo

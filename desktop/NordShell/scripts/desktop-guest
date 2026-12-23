@@ -47,10 +47,87 @@ if [ -f nord-heimdall-install.socket ]; then
     systemctl is-enabled --quiet nord-heimdall-install.socket
     systemctl is-active --quiet nord-heimdall-install.socket
 fi
+# Install the shared SoftGlass desktop resources.
+art=/ApplicationSpace/NordOS/System/Resources/Wallpapers/SoftGlass
+install -d -m755 "$art"
+install -m644 softglass-assets/*.png "$art/"
+test -s "$art/mountain.png"
+echo "PASS: Shared SoftGlass wallpaper resources installed"
+
+config=/var/lib/nord-compositor/.config
+group="$(id -gn nord-compositor)"
+install -d -m700 -o nord-compositor -g "$group" \
+    "$config" "$config/nordos"
+
+if [ ! -e "$config/nordos/appearance.conf" ] && \
+   [ ! -L "$config/nordos/appearance.conf" ]; then
+    install -m600 -o nord-compositor -g "$group" \
+        softglass-appearance.conf "$config/nordos/appearance.conf"
+    echo "PASS: Default SoftGlass appearance initialized"
+else
+    echo "PASS: Existing appearance preserved"
+fi
+
+
 cp compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
 cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
-cp toolkit/examples/nord-toolkit-gallery /ApplicationSpace/NordOS/Applications/NordToolkitGallery/
+# Install Gallery as a discoverable native application.
+gallery=/ApplicationSpace/NordOS/Applications/org.nordos.toolkit-gallery.app
+
+install -d -m755 "$gallery/Contents/MacOS"
+install -m755 toolkit/examples/nord-toolkit-gallery "$gallery/Contents/MacOS/launch"
+
+python3 -IB - <<'GALLERY'
+import plistlib
+from pathlib import Path
+
+identifier = "org.nordos.toolkit-gallery"
+payload = Path("/ApplicationSpace/NordOS/Applications") / (identifier + ".app")
+
+manifest = {
+    "CFBundleDisplayName": "Nord Toolkit Gallery",
+    "CFBundleIdentifier": identifier,
+    "CFBundlePackageType": "APPL",
+    "CFBundleExecutable": "launch",
+    "TypewriterID": identifier,
+    "TypewriterExecution": {
+        "environment": "nordos",
+        "architecture": "amd64",
+    },
+    "NordOSPayload": str(payload),
+    "NordDesktopId": identifier,
+    "NordOSRuntimeProfile": "isolated-graphical-v1",
+    "NordApplicationIcon": "applications-development",
+}
+
+path = payload / "Contents/Info.plist"
+path.write_bytes(plistlib.dumps(manifest))
+path.chmod(0o644)
+GALLERY
+
+# Retain the existing session-test entry point during migration.
+install -d -m755 /ApplicationSpace/NordOS/Applications/NordToolkitGallery
+install -m755 "$gallery/Contents/MacOS/launch" \
+    /ApplicationSpace/NordOS/Applications/NordToolkitGallery/nord-toolkit-gallery
+
+su -s /bin/sh nordtest -c 'python3 -IB -' <<'GALLERY'
+import sys
+
+libraries = "/ApplicationSpace/NordOS/System/Libraries"
+sys.path[:0] = [libraries + "/user-api", libraries + "/kernel-api"]
+
+from nord_user_api.api import UserAPI
+from nord_user_api.discovery import provision
+
+api = UserAPI()
+identifier = "org.nordos.toolkit-gallery"
+
+assert identifier in api.installed_applications()
+provision(api)
+print("PASS: Gallery registered through User API")
+GALLERY
+
 su -s /bin/sh nordtest -c /run/nord-preview/application-catalog-test
 su -s /bin/sh nordtest -c /run/nord-preview/dock-group-test
 

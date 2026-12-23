@@ -58,6 +58,16 @@ public:
 
     bool requestLock();
 
+    void setLockAuthenticationAvailable(bool available)
+    {
+        m_lockAuthenticationAvailable = available;
+    }
+
+    void requireLockAuthentication(bool required)
+    {
+        m_requireLockAuthentication = required;
+    }
+
     bool beginAuthorization(bool preview);
     bool endAuthorization();
     bool authorizing() const
@@ -137,6 +147,8 @@ private:
 
     mutable AuthorizationInput m_authorizationInput;
     input::EventSink *m_authInput = nullptr;
+    bool m_requireLockAuthentication = false;
+    bool m_lockAuthenticationAvailable = false;
     SecureContainer *m_secure = nullptr;
     Delegate *m_delegate = nullptr;
     std::vector<SessionObserver *> m_observers;
