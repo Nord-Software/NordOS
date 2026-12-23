@@ -1,0 +1,88 @@
+name: Synchronize Nord dependencies
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nord-dependency-sync
+  cancel-in-progress: false
+
+jobs:
+  synchronize:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out NordOS
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Update Toolkit revision
+        id: update
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          lock = Path(
+              "implementations/nordos-independent/forge/desktop.lock.json"
+          )
+          pins = json.loads(lock.read_text())
+
+          revision = subprocess.check_output([
+              "git", "ls-remote", "--exit-code",
+              "https://github.com/Nord-Software/NordToolkit.git",
+              "refs/heads/main"
+          ], text=True).split()[0]
+
+          if pins["NordToolkit"] != revision:
+              print(f'NordToolkit: {pins["NordToolkit"]} -> {revision}')
+              pins["NordToolkit"] = revision
+              lock.write_text(json.dumps(pins, indent=2) + "\n")
+          else:
+              print("NordToolkit is already synchronized")
+          PY
+
+          git diff --check
+          git diff
+
+      - name: Create integration pull request
+        env:
+          GH_TOKEN: ${{ secrets.NORD_AUTOMATION_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+
+          if git diff --quiet; then
+              exit 0
+          fi
+
+          test -n "$GH_TOKEN"
+          gh auth setup-git
+
+          git config user.name "Nord Software Automation"
+          git config user.email "nord-automation@users.noreply.github.com"
+
+          branch="automation/nordtoolkit-update"
+
+          if [[ -n "$(git ls-remote --heads origin "$branch")" ]]; then
+              echo "An integration update is already in progress."
+              exit 0
+          fi
+
+          git switch -c "$branch"
+          git add implementations/nordos-independent/forge/desktop.lock.json
+          git commit -m "Update NordToolkit dependency"
+          git push origin "$branch"
+
+          gh pr create \
+              --base main \
+              --head "$branch" \
+              --title "Synchronize NordToolkit dependency" \
+              --body "Automated update to the latest NordToolkit main revision."
