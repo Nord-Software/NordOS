@@ -31,32 +31,6 @@ if (request["uid"] != user.pw_uid or request["state"] != "pending"
 print("PASS: Heimdall queued an unapproved desktop request", flush=True)
 PY
 fi
-# A persistent desktop requires an authenticated account.
-# Forge smoke sessions run only in disposable snapshots.
-if ! grep -Fqw nord.forge-smoke /proc/cmdline; then
-    if ! python3 -IB - <<'AUTH'
-from pathlib import Path
-import re
-
-entries = [
-    line.split(":")
-    for line in Path("/etc/shadow").read_text().splitlines()
-    if line.startswith("nordtest:")
-]
-
-raise SystemExit(
-    0 if len(entries) == 1
-    and re.fullmatch(r"\\$[^:$]+\\$(?:[^:$]+\\$)+[^:$]+", entries[0][1])
-    else 1
-)
-AUTH
-    then
-        echo "NordOS requires an account password before desktop startup."
-        echo "Configure the nordtest password from the recovery console."
-        exit 1
-    fi
-fi
-
 set -- --desktop-user nordtest --exit-with-shell
 if ! grep -qw nord.gallery /proc/cmdline; then set -- "$@" --no-gallery; fi
 exec python3 -I /usr/libexec/nord-isolated-session.py "$@"

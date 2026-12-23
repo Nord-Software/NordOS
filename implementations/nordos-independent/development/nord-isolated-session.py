@@ -429,6 +429,15 @@ try:
     except (OSError, ValueError):
         authentication_enabled = False
 
+    if (
+        not authentication_enabled
+        and not options.live_demo
+        and "nord.forge-smoke" not in Path("/proc/cmdline").read_text().split()
+    ):
+        raise SystemExit(
+            "NordOS requires a valid account password before desktop startup."
+        )
+
     print(
         "Session authentication: "
         + ("enabled" if authentication_enabled else "unavailable"),
