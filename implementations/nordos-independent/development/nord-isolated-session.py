@@ -118,6 +118,7 @@ if reviewing:
         desktop_groups.append(request_group)
 
 processes = []
+lock_thread = None
 
 
 def session_account(shell):
@@ -390,7 +391,51 @@ try:
     session_lock_rx = None
     session_lock_tx = None
 
-    if "nord.session-authentication" in Path("/proc/cmdline").read_text().split():
+    import re
+
+    authentication_enabled = False
+
+    try:
+        with Path("/etc/shadow").open() as shadow:
+            entries = [
+                line.rstrip("\n").split(":")
+                for line in shadow
+                if line.startswith(desktop.pw_name + ":")
+            ]
+
+        if len(entries) == 1 and len(entries[0]) == 9:
+            fields = entries[0]
+            today = int(time.time() // 86400)
+
+            changed = int(fields[2] or "-1")
+            maximum = int(fields[4] or "-1")
+            expires = int(fields[7] or "-1")
+
+            authentication_enabled = (
+                desktop.pw_uid > 0
+                and not options.live_demo
+                and bool(re.fullmatch(
+                    r"\$[^:$]+\$(?:[^:$]+\$)+[^:$]+",
+                    fields[1]
+                ))
+                and (expires < 0 or today < expires)
+                and changed != 0
+                and (
+                    maximum < 0
+                    or (changed > 0 and today < changed + maximum)
+                )
+            )
+
+    except (OSError, ValueError):
+        authentication_enabled = False
+
+    print(
+        "Session authentication: "
+        + ("enabled" if authentication_enabled else "unavailable"),
+        flush=True,
+    )
+
+    if authentication_enabled:
         session_lock_rx, session_lock_tx = socket.socketpair(
             socket.AF_UNIX, socket.SOCK_SEQPACKET
         )
@@ -398,36 +443,40 @@ try:
             session_lock_rx.fileno()
         )
 
-    # The root-owned launcher selects the authenticated account.
-    # Only the compositor inherits the authentication endpoint.
-    auth_broker, auth_endpoint = socket.socketpair(
-        socket.AF_UNIX, socket.SOCK_SEQPACKET
-    )
+    auth_endpoint = None
 
-    try:
-        authenticator = subprocess.Popen(
-            [
-                "/usr/bin/python3", "-IB",
-                "/usr/libexec/nord-session-authentication.py",
-                str(desktop.pw_uid),
-                str(auth_broker.fileno()),
-            ],
-            pass_fds=(auth_broker.fileno(),),
-            cwd="/",
-            env={"PATH": "/usr/bin:/bin", "LANG": "C"},
-            stdin=subprocess.DEVNULL,
+    if authentication_enabled:
+        # The root-owned launcher selects the authenticated account.
+        # Only the compositor inherits the authentication endpoint.
+        auth_broker, auth_endpoint = socket.socketpair(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
         )
-        processes.append(authenticator)
-    except BaseException:
-        auth_endpoint.close()
-        raise
-    finally:
-        auth_broker.close()
 
-    compositor_env["NORD_SESSION_AUTH_FD"] = str(
-        auth_endpoint.fileno()
-    )
-    compositor_env["NORD_SESSION_ACCOUNT"] = desktop.pw_name
+        try:
+            authenticator = subprocess.Popen(
+                [
+                    "/usr/bin/python3", "-IB",
+                    "/usr/libexec/nord-session-authentication.py",
+                    str(desktop.pw_uid),
+                    str(auth_broker.fileno()),
+                ],
+                pass_fds=(auth_broker.fileno(),),
+                cwd="/",
+                env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                stdin=subprocess.DEVNULL,
+            )
+            processes.append(authenticator)
+        except BaseException:
+            if auth_endpoint is not None:
+                auth_endpoint.close()
+            raise
+        finally:
+            auth_broker.close()
+
+        compositor_env["NORD_SESSION_AUTH_FD"] = str(
+            auth_endpoint.fileno()
+        )
+        compositor_env["NORD_SESSION_ACCOUNT"] = desktop.pw_name
 
     with tempfile.TemporaryFile(dir=base) as ready:
         server, client = socket.socketpair()
@@ -437,8 +486,10 @@ try:
             inherited = [
                 ready.fileno(),
                 server.fileno(),
-                auth_endpoint.fileno(),
             ]
+            if auth_endpoint is not None:
+                inherited.append(auth_endpoint.fileno())
+
             if session_lock_rx is not None:
                 inherited.append(session_lock_rx.fileno())
 
@@ -470,7 +521,8 @@ try:
                 pass_fds=tuple(inherited),
             )
 
-            auth_endpoint.close()
+            if auth_endpoint is not None:
+                auth_endpoint.close()
 
             if session_lock_rx is not None:
                 session_lock_rx.close()
@@ -673,11 +725,12 @@ try:
                         finally:
                             os.close(lock_guard)
 
-                threading.Thread(
+                lock_thread = threading.Thread(
                     target=serve_session_lock,
                     name="nord-session-lock",
-                    daemon=True
-                ).start()
+                    daemon=False
+                )
+                lock_thread.start()
 
             shell_env = desktop_env.copy()
             shell_fds = [client.fileno()]
@@ -695,7 +748,8 @@ try:
                 gallery_tx.close()
 
         finally:
-            auth_endpoint.close()
+            if auth_endpoint is not None:
+                auth_endpoint.close()
             server.close()
             client.close()
 
@@ -808,5 +862,8 @@ finally:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+    if lock_thread is not None:
+        lock_thread.join()
 
     shutil.rmtree(base)

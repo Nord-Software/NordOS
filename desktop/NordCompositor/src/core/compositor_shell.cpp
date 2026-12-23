@@ -1103,6 +1103,7 @@ bool CompositorShell::initDrm()
         const auto &driver = m_backend->renderer()->glesRenderer();
         const bool accelerated = driver.find("softpipe") == std::string::npos
                 && driver.find("llvmpipe") == std::string::npos;
+        m_sessionController.requireLockAuthentication(true);
         m_liveLock = session::installLiveLock(m_sessionController, *m_seat.xkbTracker(),
                                               *mainLoop(), accelerated);
     }

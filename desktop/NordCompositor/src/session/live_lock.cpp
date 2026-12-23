@@ -284,6 +284,7 @@ public:
 
         m_session.addObserver(this);
         m_session.setAuthInput(this);
+        m_session.setLockAuthenticationAvailable(true);
         if (const char* value = std::getenv("NORD_SESSION_LOCK_FD")) {
             const std::string_view number(value);
             int candidate = -1;
@@ -371,6 +372,7 @@ public:
                 reset();
 
                 if (!approved && !denied && !discarded) {
+                    m_session.setLockAuthenticationAvailable(false);
                     m_loop.unwatch(std::exchange(m_watch, 0));
                     close(std::exchange(m_fd, -1));
                 }
@@ -414,6 +416,7 @@ public:
             close(m_lockFd);
 
         m_session.removeObserver(this);
+        m_session.setLockAuthenticationAvailable(false);
         m_session.setAuthInput(nullptr);
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -669,16 +672,6 @@ std::unique_ptr<SessionObserver> installLiveLock(SessionController &session,
         return {};
 
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0)
-        return {};
-
-    // Explicit opt-in during authentication validation.
-    std::ifstream cmdline("/proc/cmdline");
-    bool enabled = false;
-
-    for (std::string word; cmdline >> word;)
-        enabled |= word == "nord.session-authentication";
-
-    if (!enabled)
         return {};
 
     return std::make_unique<LiveLock>(

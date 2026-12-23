@@ -48,11 +48,6 @@ class UserAPI:
         import struct
 
         try:
-            if "nord.session-authentication" not in (
-                Path("/proc/cmdline").read_text().split()
-            ):
-                return False
-
             endpoint = Path(
                 "/run/nord-session-lock"
             ) / str(os.getuid()) / "request.sock"
