@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble a live ISO from a fresh, never-used Forge desktop with both Btrfs volumes."""
 import errno
+import time
 import hashlib
 import os
 from pathlib import Path
@@ -44,17 +45,6 @@ def install_demo():
         if not re.search(r'\bSize:\s+'+str(payload.stat().st_size)+r'\b', debug('stat '+dest)):
             raise RuntimeError('Size mismatch for '+dest)
 
-    live='/usr/share/nord-live/'
-    debug('mkdir '+live.rstrip('/'), True)
-    put(BUILD/'cbuild/nord-wayland','/usr/bin/nord-wayland','0755',True)
-    put(HERE.parent/'nord-isolated-session.py','/usr/libexec/nord-isolated-session.py','0755',True)
-    put(HERE/'desktop-session','/usr/libexec/nord-development-desktop','0700',True)
-    put(BUILD/'shell/nord-shell',live+'nord-shell','0755')
-    put(BUILD/'gallery/nord-toolkit-gallery',live+'nord-toolkit-gallery','0755')
-    for name in ['lock.conf','appearance.conf']:
-        put(HERE/name,live+name)
-    for name in ['mountain']+list('01234567'):
-        put(BUILD/'landscape'/(name+'.png'),live+name+'.png')
     passwd = debug('cat /etc/passwd')
     accounts = [row.split(':')[0] for row in passwd.splitlines()
                 if 1000 <= int(row.split(':')[2]) < 60000]
@@ -76,6 +66,16 @@ def sanitize():
         if fields[0]=='root':
             fields[1]='!'
             lines[index]=':'.join(fields)
+        elif fields[0]=='nordtest':
+            if fields[1] and not fields[1].startswith(('!', '*')):
+                raise ValueError('Source guest already has a password')
+            fields[1] = subprocess.check_output(
+                ['openssl', 'passwd', '-6', '-stdin'],
+                input='password' + chr(10), text=True
+            ).strip()
+            fields[2] = str(int(time.time() // 86400))
+            fields[3:8] = ['0', '99999', '7', '', '']
+            lines[index] = ':'.join(fields)
         elif not fields[1].startswith(('!','*')):
             raise ValueError('Unexpected unlocked account: '+fields[0])
     (stage/'locked').write_text(''.join(lines))
@@ -85,7 +85,7 @@ def sanitize():
     debug('set_inode_field /etc/shadow uid 0',True)
     debug('set_inode_field /etc/shadow gid 0',True)
     if debug("cat /etc/shadow")!=''.join(lines):
-        raise ValueError("Could not lock interactive logins")
+        raise ValueError("Could not provision live account credentials")
     identifier=debug('cat /etc/machine-id').strip()
     if not re.fullmatch('[a-f0-9]{32}',identifier):
         raise ValueError("Unexpected machine ID")
@@ -155,7 +155,7 @@ with tempfile.TemporaryDirectory(dir=P) as tmp:
     run('bash','-euo','pipefail','-c','find . -print0 | LC_ALL=C sort -z | cpio --null --reproducible -o -H newc --owner=0:0 | zstd -q -8 -T4 -o "$1"','pack',iso/'boot/nord-live.zst',cwd=init)
     shutil.copyfile(VM/'kernel',iso/'boot/nord-kernel')
     shutil.copyfile(HERE/'grub.cfg',iso/'boot/grub/grub.cfg')
-    (iso/'README.txt').write_text('NordOS Independent Developer Preview | x86-64 | '+debug('cat /usr/lib/os-release').splitlines()[0]+'\nBase '+revision+' + SoftGlass Live preview\nUse QEMU with VirtIO VGA, 4 GiB RAM, and 4 virtual CPUs. Boot from CD.\nOpen Toolkit Gallery from the Dock and select Wallpaper. Unlock Nord Guest with password. This live session resets on reboot.\nNo installation or virtual hard drive is needed.\n')
+    (iso/'README.txt').write_text('NordOS Independent Developer Preview | x86-64 | '+debug('cat /usr/lib/os-release').splitlines()[0]+'\nBase '+revision+' + SoftGlass Live preview\nUse QEMU with VirtIO VGA, 4 GiB RAM, and 4 virtual CPUs. Boot from CD.\nOpen Nord Toolkit Gallery from Applications and select Motion. Unlock Nord Guest with password. This live session resets on reboot.\nNo installation or virtual hard drive is needed.\n')
     run("grub2-mkrescue","-o",stage/"live.iso",iso,"-volid","NORDOS_LIVE")
     os.replace(stage/'live.iso',ISO)
 with ISO.open('rb') as f: print(hashlib.file_digest(f,"sha256").hexdigest(),ISO)
