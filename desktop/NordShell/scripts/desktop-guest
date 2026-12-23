@@ -25,6 +25,9 @@ if [ -f install-isolated-session ]; then
     /bin/sh ./install-isolated-session
     install -d -m755 /ApplicationSpace/NordOS/System/Services/NordShell \
         /ApplicationSpace/NordOS/Applications/NordToolkitGallery
+    # Normalize public SDK resources before merging them into the system.
+    find share -type d -exec chmod 0755 {} +
+    find share -type f -exec chmod 0644 {} +
     cp -a share/. /usr/share/
     cp -a libnord-toolkit*.so.1 /usr/lib/
     echo "PASS: Fresh desktop provisioned"
@@ -69,9 +72,9 @@ else
 fi
 
 
-cp compositor/nord-wayland /usr/bin/nord-wayland
+install -m755 compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
-cp nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+install -m755 nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
 # Install Gallery as a discoverable native application.
 gallery=/ApplicationSpace/NordOS/Applications/org.nordos.toolkit-gallery.app
 
