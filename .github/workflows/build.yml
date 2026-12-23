@@ -55,7 +55,9 @@ jobs:
           persist-credentials: false
 
       - name: Test Forge synchronization and recovery
-        run: python3 src/NordOS/implementations/nordos-independent/tests/test_forge.py
+        run: |
+          python3 src/NordOS/implementations/nordos-independent/tests/test_forge.py
+          python3 src/NordOS/implementations/nordos-independent/tests/test_softglass_live.py
 
       - name: Read desktop revisions
         id: desktop

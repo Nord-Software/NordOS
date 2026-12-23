@@ -59,3 +59,6 @@ __pycache__/
 *.py[cod]
 
 !/implementations/nordos-independent/forge/build-appspace-kernel
+
+# Checked-in entry point for the disposable SoftGlass live preview.
+!/implementations/nordos-independent/development/softglass-live/build-live

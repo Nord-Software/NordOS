@@ -1,10 +1,10 @@
 # Building the SoftGlass Live preview
 
-The [release](https://github.com/serjykalstryke/NordOS/releases/tag/softglass-live-2026.12) contains a bootable x86-64 ISO, a QEMU launcher, a recording and a separate source archive. For VM instructions see [README.md](README.md).
+The [release](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12) contains a bootable x86-64 ISO, a QEMU launcher, a recording and a separate source archive. For VM instructions see [README.md](README.md).
 
 ## Inputs
 
-The December 2026 build used Buildroot 2026.11, Linux 6.18.67, the NordOS foundation at `65f39e7a47944361858da23e9b03c98ee4b2c082`, and a fresh Forge desktop at `a09935c99ec92d8f1d967cbabf56228718c964fd`. The release tag carries the live session changes. The [Forge lock](../../forge/desktop.lock.json) pins the external dependencies, including [Thor](https://github.com/serjykalstryke/NordThor), [Heimdall](https://github.com/serjykalstryke/NordHeimdall), Skia and Nord Toolkit.
+The original December 2026 preview used Buildroot 2026.11, Linux 6.18.67, the NordOS foundation at `65f39e7a47944361858da23e9b03c98ee4b2c082`, and a fresh Forge desktop at `a09935c99ec92d8f1d967cbabf56228718c964fd`. These are historical preview inputs, not the pins for a new build. For a new image, start from the desired clean NordOS checkout and use its current desktop lock. The [Forge lock](../../forge/desktop.lock.json) pins the external dependencies, including [Thor](https://github.com/Nord-Software/NordThor), [Heimdall](https://github.com/Nord-Software/NordHeimdall), Skia and Nord Toolkit.
 
 Use an isolated Forge workspace. Follow the [foundation guide](../../../../docs/DEVELOPMENT.md#fresh-foundation-desktop) to build the foundation, then deploy a fresh desktop with both Btrfs spaces. Leave the VM unbooted after staging. Only package a clean disposable VM. Personal files and deleted data can remain in the disk extents of a used VM.
 
@@ -17,20 +17,18 @@ Here `foundation` is the absolute path printed by `./forge foundation`. Keep the
 
 ## Live build
 
-Run the following from the root of the release checkout. The example assumes the pinned NordToolkit repository is a sibling of NordOS. It applies the Gallery patch to a temporary copy so the Forge checkout stays at the locked revision.
+Run from the root of the clean release checkout. The NordToolkit Gallery is now integrated upstream; do not apply the historical Gallery patch or pin its old revision. Use the clean Toolkit checkout matching the desktop lock and the fresh VM's build record. By default the Toolkit checkout is a sibling of NordOS; set `TOOLKIT_SOURCE` to its absolute path if necessary.
 
 ```bash
 set -euo pipefail
 live="$PWD/implementations/nordos-independent/development/softglass-live"
 work="$(mktemp -d)"
-mkdir "$work/gallery-source"
-git -C ../NordToolkit archive 42846d68bfcb016de3aef309a497b2673bce506c |
-    tar -x -C "$work/gallery-source"
-(cd "$work/gallery-source" && git apply "$live/NordToolkit-Gallery.patch")
-TOOLKIT_SOURCE="$work/gallery-source" "$live/build-live" \
-    "$NORD_VM_ROOT/current" "$work/dist" "$work/build"
+"$live/build-live" --check "$NORD_VM_ROOT/current" "$work/dist" "$work/build"
+"$live/build-live" "$NORD_VM_ROOT/current" "$work/dist" "$work/build"
 (cd "$work/dist" && sha256sum -c *.sha256)
 ```
+
+The preflight checks the recorded foundation manifest, clean source revisions, Toolkit lock and matching Forge SDK, without creating a build or ISO. The normal invocation builds the demo-specific compositor, Shell and current Gallery, generates the shared SoftGlass artwork, and assembles the read-only live image from the staged disks. Use a new output directory and a private build directory. The SDK defaults to the foundation-specific Forge cache under `NORD_BUILD_ROOT`; for a custom cache set `NORD_FORGE_ROOT` explicitly.
 
 The host needs the Forge prerequisites, CMake, Ninja, a C++20 compiler, Mesa EGL and GLES, ImageMagick, QEMU image tools, e2fsprogs, cpio, Zstandard, GRUB rescue tools and xorriso. The build scripts use the Fedora command names `magick` and `grub2-mkrescue`. Generated filesystem identifiers and timestamps can change the checksum across builds.
 
