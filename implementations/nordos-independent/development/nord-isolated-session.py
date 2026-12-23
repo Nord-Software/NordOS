@@ -384,12 +384,64 @@ try:
         compositor_env["NORD_LIVE_LOCK_FD"] = str(lock_rx.fileno())
         gallery = None
 
+    import struct
+    import threading
+
+    session_lock_rx = None
+    session_lock_tx = None
+
+    if "nord.session-authentication" in Path("/proc/cmdline").read_text().split():
+        session_lock_rx, session_lock_tx = socket.socketpair(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
+        )
+        compositor_env["NORD_SESSION_LOCK_FD"] = str(
+            session_lock_rx.fileno()
+        )
+
+    # The root-owned launcher selects the authenticated account.
+    # Only the compositor inherits the authentication endpoint.
+    auth_broker, auth_endpoint = socket.socketpair(
+        socket.AF_UNIX, socket.SOCK_SEQPACKET
+    )
+
+    try:
+        authenticator = subprocess.Popen(
+            [
+                "/usr/bin/python3", "-IB",
+                "/usr/libexec/nord-session-authentication.py",
+                str(desktop.pw_uid),
+                str(auth_broker.fileno()),
+            ],
+            pass_fds=(auth_broker.fileno(),),
+            cwd="/",
+            env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+            stdin=subprocess.DEVNULL,
+        )
+        processes.append(authenticator)
+    except BaseException:
+        auth_endpoint.close()
+        raise
+    finally:
+        auth_broker.close()
+
+    compositor_env["NORD_SESSION_AUTH_FD"] = str(
+        auth_endpoint.fileno()
+    )
+    compositor_env["NORD_SESSION_ACCOUNT"] = desktop.pw_name
+
     with tempfile.TemporaryFile(dir=base) as ready:
         server, client = socket.socketpair()
 
         try:
             arguments = []
-            inherited = [ready.fileno(), server.fileno()]
+            inherited = [
+                ready.fileno(),
+                server.fileno(),
+                auth_endpoint.fileno(),
+            ]
+            if session_lock_rx is not None:
+                inherited.append(session_lock_rx.fileno())
+
             if options.live_demo:
                 inherited.append(lock_rx.fileno())
             if previewing or reviewing:
@@ -417,6 +469,11 @@ try:
                 compositor_groups,
                 pass_fds=tuple(inherited),
             )
+
+            auth_endpoint.close()
+
+            if session_lock_rx is not None:
+                session_lock_rx.close()
 
             if options.live_demo:
                 lock_rx.close()
@@ -481,6 +538,147 @@ try:
                 timeout=20,
             )
 
+            if session_lock_tx is not None:
+                lock_root = Path("/run/nord-session-lock")
+                lock_directory = lock_root / str(desktop.pw_uid)
+
+                for directory in (lock_root, lock_directory):
+                    directory.mkdir(mode=0o755, exist_ok=True)
+                    info = directory.lstat()
+
+                    if (
+                        not stat.S_ISDIR(info.st_mode)
+                        or info.st_uid != 0
+                        or info.st_mode & 0o022
+                    ):
+                        raise RuntimeError("Unsafe session lock directory")
+
+                import fcntl
+
+                lock_guard = os.open(
+                    lock_directory / "service.lock",
+                    os.O_CREAT | os.O_RDWR
+                    | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    0o600,
+                )
+
+                info = os.fstat(lock_guard)
+
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != 0
+                    or info.st_mode & 0o077
+                    or info.st_nlink != 1
+                ):
+                    os.close(lock_guard)
+                    raise RuntimeError("Unsafe session lock guard")
+
+                try:
+                    fcntl.flock(
+                        lock_guard,
+                        fcntl.LOCK_EX | fcntl.LOCK_NB
+                    )
+                except OSError:
+                    os.close(lock_guard)
+                    raise
+
+                lock_path = lock_directory / "request.sock"
+
+                # Recover a stale endpoint without replacing a live service.
+                if lock_path.exists() or lock_path.is_symlink():
+                    info = lock_path.lstat()
+
+                    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0:
+                        raise RuntimeError("Unsafe session lock endpoint")
+
+                    with socket.socket(
+                        socket.AF_UNIX, socket.SOCK_SEQPACKET
+                    ) as probe:
+                        probe.settimeout(1.0)
+
+                        try:
+                            probe.connect(str(lock_path))
+                        except ConnectionRefusedError:
+                            lock_path.unlink()
+                        else:
+                            raise RuntimeError(
+                                "Session lock service already running"
+                            )
+
+                lock_listener = socket.socket(
+                    socket.AF_UNIX, socket.SOCK_SEQPACKET
+                )
+                lock_listener.bind(str(lock_path))
+                os.chown(lock_path, 0, desktop.pw_gid)
+                os.chmod(lock_path, 0o660)
+                lock_listener.listen(4)
+                lock_listener.settimeout(1.0)
+                session_lock_tx.settimeout(2.0)
+
+                def serve_session_lock():
+                    try:
+                        while compositor.poll() is None:
+                            try:
+                                connection, _ = lock_listener.accept()
+                            except socket.timeout:
+                                continue
+
+                            with connection:
+                                connection.settimeout(1.0)
+
+                                try:
+                                    credentials = connection.getsockopt(
+                                        socket.SOL_SOCKET,
+                                        socket.SO_PEERCRED,
+                                        struct.calcsize("3i")
+                                    )
+                                    _, uid, _ = struct.unpack(
+                                        "3i", credentials
+                                    )
+
+                                    if uid != desktop.pw_uid:
+                                        continue
+
+                                    message, _, flags, _ = (
+                                        connection.recvmsg(16)
+                                    )
+
+                                    if (
+                                        flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+                                        or message != b"LOCK"
+                                    ):
+                                        continue
+
+                                except OSError:
+                                    continue
+
+                                try:
+                                    session_lock_tx.sendall(b"LOCK")
+                                    reply = session_lock_tx.recv(16)
+                                except OSError:
+                                    return
+
+                                try:
+                                    connection.sendall(
+                                        b"OK" if reply == b"OK" else b"NO"
+                                    )
+                                except OSError:
+                                    pass
+
+                    finally:
+                        lock_listener.close()
+                        session_lock_tx.close()
+                        try:
+                            lock_path.unlink(missing_ok=True)
+                        finally:
+                            os.close(lock_guard)
+
+                threading.Thread(
+                    target=serve_session_lock,
+                    name="nord-session-lock",
+                    daemon=True
+                ).start()
+
             shell_env = desktop_env.copy()
             shell_fds = [client.fileno()]
             if options.live_demo:
@@ -497,6 +695,7 @@ try:
                 gallery_tx.close()
 
         finally:
+            auth_endpoint.close()
             server.close()
             client.close()
 

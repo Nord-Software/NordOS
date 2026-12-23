@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Only linked into the disposable live image. This is independent of PAM, the
-// login greeter and the protected application authorization channel.
+// Shared SoftGlass session lock with private PAM authentication.
 #include "session/live_lock.h"
+#include "session/authorization_credential.h"
+#include <cstring>
+#include <fcntl.h>
 #include "session/live_landscape.h"
 #include "ui/bitmap_painter.h"
 #include "base/event_loop.h"
@@ -30,6 +32,8 @@
 #include <string_view>
 #include <sys/epoll.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <cstddef>
 #include <unistd.h>
 #include <utility>
 #include <xkbcommon/xkbcommon.h>
@@ -194,7 +198,10 @@ public:
         toolkit::application();
         m_window = std::make_unique<ui::EmbeddedWindow>();
         auto content = std::make_unique<UserTile>();
-        auto *name = content->addChild<ui::Label>("Nord Guest");
+        const char *account = std::getenv("NORD_SESSION_ACCOUNT");
+        auto *name = content->addChild<ui::Label>(
+            account ? account : "NordOS User"
+        );
         name->setTextAlignment(ui::Label::TextAlignment::Center);
         name->setFontSize(21);
         name->setWeight(600);
@@ -229,10 +236,14 @@ public:
         m_texture.reset();
         toolkit::destroyWindow(m_window);
     }
-    void update(size_t count, bool wrong)
+    void update(size_t count, bool wrong, bool pending = false)
     {
         m_field->setText(std::string(count, 'x'));
-        m_status->setText(wrong ? "Incorrect password. Try again." : "Press Enter to unlock");
+        m_status->setText(
+            pending ? "Authenticating..." :
+            wrong ? "Authentication failed. Try again." :
+            "Press Enter to unlock"
+        );
         m_dirty = true;
         notifyChanged();
     }
@@ -270,19 +281,107 @@ public:
           m_loop(loop), m_fd(fd), m_timer(&loop), m_hide(&loop),
           m_animate(!ui::Theme::current().reduceMotion), m_accelerated(accelerated)
     {
-        m_secure.setSettingsFile("/usr/share/nord-live/lock.conf", false);
+
         m_session.addObserver(this);
         m_session.setAuthInput(this);
-        m_watch = loop.watch(fd, EPOLLIN, [this](uint32_t) {
-            char command[2];
-            const auto size = recv(m_fd, command, sizeof command, MSG_DONTWAIT);
-            if (size == 1 && command[0] == 'L' && m_session.state() == SessionState::Active)
-                m_session.requestLock();
-            if (size == 0 || (size < 0 && errno != EAGAIN && errno != EINTR)) {
-                m_loop.unwatch(m_watch);
-                m_watch = 0;
+        if (const char* value = std::getenv("NORD_SESSION_LOCK_FD")) {
+            const std::string_view number(value);
+            int candidate = -1;
+            const auto [end, error] = std::from_chars(
+                number.begin(), number.end(), candidate);
+
+            int type = 0;
+            socklen_t length = sizeof(type);
+            struct ucred peer {};
+
+            if (error == std::errc()
+                && end == number.end()
+                && candidate >= 3
+                && candidate != fd
+                && getsockopt(candidate, SOL_SOCKET, SO_TYPE,
+                              &type, &length) == 0
+                && type == SOCK_SEQPACKET) {
+
+                length = sizeof(peer);
+
+                if (getsockopt(candidate, SOL_SOCKET, SO_PEERCRED,
+                               &peer, &length) == 0
+                    && peer.uid == 0
+                    && fcntl(candidate, F_SETFD, FD_CLOEXEC) == 0) {
+
+                    m_lockFd = candidate;
+                    m_lockWatch = loop.watch(
+                        m_lockFd, EPOLLIN | EPOLLHUP | EPOLLERR,
+                        [this](uint32_t events) {
+                            if (events & (EPOLLHUP | EPOLLERR)) {
+                                m_loop.unwatch(
+                                    std::exchange(m_lockWatch, 0));
+                                close(std::exchange(m_lockFd, -1));
+                                return;
+                            }
+
+                            char message[16] {};
+                            const auto count = recv(
+                                m_lockFd, message, sizeof(message),
+                                MSG_DONTWAIT | MSG_TRUNC);
+
+                            if (count != 4 ||
+                                std::string_view(message, 4) != "LOCK")
+                                return;
+
+                            const bool accepted =
+                                m_session.state() == SessionState::Locked
+                                || m_session.state() == SessionState::Locking
+                                || (m_session.state() == SessionState::Active
+                                    && m_session.requestLock());
+
+                            const char* reply = accepted ? "OK" : "NO";
+                            send(m_lockFd, reply, 2,
+                                 MSG_DONTWAIT | MSG_NOSIGNAL);
+                        });
+                }
             }
-        });
+        }
+
+        m_watch = loop.watch(fd, EPOLLIN | EPOLLHUP | EPOLLERR,
+            [this](uint32_t events) {
+                char reply[16];
+                const auto size = recv(m_fd, reply, sizeof reply,
+                                       MSG_DONTWAIT | MSG_TRUNC);
+
+                if (size < 0 && (errno == EAGAIN || errno == EINTR)
+                    && !(events & (EPOLLHUP | EPOLLERR)))
+                    return;
+
+                const bool approved = m_pending && !m_discardResponse && size == 2
+                    && std::string_view(reply, 2) == "OK"
+                    && !(events & (EPOLLHUP | EPOLLERR));
+
+                const bool discarded = m_pending && m_discardResponse
+                    && ((size == 2 && std::string_view(reply, 2) == "OK")
+                        || (size == 6 && std::string_view(reply, 6) == "DENIED"))
+                    && !(events & (EPOLLHUP | EPOLLERR));
+
+                const bool denied = m_pending && size == 6
+                    && std::string_view(reply, 6) == "DENIED"
+                    && !(events & (EPOLLHUP | EPOLLERR));
+
+                m_pending = false;
+                m_discardResponse = false;
+                reset();
+
+                if (!approved && !denied && !discarded) {
+                    m_loop.unwatch(std::exchange(m_watch, 0));
+                    close(std::exchange(m_fd, -1));
+                }
+
+                if (approved && m_session.state() == SessionState::Locked)
+                    m_session.requestUnlock();
+                else if (m_prompt) {
+                    m_prompt->update(0, true);
+                    m_hide.start(25s);
+                }
+            });
         m_timer.onTimeout = [this] {
             for (auto *view : m_views)
                 view->notifyChanged();
@@ -309,15 +408,25 @@ public:
     }
     ~LiveLock() override
     {
+        if (m_lockWatch)
+            m_loop.unwatch(m_lockWatch);
+        if (m_lockFd >= 0)
+            close(m_lockFd);
+
         m_session.removeObserver(this);
         m_session.setAuthInput(nullptr);
         if (m_watch)
             m_loop.unwatch(m_watch);
-        close(m_fd);
+        if (m_fd >= 0)
+            close(m_fd);
         clear();
     }
     void onSessionStateChanged(SessionState state) override
     {
+        if (m_pending)
+            m_discardResponse = true;
+        reset();
+
         if (state == SessionState::Locking && (!m_animate || !m_accelerated))
             m_secure.finishTransition();
         if (state == SessionState::Unlocking) {
@@ -349,6 +458,8 @@ public:
     {
         if (!pressed || m_session.state() != SessionState::Locked || !m_prompt)
             return true;
+        if (m_pending)
+            return true;
         wake();
         if (code == KEY_ESC) {
             hide();
@@ -359,20 +470,15 @@ public:
             return true;
         }
         if (code == KEY_BACKSPACE) {
-            if (m_count)
-                --m_count;
+            m_credential.backspace();
         } else {
-            const auto cp = xkb_keysym_to_utf32(m_keyboard.keysym(code));
-            if (cp < 32 || cp == 127)
+            if (m_credential.append(m_keyboard.keysym(code))
+                    == AuthorizationCredential::Input::Overflow) {
+                m_prompt->update(0, true);
                 return true;
-            // Never store typed characters. Only remember which positions
-            // matched the published live-session password, for Backspace.
-            if (m_count < m_matches.size()) {
-                m_matches[m_count] = m_count < password.size() && cp == uint32_t(password[m_count]);
-                ++m_count;
             }
         }
-        m_prompt->update(m_count, false);
+        m_prompt->update(m_credential.characters(), false);
         return true;
     }
     bool onPointerButton(input::Timestamp, const base::PointF &p, uint32_t button, bool pressed) override
@@ -388,26 +494,66 @@ public:
 private:
     void submit()
     {
-        const bool match = m_count == password.size()
-                && std::all_of(m_matches.begin(), m_matches.begin()+m_count, [](bool b){return b;});
-        reset();
-        if (match)
-            m_session.requestUnlock();
-        else
+        if (m_pending || m_fd < 0 || !m_credential.characters())
+            return;
+
+        int pair[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) {
+            reset();
             m_prompt->update(0, true);
+            return;
+        }
+
+        bool sent = m_credential.sendTo(pair[0]);
+        close(pair[0]);
+
+        if (sent) {
+            char request[] = "AUTH";
+            iovec part {request, 4};
+
+            alignas(cmsghdr)
+                unsigned char control[CMSG_SPACE(sizeof(int))] {};
+
+            msghdr message {};
+            message.msg_iov = &part;
+            message.msg_iovlen = 1;
+            message.msg_control = control;
+            message.msg_controllen = sizeof(control);
+
+            auto *header = CMSG_FIRSTHDR(&message);
+            header->cmsg_level = SOL_SOCKET;
+            header->cmsg_type = SCM_RIGHTS;
+            header->cmsg_len = CMSG_LEN(sizeof(int));
+
+            std::memcpy(CMSG_DATA(header), &pair[1], sizeof(int));
+
+            sent = sendmsg(m_fd, &message,
+                           MSG_NOSIGNAL | MSG_DONTWAIT) == 4;
+        }
+
+        close(pair[1]);
+        reset();
+        m_pending = sent;
+        m_discardResponse = false;
+        m_prompt->update(0, !sent, sent);
+        if (sent)
+            m_hide.stop();
     }
+
     void reset()
     {
-        m_count = 0;
-        m_matches.fill(false);
+        m_credential.clear();
     }
     void wake()
     {
         m_prompt->setVisible(true);
-        m_hide.start(25s);
+        if (!m_pending)
+            m_hide.start(25s);
     }
     void hide()
     {
+        if (m_pending)
+            m_discardResponse = true;
         m_hide.stop();
         reset();
         if (m_prompt) {
@@ -458,13 +604,15 @@ private:
         m_root->addChild(std::move(prompt));
         startMotion();
     }
-    static constexpr std::string_view password = "password";
     SessionController &m_session;
     SecureContainer &m_secure;
     const input::XkbTracker &m_keyboard;
     base::EventLoop &m_loop;
     int m_fd;
     int m_watch = 0;
+
+    int m_lockFd = -1;
+    int m_lockWatch = 0;
     base::Timer m_timer, m_hide;
     const bool m_animate, m_accelerated;
     Layers m_layers;
@@ -472,8 +620,9 @@ private:
     scene::Node *m_root = nullptr;
     Prompt *m_prompt = nullptr;
     std::vector<Landscape *> m_views;
-    std::array<bool, 64> m_matches {};
-    size_t m_count = 0;
+    AuthorizationCredential m_credential;
+    bool m_pending = false;
+    bool m_discardResponse = false;
 };
 } // namespace
 
@@ -481,24 +630,59 @@ std::unique_ptr<SessionObserver> installLiveLock(SessionController &session,
                                                 const input::XkbTracker &keyboard, base::EventLoop &loop,
                                                 bool accelerated)
 {
-    // Compiled out by default. Even this binary requires a live boot and
-    // the private request endpoint supplied by the isolated session launcher.
-    const char *value = std::getenv("NORD_LIVE_LOCK_FD");
-    if (!value)
+    const char *value = std::getenv("NORD_SESSION_AUTH_FD");
+
+    if (!value || !session.secureContainer())
         return {};
+
     const std::string_view number(value);
     int fd = -1;
-    auto [end, error] = std::from_chars(number.begin(),number.end(),fd);
+
+    auto [end, error] = std::from_chars(
+        number.begin(), number.end(), fd
+    );
+
     if (error != std::errc() || end != number.end() || fd < 3)
         return {};
-    std::ifstream cmdline("/proc/cmdline");
-    bool live = false, demo = false;
-    for (std::string word; cmdline >> word;) {
-        live |= word == "nord.live";
-        demo |= word == "nord.softglass-demo";
-    }
-    if (!live || !demo)
+
+    int type = 0;
+    socklen_t length = sizeof(type);
+
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &length) != 0
+        || type != SOCK_SEQPACKET)
         return {};
-    return std::make_unique<LiveLock>(session, keyboard, loop, fd, accelerated);
+
+    sockaddr_un address {};
+    length = sizeof(address);
+
+    if (getpeername(fd, reinterpret_cast<sockaddr *>(&address),
+                    &length) != 0
+        || address.sun_family != AF_UNIX
+        || length != offsetof(sockaddr_un, sun_path))
+        return {};
+
+    struct ucred peer {};
+    length = sizeof(peer);
+
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0
+        || peer.uid != 0)
+        return {};
+
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0)
+        return {};
+
+    // Explicit opt-in during authentication validation.
+    std::ifstream cmdline("/proc/cmdline");
+    bool enabled = false;
+
+    for (std::string word; cmdline >> word;)
+        enabled |= word == "nord.session-authentication";
+
+    if (!enabled)
+        return {};
+
+    return std::make_unique<LiveLock>(
+        session, keyboard, loop, fd, accelerated
+    );
 }
 } // namespace nord::session

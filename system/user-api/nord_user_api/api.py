@@ -42,6 +42,59 @@ class UserAPI:
         self.authorizer = authorizer if authorizer is not None else deny
         self.permission_manager = PermissionManager(self.authorizer, home=self.home)
 
+    def lock_session(self):
+        """Request a lock through the restricted NordOS session service."""
+        import socket
+        import struct
+
+        try:
+            if "nord.session-authentication" not in (
+                Path("/proc/cmdline").read_text().split()
+            ):
+                return False
+
+            endpoint = Path(
+                "/run/nord-session-lock"
+            ) / str(os.getuid()) / "request.sock"
+
+            for directory in (endpoint.parent.parent, endpoint.parent):
+                info = directory.lstat()
+
+                if (
+                    not stat.S_ISDIR(info.st_mode)
+                    or info.st_uid != 0
+                    or info.st_mode & 0o022
+                ):
+                    return False
+
+            info = endpoint.lstat()
+
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0:
+                return False
+
+            with socket.socket(
+                socket.AF_UNIX, socket.SOCK_SEQPACKET
+            ) as channel:
+                channel.settimeout(5.0)
+                channel.connect(str(endpoint))
+
+                credentials = channel.getsockopt(
+                    socket.SOL_SOCKET,
+                    socket.SO_PEERCRED,
+                    struct.calcsize("3i")
+                )
+
+                _, uid, _ = struct.unpack("3i", credentials)
+
+                if uid != 0:
+                    return False
+
+                channel.sendall(b"LOCK")
+                return channel.recv(16) == b"OK"
+
+        except (OSError, ValueError):
+            return False
+
     def installed_applications(self):
         return installed_applications(self.backends)
 

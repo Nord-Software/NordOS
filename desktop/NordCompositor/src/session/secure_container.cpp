@@ -70,7 +70,7 @@ double easeOut(double t)
     return 1 - (1 - t) * (1 - t);
 }
 
-const std::string kDefaultWallpaper = "/usr/share/backgrounds/cutefishos/default.jpg";
+const std::string kDefaultWallpaper = "/ApplicationSpace/NordOS/System/Resources/Wallpapers/SoftGlass/mountain.png";
 const std::string kDefaultBackgroundColor = "#2B8ADA";
 
 // A path, or a file: URL.
