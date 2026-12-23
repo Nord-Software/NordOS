@@ -1,0 +1,8 @@
+[Unit]
+Description=NordOS continuous desktop deployment
+
+[Service]
+Type=oneshot
+ExecStart=%h/Development/NordOS/development/automation/update-desktop
+Nice=10
+TimeoutStartSec=infinity
