@@ -171,6 +171,9 @@ e2fsck -fn guest.raw
 cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
+cp "$dev/provision-shell-identity" .
+files+=(provision-shell-identity)
+
 
 # Provision credentials exclusively for disposable interactive previews.
 if ! "$prepare"; then
@@ -283,6 +286,9 @@ timeout --foreground --kill-after=5s 180s \
     "${qemu[@]}" -display none </dev/null 2>&1 | \
     tee prepare.log "$build/desktop-prepare.log"
 grep -q 'PASS: NordOS desktop prepared' prepare.log
+grep -qF 'PASS: Dedicated NordShell system identity provisioned' prepare.log
+grep -qF 'PASS: NordShell system account verified' prepare.log
+
 if [[ "$mode" == foundation ]]; then
     grep -qF 'PASS: Fresh desktop provisioned' prepare.log
 fi

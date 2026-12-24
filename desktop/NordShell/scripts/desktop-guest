@@ -245,6 +245,12 @@ if [ -f install-isolated-session ]; then
     cp -a libnord-toolkit*.so.1 /usr/lib/
     echo "PASS: Fresh desktop provisioned"
 fi
+
+# Reconcile trusted system identities on every desktop deployment.
+/bin/sh ./provision-shell-identity
+id nord-shell >/dev/null
+echo "PASS: NordShell system account verified"
+
 if [ -f userspace.uuid ]; then
     python3 -IB session_storage_guest.py provision
     if [ -f prepare ]; then

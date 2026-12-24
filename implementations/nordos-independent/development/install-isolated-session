@@ -15,6 +15,7 @@ if systemctl is-active --quiet nord-wayland-session.service; then
     systemctl stop nord-wayland-session.service
 fi
 
+
 if ! grep -q '^nord-compositor:' /etc/group; then
     addgroup -S nord-compositor
 fi
