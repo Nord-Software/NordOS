@@ -2,6 +2,7 @@
 #include <cmath>
 #include <chrono>
 #include "components/dock.h"
+#include "core/system_client.h"
 
 #include <algorithm>
 #include <charconv>
@@ -25,10 +26,25 @@ int main(int argc, char** argv)
         std::string_view(argv[1]) == "--probe-untrusted";
 
     int fd = -1;
+    int systemFd = -1;
 
     if (!probe) {
-        if (argc != 2)
+        if (argc != 2 && argc != 3)
             return 1;
+
+        if (argc == 3) {
+            const char* end =
+                argv[2] + std::strlen(argv[2]);
+
+            const auto result =
+                std::from_chars(argv[2], end, systemFd);
+
+            if (result.ec != std::errc{}
+                || result.ptr != end
+                || systemFd < 3
+                || fcntl(systemFd, F_SETFD, FD_CLOEXEC) < 0)
+                return 1;
+        }
 
         const char* end = argv[1] + std::strlen(argv[1]);
         const auto result = std::from_chars(argv[1], end, fd);
@@ -38,6 +54,9 @@ int main(int argc, char** argv)
             || fcntl(fd, F_SETFD, FD_CLOEXEC) < 0)
             return 1;
     }
+
+    if (systemFd >= 0 && systemFd == fd)
+        return 1;
 
     argc = 1;
     argv[1] = nullptr;
@@ -64,6 +83,21 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    std::unique_ptr<nord::shell::SystemClient> systemClient;
+
+    if (systemFd >= 0) {
+        try {
+            systemClient =
+                std::make_unique<nord::shell::SystemClient>(
+                    systemFd, app.loop());
+        } catch (const std::exception& error) {
+            std::fprintf(stderr,
+                "System User API unavailable: %s\\n",
+                error.what());
+            return 1;
+        }
+    }
+
     Window window(*trusted);
 
     if (!window.setDockRole("")) {
@@ -84,7 +118,8 @@ int main(int argc, char** argv)
     ));
 
     auto content =
-        std::make_unique<nord::shell::DockView>(*trusted, window);
+        std::make_unique<nord::shell::DockView>(
+            *trusted, window, systemClient.get());
 
     auto* dock = content.get();
 

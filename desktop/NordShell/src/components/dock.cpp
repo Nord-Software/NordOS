@@ -58,7 +58,13 @@ void showTaskState(DockItem& item, DockGroup::State state, std::size_t count)
 }
 } // namespace
 
-DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
+DockView::DockView(
+    ui::TrustedConnection& trusted,
+    ui::Window& window,
+    SystemClient* systemClient)
+    : m_catalog(systemClient
+        ? ApplicationCatalog(*systemClient)
+        : ApplicationCatalog())
 {
     using namespace ui;
 

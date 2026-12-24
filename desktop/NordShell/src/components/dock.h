@@ -22,7 +22,10 @@ class ApplicationGrid;
 class DockView final : public ui::View
 {
 public:
-    DockView(ui::TrustedConnection& trusted, ui::Window& window);
+    DockView(
+        ui::TrustedConnection& trusted,
+        ui::Window& window,
+        SystemClient* systemClient = nullptr);
 
     bool expanded() const { return m_expanded; }
 
