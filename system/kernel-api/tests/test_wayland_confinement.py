@@ -236,6 +236,16 @@ class WaylandConfinementTest(unittest.TestCase):
             "This must remain inaccessible"
         )
 
+
+        control = socket.socket(
+            socket.AF_UNIX, socket.SOCK_SEQPACKET
+        )
+        self.addCleanup(control.close)
+
+        control_path = self.runtime / "test-display-execution.control"
+        control.bind(str(control_path))
+        control.listen(1)
+
         self.program.write_text(
             '#!/usr/bin/python3\n'
             'import os\n'
@@ -246,6 +256,8 @@ class WaylandConfinementTest(unittest.TestCase):
             'assert runtime.stat().st_mode & 0o777 == 0o700\n'
             'assert os.environ["WAYLAND_DISPLAY"] == "wayland-0"\n'
             'assert sorted(p.name for p in runtime.iterdir()) == ["wayland-0"]\n'
+            'assert not (runtime / "wayland-0-execution.control").exists()\n'
+            'assert not Path("/run/nord-wayland/test-display-execution.control").exists()\n'
             'assert not Path("/UserSpace").exists()\n'
             'assert not Path("/ApplicationSpace").exists()\n'
             'assert not Path("/dev/dri").exists()\n'
