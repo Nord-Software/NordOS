@@ -5,6 +5,7 @@
 #include "core/system_transport.h"
 #include "base/event_loop.h"
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -40,6 +41,7 @@ public:
     ~SystemClient()
     {
         m_lifetime.reset();
+        stopDiscoveryTimer();
 
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -57,15 +59,33 @@ public:
 
     bool discover(Completion completion)
     {
-        if (!canSubmit())
+        if (!canSubmit() || m_discoveryTimer)
             return false;
 
         const auto id = m_nextId++;
 
-        return submit(
-            id,
-            SystemRequest::discover(id),
-            std::move(completion));
+        m_discoveryTimer = m_loop.startTimer(
+            std::chrono::seconds(10),
+            false,
+            [this]() {
+                m_discoveryTimer = 0;
+                disconnect();
+            });
+
+        if (!m_discoveryTimer)
+            return false;
+
+        m_discoveryId = id;
+
+        if (!submit(
+                id,
+                SystemRequest::discover(id),
+                std::move(completion))) {
+            stopDiscoveryTimer();
+            return false;
+        }
+
+        return true;
     }
 
     bool launch(
@@ -149,6 +169,9 @@ private:
                 return;
             }
 
+            if (response->id == m_discoveryId)
+                stopDiscoveryTimer();
+
             auto completion = std::move(pending->second);
             m_pending.erase(pending);
 
@@ -162,8 +185,18 @@ private:
         }
     }
 
+    void stopDiscoveryTimer()
+    {
+        if (m_discoveryTimer)
+            m_loop.stopTimer(
+                std::exchange(m_discoveryTimer, 0));
+
+        m_discoveryId = 0;
+    }
+
     void disconnect()
     {
+        stopDiscoveryTimer();
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
 
@@ -185,6 +218,8 @@ private:
     base::EventLoop& m_loop;
 
     int m_watch = 0;
+    int m_discoveryTimer = 0;
+    int64_t m_discoveryId = 0;
     int64_t m_nextId = 1;
 
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
