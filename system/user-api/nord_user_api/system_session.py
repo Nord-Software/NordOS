@@ -1,0 +1,123 @@
+"""Authenticated request handling for trusted system components."""
+
+import array
+import json
+import socket
+import struct
+
+from .catalog import valid_identifier
+from .system_capabilities import component_allows
+
+
+MAX_REQUEST_BYTES = 65536
+CREDENTIALS = struct.Struct("3i")
+
+
+class SystemSessionError(RuntimeError):
+    pass
+
+
+def configure_channel(channel):
+    """Enable kernel-generated credentials before handing off a channel."""
+    if (
+        channel.family != socket.AF_UNIX
+        or channel.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE)
+        != socket.SOCK_SEQPACKET
+    ):
+        raise SystemSessionError("Invalid system session transport.")
+
+    channel.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+
+
+def receive_authenticated_request(channel, *, expected_uid, expected_gid):
+    """Receive a bounded request from the expected system account."""
+
+    if expected_uid <= 0 or expected_gid <= 0:
+        raise SystemSessionError("Invalid system account.")
+
+    message, ancillary, flags, _ = channel.recvmsg(
+        MAX_REQUEST_BYTES + 1,
+        socket.CMSG_SPACE(CREDENTIALS.size)
+        + socket.CMSG_SPACE(16 * array.array("i").itemsize),
+        socket.MSG_CMSG_CLOEXEC,
+    )
+
+    credentials = []
+    unexpected = False
+
+    for level, kind, data in ancillary:
+        if (
+            level == socket.SOL_SOCKET
+            and kind == socket.SCM_CREDENTIALS
+            and len(data) == CREDENTIALS.size
+        ):
+            credentials.append(CREDENTIALS.unpack(data))
+        else:
+            unexpected = True
+
+            if (
+                level == socket.SOL_SOCKET
+                and kind == socket.SCM_RIGHTS
+            ):
+                import os
+
+                descriptors = array.array("i")
+                usable = len(data) - len(data) % descriptors.itemsize
+                descriptors.frombytes(data[:usable])
+
+                for descriptor in descriptors:
+                    os.close(descriptor)
+
+    if (
+        unexpected
+        or flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+        or len(message) > MAX_REQUEST_BYTES
+        or len(credentials) != 1
+    ):
+        raise SystemSessionError("Invalid authenticated request.")
+
+    pid, uid, gid = credentials[0]
+
+    if pid <= 0 or uid != expected_uid or gid != expected_gid:
+        raise SystemSessionError("System identity authentication failed.")
+
+    try:
+        request = json.loads(message)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise SystemSessionError("Invalid request encoding.") from error
+
+    if not isinstance(request, dict):
+        raise SystemSessionError("Invalid request structure.")
+
+    return request
+
+
+def dispatch_system_request(user_api, component, request):
+    """Dispatch a request after transport authentication."""
+
+    if (
+        not isinstance(request, dict)
+        or type(request.get("version")) is not int
+        or request["version"] != 1
+    ):
+        raise SystemSessionError("Unsupported request format.")
+
+    operation = request.get("operation")
+
+    if not component_allows(component, operation):
+        raise SystemSessionError("System capability denied.")
+
+    fields = {"version", "operation"}
+
+    if operation == "applications.launch":
+        fields.add("application")
+
+        identifier = request.get("application")
+
+        if not isinstance(identifier, str) or not valid_identifier(identifier):
+            raise SystemSessionError("Invalid application identifier.")
+
+    if set(request) != fields:
+        raise SystemSessionError("Unexpected request fields.")
+
+    return user_api.request(request)
