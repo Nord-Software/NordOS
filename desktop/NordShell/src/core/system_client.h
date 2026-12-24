@@ -103,6 +103,10 @@ private:
 
         if (!m_transport.send(packet)) {
             m_pending.erase(id);
+
+            if (!connected())
+                disconnect();
+
             return false;
         }
 

@@ -64,7 +64,15 @@ public:
                 MSG_NOSIGNAL | MSG_DONTWAIT);
         } while (count < 0 && errno == EINTR);
 
-        return count == static_cast<ssize_t>(packet.size());
+        if (count == static_cast<ssize_t>(packet.size()))
+            return true;
+
+        if (count < 0
+            && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return false;
+
+        close();
+        return false;
     }
 
     enum class ReceiveStatus {
