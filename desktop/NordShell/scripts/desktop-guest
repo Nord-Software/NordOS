@@ -253,4 +253,18 @@ UNIT
     systemctl --no-block poweroff
     exit 0
 fi
+# Never apply preview credentials to a persistent deployment.
+if [ -f preview-password.hash ]; then
+    test ! -f prepare
+    chmod 600 preview-password.hash
+
+    {
+        printf 'nordtest:'
+        cat preview-password.hash
+    } | busybox chpasswd -e
+
+    rm -f preview-password.hash
+    echo "PASS: Temporary preview account credentials provisioned"
+fi
+
 exec /bin/sh desktop-session

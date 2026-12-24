@@ -15,6 +15,23 @@ namespace nord::shell {
 struct DockKey {
     std::string appId;
     uint32_t anonymous = 0;
+    bool registered = false;
+
+    static DockKey forRegistration(const std::string& id)
+    {
+        return {id, 0, true};
+    }
+
+    static DockKey forIdentifiedTask(
+        const std::string& appId,
+        const std::string& registrationId,
+        uint32_t token)
+    {
+        if (!registrationId.empty())
+            return forRegistration(registrationId);
+
+        return forTask(appId, token);
+    }
 
     static DockKey forTask(const std::string& id, uint32_t token)
     {

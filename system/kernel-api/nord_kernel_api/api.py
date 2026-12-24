@@ -223,7 +223,8 @@ class KernelAPI:
         outbound=False,
         resource_identities=None,
         virtual_home=None,
-        virtual_home_mounts=None
+        virtual_home_mounts=None,
+        execution_wayland=None
     ):
         """Execute an application in an isolated runtime.
 
@@ -305,6 +306,14 @@ class KernelAPI:
 
         if request_channel is not None:
             options["request_channel"] = request_channel
+
+        if execution_wayland is not None:
+            if not graphical:
+                raise KernelAPIError(
+                    "Execution display requires graphical access."
+                )
+
+            options["execution_wayland"] = execution_wayland
 
         if graphical:
             options["graphical"] = True

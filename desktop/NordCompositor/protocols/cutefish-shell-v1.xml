@@ -20,7 +20,7 @@
     bumping the interface version.
   </description>
 
-  <interface name="cutefish_shell_v1" version="5">
+  <interface name="cutefish_shell_v1" version="6">
     <description summary="private shell interface">
       A factory for cutefish_shell_surface_v1 objects.
     </description>
@@ -65,7 +65,7 @@
     </request>
   </interface>
 
-  <interface name="cutefish_shell_surface_v1" version="5">
+  <interface name="cutefish_shell_surface_v1" version="6">
     <description summary="shell metadata attached to a wl_surface">
       Describes what the compositor should make of a shell surface. All state
       here takes effect immediately rather than on the next wl_surface.commit:
@@ -188,7 +188,7 @@
     </event>
   </interface>
 
-  <interface name="cutefish_dock_tasks_v1" version="1">
+  <interface name="cutefish_dock_tasks_v1" version="2">
     <description summary="ordinary task windows for a single trusted Dock">
       Each window has an opaque connection-local token until it closes.
       App IDs are grouping hints only. No title, command or launch authority
@@ -218,6 +218,21 @@
       <arg name="token" type="uint"/>
       <arg name="app_id" type="string"/>
       <arg name="state" type="uint" enum="cutefish_dock_application_v1.state"/>
+    </event>
+
+    <event name="changed_identified" since="2">
+      <description summary="task state with verified application identity">
+        Replaces changed for version 2 clients.
+        The registration ID is assigned by the trusted execution
+        service, never by application-supplied Wayland metadata.
+        An empty registration ID indicates an unidentified client.
+        Closed retires the token.
+      </description>
+      <arg name="token" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="registration_id" type="string"/>
+      <arg name="state" type="uint"
+           enum="cutefish_dock_application_v1.state"/>
     </event>
   </interface>
 </protocol>

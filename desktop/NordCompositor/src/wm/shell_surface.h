@@ -148,6 +148,12 @@ public:
 
     void setApplicationId(const std::string &id);
 
+    // Preserved across window remapping.
+    void setRegistrationId(const std::string &id)
+    {
+        m_registrationId = id;
+    }
+
     const std::string &applicationId() const { return m_applicationId; }
 
     void setProcessId(int64_t pid) { m_processId = pid; }
@@ -299,6 +305,7 @@ private:
 
     std::string m_title;
     std::string m_applicationId;
+    std::string m_registrationId;
     int64_t m_processId = 0;
 
     base::Rect m_geometry;

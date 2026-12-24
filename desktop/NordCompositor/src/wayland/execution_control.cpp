@@ -15,6 +15,7 @@ struct ExecutionControl::Peer {
     int fd;
     wl_event_source* source = nullptr;
     std::string session;
+    uid_t uid;
 
     ~Peer()
     {
@@ -27,10 +28,12 @@ struct ExecutionControl::Peer {
 
 ExecutionControl::ExecutionControl(
     wl_display* display,
-    ExecutionClients& clients
+    ExecutionClients& clients,
+    std::optional<uid_t> authorizedUid
 )
     : m_display(display)
     , m_clients(clients)
+    , m_authorizedUid(authorizedUid.value_or(geteuid()))
 {
 }
 
@@ -155,7 +158,7 @@ int ExecutionControl::acceptReady(
                 SOL_SOCKET, SO_PEERCRED,
                 &credentials, &length
             ) != 0
-            || credentials.uid != geteuid()) {
+            || credentials.uid != self->m_authorizedUid) {
             close(connection);
             continue;
         }
@@ -164,6 +167,7 @@ int ExecutionControl::acceptReady(
 
         peer->owner = self;
         peer->fd = connection;
+        peer->uid = credentials.uid;
 
         peer->source = wl_event_loop_add_fd(
             wl_display_get_event_loop(self->m_display),
@@ -304,7 +308,7 @@ int ExecutionControl::peerReady(
     listener = -1;
 
     if (!self->m_clients.addListener(
-            identity, descriptor
+            identity, descriptor, peer->uid
         ))
         return reject();
 

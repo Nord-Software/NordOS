@@ -6,6 +6,8 @@
 #include <string>
 
 #include "ui/view.h"
+#include "ui/icon.h"
+#include <filesystem>
 #include "ui/theme.h"
 #include "ui/painter.h"
 #include "ui/softglass_material.h"
@@ -53,6 +55,40 @@ public:
         return true;
     }
 
+    void setApplicationName(const std::string& name)
+    {
+        m_name = name;
+    }
+
+    void setApplicationIcon(const std::string& icon)
+    {
+        if (m_iconName == icon)
+            return;
+
+        if (m_icon) {
+            takeChild(m_icon);
+            m_icon = nullptr;
+        }
+
+        m_iconName = icon;
+
+        if (!icon.empty()) {
+            try {
+                auto* artwork = addChild<ui::ThemeIcon>(icon, 32.);
+
+                if (artwork->path().empty())
+                    takeChild(artwork);
+                else
+                    m_icon = artwork;
+            } catch (const std::filesystem::filesystem_error&) {
+                // Retain the built-in glyph if artwork is unavailable.
+            }
+        }
+
+        requestLayout();
+        requestPaint();
+    }
+
     DockState state() const
     {
         return m_state;
@@ -71,7 +107,8 @@ public:
     {
         m_live = true;
         setState(state);
-        setEnabled(enabled);
+        m_launchEnabled = enabled;
+        setEnabled(enabled || bool(onContextRequested));
         setOpacity(enabled ? 1. : 0.55);
         setName(m_name + ", " + status);
         setToolTip(m_name + " - " + status);
@@ -86,8 +123,21 @@ public:
     }
 
     std::function<void(bool cycle)> onClicked;
+    std::function<void(ui::PointF)> onContextRequested;
 
 protected:
+    void layout() override
+    {
+        if (m_icon) {
+            const auto bounds = localRect();
+            m_icon->setGeometry({
+                (bounds.width - 32.) / 2.,
+                (bounds.height - 32.) / 2.,
+                32., 32.
+            });
+        }
+    }
+
     void paint(ui::Painter& painter) override
     {
         using namespace ui;
@@ -233,13 +283,15 @@ protected:
         // Recessed icon relief.
         painter.save();
         painter.translate({0, 1});
-        paintGlyph(
-            painter,
-            Color::rgb(0xFFFFFF).withAlpha(
-                theme.darkMode ? 0.12 : 0.42));
+        if (!m_icon)
+            paintGlyph(
+                painter,
+                Color::rgb(0xFFFFFF).withAlpha(
+                    theme.darkMode ? 0.12 : 0.42));
         painter.restore();
 
-        paintGlyph(painter, ink);
+        if (!m_icon)
+            paintGlyph(painter, ink);
 
         painter.restore();
 
@@ -278,7 +330,13 @@ protected:
     void pointerPress(
         const ui::PointerEvent& event) override
     {
-        if (event.button != ui::MouseButton::Left)
+        if (event.button == ui::MouseButton::Right) {
+            if (onContextRequested)
+                onContextRequested(mapToWindow(event.position));
+            return;
+        }
+
+        if (event.button != ui::MouseButton::Left || !m_launchEnabled)
             return;
 
         m_pressed = true;
@@ -288,7 +346,7 @@ protected:
     void pointerRelease(
         const ui::PointerEvent& event) override
     {
-        if (!m_pressed)
+        if (event.button != ui::MouseButton::Left || !m_pressed)
             return;
 
         m_pressed = false;
@@ -373,6 +431,8 @@ private:
     }
 
     std::string m_name;
+    std::string m_iconName;
+    ui::ThemeIcon* m_icon = nullptr;
     DockGlyph m_glyph;
     ui::Color m_accent;
     DockState m_state;
@@ -380,6 +440,7 @@ private:
     bool m_live = false;
     bool m_hovered = false;
     bool m_pressed = false;
+    bool m_launchEnabled = true;
 };
 
 } // namespace nord::shell

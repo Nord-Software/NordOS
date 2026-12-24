@@ -1,3 +1,6 @@
+#include <optional>
+#include <sys/types.h>
+
 // Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
@@ -26,7 +29,9 @@ namespace nord::wayland {
 class Server
 {
 public:
-    Server();
+    explicit Server(
+        std::optional<uid_t> executionUid = std::nullopt
+    );
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;
     ~Server();

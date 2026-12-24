@@ -190,8 +190,45 @@ def main():
                 parser.error("--create-vm takes no other options")
             if not os.environ.get("NORD_DESKTOP_DIR"):
                 os.execl(OS / "forge", "forge", "deploy")
-        subprocess.run([OS / "forge", "test" if args.create_vm else "build"], check=True)
-        subprocess.run([desktop.SCRIPTS / "stage-desktop", *sys.argv[2:]], check=True)
+        env = os.environ.copy()
+
+        if not args.create_vm:
+            active = desktop.selected()
+
+            if active is not None:
+                active = active.resolve(strict=True)
+                desktop.verify(active)
+
+                env["NORD_VM_IMAGE"] = str(active / "nordos.qcow2")
+
+                record = desktop.read_record(active / "build-info.txt")
+
+                if "FoundationRoot" in record:
+                    runtime, _ = desktop.desktop_paths(record)
+
+                    desktop.foundation_environment(
+                        env,
+                        runtime,
+                        record["FoundationManifest"],
+                    )
+
+                    env["NORD_MIGRATE_APPSPACE"] = "refresh-foundation"
+                else:
+                    env["NORD_MIGRATE_APPSPACE"] = "keep"
+
+                print(f"Preview source: {active}", flush=True)
+
+        subprocess.run(
+            [OS / "forge", "test" if args.create_vm else "build"],
+            env=env,
+            check=True,
+        )
+
+        subprocess.run(
+            [desktop.SCRIPTS / "stage-desktop", *sys.argv[2:]],
+            env=env,
+            check=True,
+        )
         return
     if args.command == "adopt":
         from adopt import adopt

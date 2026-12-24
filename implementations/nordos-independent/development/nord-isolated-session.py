@@ -519,6 +519,7 @@ try:
                 [
                     COMPOSITOR,
                     *arguments,
+                    "--execution-uid", str(desktop.pw_uid),
                     "--socket", "wayland-0",
                     "--drm-device", "/dev/dri/card0",
                     "--ready-fd", str(ready.fileno()),
@@ -587,6 +588,27 @@ try:
             )
 
             os.chmod(display_socket, 0o660)
+
+            execution_control = (
+                runtime / "wayland-0-execution.control"
+            )
+            control_info = execution_control.lstat()
+
+            if (
+                not stat.S_ISSOCK(control_info.st_mode)
+                or control_info.st_uid != authority.pw_uid
+                or stat.S_IMODE(control_info.st_mode) != 0o600
+            ):
+                raise RuntimeError(
+                    "Invalid execution registration socket"
+                )
+
+            os.chown(
+                execution_control,
+                authority.pw_uid,
+                desktop.pw_gid,
+            )
+            os.chmod(execution_control, 0o660)
 
             subprocess.run(
                 [SHELL, "--probe-untrusted"],

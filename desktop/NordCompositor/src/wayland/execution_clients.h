@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <sys/types.h>
 
 #include <wayland-server-core.h>
 
@@ -32,6 +33,12 @@ public:
 
     // Takes ownership of fd, including on failure.
     bool addListener(ExecutionIdentity identity, int fd);
+
+    bool addListener(
+        ExecutionIdentity identity,
+        int fd,
+        uid_t authorizedUid
+    );
 
     bool closeExecution(std::string session);
 

@@ -490,7 +490,9 @@ def run_confined_session(
         socket.SOCK_SEQPACKET
     )
 
-    with server, client:
+    from contextlib import ExitStack
+
+    with server, client, ExitStack() as stack:
         worker = threading.Thread(
             target=broker.serve,
             args=(server,)
@@ -515,6 +517,16 @@ def run_confined_session(
 
             if execution is not None:
                 capabilities.update(execution.kernel_options())
+
+                if graphical:
+                    from .graphical_execution import graphical_execution
+
+                    capabilities.update(stack.enter_context(
+                        graphical_execution(
+                            execution,
+                            user_api.home
+                        )
+                    ))
 
             return kernel_api.execute_confined(
                 application_root,

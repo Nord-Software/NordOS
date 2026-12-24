@@ -480,26 +480,15 @@ class LinuxBackend(ApplicationBackend):
                 if execution is not None else {}
             )
 
-            if execution is not None and (app['graphical']):
-                from .wayland_execution import register_execution
+            if execution is not None and app["graphical"]:
+                from .graphical_execution import graphical_execution
 
-                connection = stack.enter_context(
-                    register_execution(execution.identity)
-                )
-
-                options["execution_wayland"] = (
-                    connection.endpoint
-                )
-
-                from .file_transfer import file_transfer_worker
-
-                stack.enter_context(
-                    file_transfer_worker(
+                options.update(stack.enter_context(
+                    graphical_execution(
                         execution,
-                        connection,
                         Path(home) if home is not None else Path.home()
                     )
-                )
+                ))
 
             if user_api is None:
                 broker_scope = nullcontext(None)

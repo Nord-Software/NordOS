@@ -70,6 +70,17 @@ public:
 
     void setApplicationId(const std::string &id);
 
+    // Assigned by the trusted execution service, not the client.
+    const std::string &registrationId() const
+    {
+        return m_registrationId;
+    }
+
+    void setRegistrationId(const std::string &id)
+    {
+        m_registrationId = id;
+    }
+
     bool skipTaskbar() const;
 
     // 0 when unknown. Never a privilege check.
@@ -315,6 +326,7 @@ private:
     compositor::Surface *m_rootSurface = nullptr;
     std::string m_title;
     std::string m_applicationId;
+    std::string m_registrationId;
     int64_t m_processId = 0;
     WindowRole m_role = WindowRole::Normal;
     FocusPolicy m_focusPolicy = FocusPolicy::Normal;

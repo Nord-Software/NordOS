@@ -15,6 +15,7 @@ namespace nord::wayland {
 struct ExecutionClients::Endpoint {
     ExecutionClients* owner;
     ExecutionIdentity identity;
+    uid_t authorizedUid;
     int fd = -1;
     wl_event_source* source = nullptr;
 
@@ -54,11 +55,23 @@ bool ExecutionClients::addListener(
     ExecutionIdentity identity, int fd
 )
 {
+    return addListener(
+        std::move(identity), fd, geteuid()
+    );
+}
+
+bool ExecutionClients::addListener(
+    ExecutionIdentity identity,
+    int fd,
+    uid_t authorizedUid
+)
+{
     auto endpoint = std::make_unique<Endpoint>();
 
     endpoint->owner = this;
     endpoint->identity = std::move(identity);
     endpoint->fd = fd;
+    endpoint->authorizedUid = authorizedUid;
 
     const auto& id = endpoint->identity;
 
@@ -187,7 +200,7 @@ int ExecutionClients::listenerReady(
                 connection, SOL_SOCKET, SO_PEERCRED,
                 &credentials, &length
             ) != 0
-            || credentials.uid != geteuid()) {
+            || credentials.uid != endpoint->authorizedUid) {
             close(connection);
             continue;
         }

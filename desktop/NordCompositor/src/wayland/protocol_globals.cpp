@@ -88,7 +88,8 @@ bool ProtocolGlobals::registerCoreGlobals()
     m_seat = std::make_unique<WaylandSeat>(m_deps.seat, m_deps.server->serialTracker());
     m_xdgActivation = std::make_unique<WaylandXdgActivation>(m_deps.windowManager, m_seat.get());
     m_xdgShell = std::make_unique<WaylandXdgShell>(m_deps.compositor, m_deps.windowManager,
-                                                   m_deps.seat, m_deps.server->serialTracker());
+                                                   m_deps.seat, m_deps.server->serialTracker(),
+                                                   m_deps.server->executionClients());
 
     if (!createCompositorGlobal(display, m_deps.compositor) || !createSubcompositorGlobal(display)
         || !createShmGlobal(display, m_deps.compositor)

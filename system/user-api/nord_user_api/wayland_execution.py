@@ -23,6 +23,69 @@ class RegisteredExecution:
     control: socket.socket
 
 
+def registration_endpoint(runtime):
+    """Resolve the host-only execution registration endpoint."""
+
+    display = os.environ.get("WAYLAND_DISPLAY", "")
+
+    if (
+        not display
+        or display in (".", "..")
+        or any(ord(c) < 32 for c in display)
+    ):
+        raise ResourcePermissionError(
+            "Invalid Wayland display."
+        )
+
+    if Path(display).is_absolute():
+        from nord_kernel_api.adapters.linux_graphics import wayland_endpoint
+
+        public_endpoint = Path(wayland_endpoint())
+
+        if public_endpoint != Path(display):
+            raise ResourcePermissionError(
+                "Unexpected isolated display endpoint."
+            )
+
+        compositor_uid = public_endpoint.lstat().st_uid
+
+        address = public_endpoint.with_name(
+            public_endpoint.name + "-execution.control"
+        )
+
+        info = address.lstat()
+
+        if (
+            not stat.S_ISSOCK(info.st_mode)
+            or info.st_uid != compositor_uid
+            or info.st_gid != os.getgid()
+            or stat.S_IMODE(info.st_mode) != 0o660
+        ):
+            raise ResourcePermissionError(
+                "Invalid isolated registration endpoint."
+            )
+    else:
+        if "/" in display:
+            raise ResourcePermissionError(
+                "Invalid Wayland display."
+            )
+
+        compositor_uid = os.getuid()
+        address = runtime / (display + "-execution.control")
+        info = address.lstat()
+
+        if (
+            not stat.S_ISSOCK(info.st_mode)
+            or info.st_uid != compositor_uid
+            or info.st_mode & 0o077
+        ):
+            raise ResourcePermissionError(
+                "Invalid compositor registration endpoint."
+            )
+
+    return address, compositor_uid
+
+
 @contextmanager
 def register_execution(identity):
     if not isinstance(identity, ExecutionIdentity):
@@ -43,30 +106,7 @@ def register_execution(identity):
             "Invalid host runtime directory."
         )
 
-    display = os.environ.get("WAYLAND_DISPLAY", "")
-
-    if (
-        not display
-        or display in (".", "..")
-        or "/" in display
-        or any(ord(c) < 32 for c in display)
-    ):
-        raise ResourcePermissionError(
-            "Invalid Wayland display."
-        )
-
-    address = runtime / (display + "-execution.control")
-
-    info = address.lstat()
-
-    if (
-        not stat.S_ISSOCK(info.st_mode)
-        or info.st_uid != os.getuid()
-        or info.st_mode & 0o077
-    ):
-        raise ResourcePermissionError(
-            "Invalid compositor registration endpoint."
-        )
+    address, compositor_uid = registration_endpoint(runtime)
 
     with tempfile.TemporaryDirectory(
         prefix="nord-exec-",
@@ -95,7 +135,7 @@ def register_execution(identity):
                 "3i", credentials
             )
 
-            if uid != os.getuid():
+            if uid != compositor_uid:
                 raise ResourcePermissionError(
                     "Unexpected compositor credentials."
                 )
