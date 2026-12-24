@@ -271,8 +271,11 @@ ApplicationCatalog::Launch ApplicationCatalog::launch(const std::string& id)
 
                 const bool success =
                     response && response->ok
-                    && response->result.isNumber()
-                    && response->result.toDouble() == 0;
+                    && response->result.isObject()
+                    && response->result["application"].toString() == id
+                    && response->result["state"].toString() == "exited"
+                    && response->result["exit_code"].isNumber()
+                    && response->result["exit_code"].toDouble() == 0;
 
                 if (onExited)
                     onExited(id, success);

@@ -179,7 +179,15 @@ void testAuthenticatedCatalog(
         success = result;
     };
 
-    respond(execution, Value(0));
+    const auto executionResult = [&](int exitCode) {
+        auto result = Value::object();
+        result.insert("application", Value(id));
+        result.insert("state", Value(std::string("exited")));
+        result.insert("exit_code", Value(exitCode));
+        return result;
+    };
+
+    respond(execution, executionResult(0));
 
     check(exits == 1 && success && !apps.hasSession(id),
           "successful application exit");
@@ -188,7 +196,7 @@ void testAuthenticatedCatalog(
           "allow relaunch after exit");
 
     execution = receive();
-    respond(execution, Value(1));
+    respond(execution, executionResult(1));
 
     check(exits == 2 && !success && !apps.hasSession(id),
           "report unsuccessful application exit");
