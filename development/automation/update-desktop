@@ -36,4 +36,25 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
     exit 0
 fi
 
-./forge update
+# Deploy only revisions that passed main-branch integration CI.
+revision="$(git rev-parse origin/main)"
+
+status="$(gh run list \
+    --repo Nord-Software/NordOS \
+    --workflow build.yml \
+    --branch main \
+    --commit "$revision" \
+    --event push \
+    --limit 1 \
+    --json conclusion \
+    --jq '.[0].conclusion // empty')"
+
+if [[ "$status" != success ]]; then
+    echo "Deployment deferred: integration CI has not passed."
+    exit 0
+fi
+
+git merge --ff-only "$revision"
+./forge sync
+test "$(git rev-parse HEAD)" = "$revision"
+./forge update --offline
