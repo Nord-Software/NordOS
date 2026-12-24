@@ -6,6 +6,7 @@
 #define CUTEFISH_CORE_COMPOSITOR_OPTIONS_H_
 
 #include <optional>
+#include <sys/types.h>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,7 @@ struct CompositorOptions {
     // -1 when the session passed none.
     int readyFd = -1;
     int shellClientFd = -1;
+    std::optional<uid_t> executionUid;
     std::vector<std::string> clipboardClients;
     std::vector<std::string> captureClients;
     std::vector<std::string> computerControlClients;

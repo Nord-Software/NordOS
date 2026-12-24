@@ -109,7 +109,36 @@ original self-authorizing development fixtures.
 Forge rechecks the installed inventory, authenticated payload, publication
 receipt, User API discovery and a single non-executable pointer after a
 second boot. Launching or visually inspecting the application is manual.
-This first version supports new standalone x86_64 native applications only.
+Standalone application replacement is described below.
+
+## Replace an installed application
+
+Forge supports authenticated replacement of standalone x86_64 native
+applications through the existing protected installation lifecycle.
+
+Shut down the desktop and supply the independently verified digest of
+the currently installed artifact alongside the new signed package.
+
+```bash
+./forge install "${package[@]}" --admin devadmin \
+    --replace-sha256 "$INSTALLED_ARTIFACT_SHA256"
+```
+
+Forge authenticates both artifacts and verifies their publisher,
+signing key, package identity and application identity.
+
+Enter the private rescue shell and execute the command printed by
+Forge. Review the removal transaction and type `remove` to authorize
+it. Heimdall coordinates removal through Thor while preserving user data.
+
+Forge then boots the same private candidate for the normal protected
+Install and Publish approvals. After a separate verification boot,
+the candidate becomes the active desktop. Both Btrfs volume identities
+are preserved and the previous desktop remains available for rollback.
+
+A failed or declined transaction leaves the original desktop selected.
+Replacement does not change publisher trust policy. Replacement of
+packages with dependencies is not currently supported.
 
 ## Recovery
 

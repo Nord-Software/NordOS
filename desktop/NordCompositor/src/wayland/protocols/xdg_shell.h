@@ -32,6 +32,7 @@ class WindowManager;
 namespace nord::wayland {
 
 class SerialTracker;
+class ExecutionClients;
 
 // Version 6: configure_bounds, wm_capabilities and the suspended state.
 constexpr uint32_t kXdgWmBaseVersion = 6;
@@ -43,7 +44,8 @@ class WaylandXdgShell
 {
 public:
     WaylandXdgShell(compositor::Compositor* compositor, wm::WindowManager* windowManager,
-                    input::Seat* seat, SerialTracker* serialTracker);
+                    input::Seat* seat, SerialTracker* serialTracker,
+                    ExecutionClients* executionClients = nullptr);
     WaylandXdgShell(const WaylandXdgShell&) = delete;
     WaylandXdgShell& operator=(const WaylandXdgShell&) = delete;
     ~WaylandXdgShell();
@@ -51,6 +53,11 @@ public:
     wm::WindowManager* windowManager() const { return m_windowManager; }
     input::Seat* seat() const { return m_seat; }
     SerialTracker* serialTracker() const { return m_serialTracker; }
+
+    ExecutionClients* executionClients() const
+    {
+        return m_executionClients;
+    }
 
     int pingTimeout() const { return m_pingTimeoutMs; }
 
@@ -66,6 +73,7 @@ private:
     wm::WindowManager* m_windowManager = nullptr;
     input::Seat* m_seat = nullptr;
     SerialTracker* m_serialTracker = nullptr;
+    ExecutionClients* m_executionClients = nullptr;
     int m_pingTimeoutMs = kXdgPingTimeoutMs;
     std::vector<wl_resource*> m_xdgSurfaces;
 };

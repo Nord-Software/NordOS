@@ -18,6 +18,27 @@ int main()
 {
     check(DockKey::forTask("editor", 12) == DockKey::forTask("editor", 17), "group by app ID");
     check(DockKey::forTask("", 12) != DockKey::forTask("", 17), "separate anonymous windows");
+
+    check(
+        DockKey::forIdentifiedTask("editor", "nord-write", 12)
+            == DockKey::forIdentifiedTask("different-id", "nord-write", 17),
+        "verified registration groups multiple windows");
+
+    check(
+        DockKey::forRegistration("nord-write")
+            != DockKey::forTask("nord-write", 12),
+        "unverified client cannot impersonate registered application");
+
+    check(
+        DockKey::forIdentifiedTask("editor", "app-one", 12)
+            != DockKey::forIdentifiedTask("editor", "app-two", 17),
+        "distinct registrations remain separate");
+
+    check(
+        DockKey::forIdentifiedTask("editor", "", 12)
+            == DockKey::forTask("editor", 12),
+        "unidentified clients retain ordinary window grouping");
+
     DockGroup group;
     check(group.selected().state == State::Closed, "initially closed");
     group.change(12, State::Running);

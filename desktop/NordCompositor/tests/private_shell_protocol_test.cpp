@@ -545,6 +545,17 @@ TEST_F(PrivateShellProtocolTest, DockTasksTrackIndividualWindowsAndRetireStaleTo
                     items.erase(token);
                 else
                     items[token] = {id, state};
+            },
+            [](void *data, cutefish_dock_tasks_v1 *,
+               uint32_t token, const char *id,
+               const char *registrationId, uint32_t state) {
+                EXPECT_STREQ("", registrationId);
+
+                auto &items = *static_cast<Inventory *>(data);
+                if (state == CUTEFISH_DOCK_APPLICATION_V1_STATE_CLOSED)
+                    items.erase(token);
+                else
+                    items[token] = {id, state};
             }
         };
         auto *tasks = cutefish_shell_v1_get_dock_tasks(c.shell, dock->surface);

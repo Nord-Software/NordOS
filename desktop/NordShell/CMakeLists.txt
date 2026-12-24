@@ -10,6 +10,7 @@ find_package(NordToolkit REQUIRED)
 
 add_library(nord-shell-applications STATIC
     src/core/application_catalog.cpp
+    src/core/dock_pins.cpp
 )
 target_include_directories(nord-shell-applications PUBLIC src)
 target_link_libraries(nord-shell-applications PUBLIC Nord::ToolkitBase)
@@ -28,6 +29,11 @@ install(TARGETS nord-shell
 option(BUILD_TESTING "Build Nord Shell tests" OFF)
 if(BUILD_TESTING)
     enable_testing()
+
+    add_executable(dock-pins-test tests/dock_pins_test.cpp)
+    target_link_libraries(dock-pins-test PRIVATE nord-shell-applications)
+    add_test(NAME dock-pins COMMAND dock-pins-test)
+
     add_executable(dock-group-test tests/dock_group_test.cpp)
     target_link_libraries(dock-group-test PRIVATE Nord::Toolkit nord-shell-applications)
     add_test(NAME dock-group COMMAND dock-group-test)

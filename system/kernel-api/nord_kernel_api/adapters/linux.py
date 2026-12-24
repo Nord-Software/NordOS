@@ -243,7 +243,8 @@ class LinuxKernelAdapter:
         outbound=False,
         resource_identities=None,
         virtual_home=None,
-        virtual_home_mounts=None
+        virtual_home_mounts=None,
+        execution_wayland=None
     ):
         from .linux_confinement import execute_confined
 
@@ -257,6 +258,8 @@ class LinuxKernelAdapter:
             gpu=gpu,
             services=services,
             outbound=outbound,
+            **({"execution_wayland": execution_wayland}
+               if execution_wayland is not None else {}),
             **({"resource_identities": resource_identities}
                if resource_identities is not None else {}),
             **({"virtual_home": virtual_home}

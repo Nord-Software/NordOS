@@ -606,6 +606,7 @@ Window *WindowManager::createWindow(compositor::Surface *rootSurface, const Wind
     Window *window = owned.get();
     m_windows.push_back(std::move(owned));
 
+    window->setRegistrationId(init.registrationId);
     window->setApplicationId(init.applicationId);
     window->setProcessId(init.processId);
     window->setMinimumSize(init.minimumSize);

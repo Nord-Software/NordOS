@@ -690,10 +690,30 @@ private:
     struct Task {
         uint32_t token;
         std::string appId;
+        std::string registrationId;
         uint32_t state;
         std::optional<base::Rect> target;
         uint64_t panelId = 0;
     };
+
+    void sendChanged(const Task& task, uint32_t state)
+    {
+        if (wl_resource_get_version(m_resource)
+            >= CUTEFISH_DOCK_TASKS_V1_CHANGED_IDENTIFIED_SINCE_VERSION) {
+            cutefish_dock_tasks_v1_send_changed_identified(
+                m_resource,
+                task.token,
+                task.appId.c_str(),
+                task.registrationId.c_str(),
+                state);
+        } else {
+            cutefish_dock_tasks_v1_send_changed(
+                m_resource,
+                task.token,
+                task.appId.c_str(),
+                state);
+        }
+    }
 
     bool validDock() const
     {
@@ -729,8 +749,7 @@ private:
         if (it == m_tasks.end())
             return;
         const auto& task = it->second;
-        cutefish_dock_tasks_v1_send_changed(m_resource, task.token, task.appId.c_str(),
-                                            CUTEFISH_DOCK_APPLICATION_V1_STATE_CLOSED);
+        sendChanged(task, CUTEFISH_DOCK_APPLICATION_V1_STATE_CLOSED);
         if (task.target)
             window->setMinimizedGeometry({});
         m_tasks.erase(it);
@@ -754,8 +773,13 @@ private:
             if (it == m_tasks.end()) {
                 if (!m_nextToken)
                     continue;
-                it = m_tasks.emplace(window, Task{m_nextToken++, id,
-                    CUTEFISH_DOCK_APPLICATION_V1_STATE_CLOSED, std::nullopt}).first;
+                it = m_tasks.emplace(window, Task{
+                    m_nextToken++,
+                    id,
+                    window->registrationId(),
+                    CUTEFISH_DOCK_APPLICATION_V1_STATE_CLOSED,
+                    std::nullopt
+                }).first;
             }
             auto& task = it->second;
             if (task.target && !task.panelId)
@@ -765,7 +789,7 @@ private:
                                                  : CUTEFISH_DOCK_APPLICATION_V1_STATE_RUNNING;
             if (state != task.state) {
                 task.state = state;
-                cutefish_dock_tasks_v1_send_changed(m_resource, task.token, id.c_str(), state);
+                sendChanged(task, state);
             }
         }
     }
@@ -798,7 +822,9 @@ void shellGetDockTasks(wl_client* client, wl_resource* resource, uint32_t id, wl
         wl_resource_post_error(resource, CUTEFISH_SHELL_V1_ERROR_ROLE, "expected a trusted Dock");
         return;
     }
-    auto* tasks = wl_resource_create(client, &cutefish_dock_tasks_v1_interface, 1, id);
+    const int version = wl_resource_get_version(resource) >= 6 ? 2 : 1;
+    auto* tasks = wl_resource_create(
+        client, &cutefish_dock_tasks_v1_interface, version, id);
     if (!tasks) {
         wl_client_post_no_memory(client);
         return;

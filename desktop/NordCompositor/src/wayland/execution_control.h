@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <optional>
 
 #include <wayland-server-core.h>
 
@@ -20,7 +21,8 @@ class ExecutionControl {
 public:
     ExecutionControl(
         wl_display* display,
-        ExecutionClients& clients
+        ExecutionClients& clients,
+        std::optional<uid_t> authorizedUid = std::nullopt
     );
 
     ~ExecutionControl();
@@ -57,6 +59,7 @@ private:
 
     wl_display* m_display;
     ExecutionClients& m_clients;
+    uid_t m_authorizedUid;
 
     int m_fd = -1;
     wl_event_source* m_source = nullptr;

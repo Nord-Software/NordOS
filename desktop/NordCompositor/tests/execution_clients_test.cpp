@@ -544,8 +544,92 @@ static void testControlChannel()
     std::cout << "=== EXECUTION CONTROL TESTS PASSED ===\n";
 }
 
+
+static void testUnauthorizedControlPeer()
+{
+    char directory[] = "/tmp/nord-control-uid-XXXXXX";
+    assert(mkdtemp(directory));
+
+    const std::string path =
+        std::string(directory) + "/control";
+
+    auto* display = wl_display_create();
+    assert(display);
+
+    {
+        ExecutionClients registry(display);
+
+        const uid_t authorizedUid =
+            geteuid() == 1000 ? 1001 : 1000;
+
+        ExecutionControl control(
+            display, registry, authorizedUid
+        );
+
+        assert(control.listen(path));
+
+        const int peer = connectControl(path);
+
+        dispatchControl(display);
+        expectClosed(peer);
+
+        close(peer);
+        control.shutdown();
+    }
+
+    wl_display_destroy(display);
+    assert(rmdir(directory) == 0);
+
+    std::cout << "Unauthorized control peer rejected.\n";
+}
+
+static void testUnauthorizedExecutionPeer()
+{
+    char directory[] = "/tmp/nord-execution-uid-XXXXXX";
+    assert(mkdtemp(directory));
+
+    const std::string path =
+        std::string(directory) + "/application";
+
+    auto* display = wl_display_create();
+    assert(display);
+
+    {
+        ExecutionClients registry(display);
+
+        const ExecutionIdentity identity {
+            "nord-write", std::string(32, 'a')
+        };
+
+        const uid_t authorizedUid =
+            geteuid() == 1000 ? 1001 : 1000;
+
+        assert(registry.addListener(
+            identity, listener(path), authorizedUid
+        ));
+
+        const int peer = connectClient(path);
+
+        dispatchControl(display);
+
+        assert(countIdentity(display, registry, identity) == 0);
+        expectClosed(peer);
+
+        close(peer);
+        registry.shutdown();
+    }
+
+    wl_display_destroy(display);
+    unlink(path.c_str());
+    assert(rmdir(directory) == 0);
+
+    std::cout << "Unauthorized execution peer rejected.\n";
+}
+
 int main()
 {
+    testUnauthorizedControlPeer();
+    testUnauthorizedExecutionPeer();
     testControlChannel();
     testSendFileDropRouting();
 

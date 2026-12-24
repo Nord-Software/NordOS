@@ -28,6 +28,7 @@
 #include "wayland/protocols/xdg_positioner.h"
 #include "wayland/protocols/wl_output.h"
 #include "wayland/serial_tracker.h"
+#include "wayland/execution_clients.h"
 #include "wayland/server_util.h"
 #include "wm/shell_surface.h"
 #include "wm/window.h"
@@ -892,6 +893,13 @@ void xdg_wm_base_get_xdg_surface(wl_client* client, wl_resource* resource, uint3
     wl_client_get_credentials(client, &pid, nullptr, nullptr);
     shellSurface->setProcessId(pid);
 
+    // Only the trusted execution registry supplies this identity.
+    if (auto* clients = shell->executionClients()) {
+        if (const auto identity = clients->identity(client)) {
+            shellSurface->setRegistrationId(identity->application);
+        }
+    }
+
     // The role itself is only taken by get_toplevel or get_popup; until then
     // the surface is an xdg_surface with nothing to show.
     setImplementation(
@@ -928,10 +936,12 @@ void bindXdgShell(wl_client* client, void* data, uint32_t version, uint32_t id)
 
 WaylandXdgShell::WaylandXdgShell(compositor::Compositor* compositor,
                                  wm::WindowManager* windowManager, input::Seat* seat,
-                                 SerialTracker* serialTracker)
+                                 SerialTracker* serialTracker,
+                                 ExecutionClients* executionClients)
     : m_windowManager(windowManager)
     , m_seat(seat)
     , m_serialTracker(serialTracker)
+    , m_executionClients(executionClients)
 {
 }
 

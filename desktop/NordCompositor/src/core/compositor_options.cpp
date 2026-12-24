@@ -39,6 +39,11 @@ std::optional<CompositorOptions> CompositorOptions::parse(int argc, char **argv)
     parser.addOption({"shell-client-fd",
                       "Inherited trusted shell connection descriptor.",
                       "fd"});
+    parser.addOption({
+        "execution-uid",
+        "Host account authorized to register application executions.",
+        "uid"
+    });
     parser.addOption({"ready-fd", "Session startup notification file descriptor.", "fd"});
     parser.addOption({"clipboard-client",
                       "Executable permitted to manage clipboard contents; may be repeated.", "path"});
@@ -123,6 +128,23 @@ std::optional<CompositorOptions> CompositorOptions::parse(int argc, char **argv)
         }
 
         options.shellClientFd = *fd;
+    }
+
+    if (parser.isSet("execution-uid")) {
+        const auto uid = base::strings::toNumber<uid_t>(
+            parser.value("execution-uid")
+        );
+
+        if (!uid || *uid == 0
+            || *uid == static_cast<uid_t>(-1)
+            || options.shellClientFd < 0
+            || options.readyFd < 0) {
+            CF_CRITICAL(base::LogCategory::defaultCategory())
+                << "Invalid execution registration authority";
+            return std::nullopt;
+        }
+
+        options.executionUid = *uid;
     }
 
     options.noDrm = parser.isSet("no-drm");

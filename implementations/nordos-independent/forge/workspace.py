@@ -150,6 +150,11 @@ def main():
     enroll.set_defaults(admin=None)
     install.add_argument("--library", action="append", nargs=2, default=[], metavar=("ARCHIVE", "SHA256"),
                          help="supply a missing native .npkg and its digest, repeat for each missing library")
+    install.add_argument(
+        "--replace-sha256",
+        metavar="SHA256",
+        help="Replace exactly this installed artifact after protected removal",
+    )
     install.add_argument("--admin", help="separate PAM administrator for Install and Publish")
     install.add_argument("--check-only", action="store_true", help="test package and guest trust on a disposable copy")
     commands.add_parser("rollback", help="swap the active and previous desktops")
@@ -168,7 +173,20 @@ def main():
         ("ci", "run host desktop CI"),
     ]:
         commands.add_parser(name, help=help_text)
+    dev = commands.add_parser(
+        "dev", help="run a command using the selected foundation SDK")
+    dev.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.command == "install" and args.replace_sha256:
+        import re
+        if not re.fullmatch(r"[0-9a-f]{64}", args.replace_sha256):
+            install.error("--replace-sha256 requires a SHA-256 digest")
+        if args.check_only:
+            install.error("--replace-sha256 requires an installation transaction")
+        if args.library:
+            install.error("Dependent package replacement is not supported")
+        if args.replace_sha256 == args.sha256:
+            install.error("Replacement must specify a different artifact")
     if args.command == "install" and not args.check_only and not args.admin:
         install.error("--admin is required for installation")
     here = LOCK.parent
@@ -178,11 +196,42 @@ def main():
         return
     if args.command == "ci":
         os.execlp("bash", "bash", here / "desktop-build", "ci")
-    if args.command in ("sdk", "build", "test"):
+    if args.command in ("sdk", "build", "test", "dev"):
+        env = os.environ.copy()
+
+        # Deployment and upgrade supply an already verified foundation.
+        # Otherwise, select the foundation of the active desktop.
+        if not env.get("NORD_FOUNDATION_ROOTFS_SHA256"):
+            active = desktop.selected()
+            if active is not None:
+                active = active.resolve(strict=True)
+                desktop.verify(active)
+                record = desktop.read_record(active / "build-info.txt")
+                if "FoundationRoot" in record:
+                    runtime, _ = desktop.desktop_paths(record)
+                    desktop.foundation_environment(
+                        env, runtime, record["FoundationManifest"])
+
+        if args.command == "dev":
+            argv = args.argv
+            if argv and argv[0] == "--":
+                argv = argv[1:]
+            if not argv:
+                dev.error("a development command is required")
+            subprocess.run(
+                [sdk, "bash", here / "desktop-build", "sdk"],
+                env=env, check=True)
+            subprocess.run([sdk, *argv], env=env, check=True)
+            return
+
         mode = "sdk" if args.command == "sdk" else "build"
-        subprocess.run([sdk, "bash", here / "desktop-build", mode], check=True)
+        subprocess.run(
+            [sdk, "bash", here / "desktop-build", mode],
+            env=env, check=True)
         if args.command == "test":
-            subprocess.run([sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS], check=True)
+            subprocess.run(
+                [sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS],
+                env=env, check=True)
         return
     if args.command == "preview":
         if args.create_vm:
@@ -190,8 +239,45 @@ def main():
                 parser.error("--create-vm takes no other options")
             if not os.environ.get("NORD_DESKTOP_DIR"):
                 os.execl(OS / "forge", "forge", "deploy")
-        subprocess.run([OS / "forge", "test" if args.create_vm else "build"], check=True)
-        subprocess.run([desktop.SCRIPTS / "stage-desktop", *sys.argv[2:]], check=True)
+        env = os.environ.copy()
+
+        if not args.create_vm:
+            active = desktop.selected()
+
+            if active is not None:
+                active = active.resolve(strict=True)
+                desktop.verify(active)
+
+                env["NORD_VM_IMAGE"] = str(active / "nordos.qcow2")
+
+                record = desktop.read_record(active / "build-info.txt")
+
+                if "FoundationRoot" in record:
+                    runtime, _ = desktop.desktop_paths(record)
+
+                    desktop.foundation_environment(
+                        env,
+                        runtime,
+                        record["FoundationManifest"],
+                    )
+
+                    env["NORD_MIGRATE_APPSPACE"] = "refresh-foundation"
+                else:
+                    env["NORD_MIGRATE_APPSPACE"] = "keep"
+
+                print(f"Preview source: {active}", flush=True)
+
+        subprocess.run(
+            [OS / "forge", "test" if args.create_vm else "build"],
+            env=env,
+            check=True,
+        )
+
+        subprocess.run(
+            [desktop.SCRIPTS / "stage-desktop", *sys.argv[2:]],
+            env=env,
+            check=True,
+        )
         return
     if args.command == "adopt":
         from adopt import adopt

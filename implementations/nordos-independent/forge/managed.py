@@ -37,7 +37,7 @@ BOOT = r"""
 set -Eeuo pipefail
 source "$1/desktop-qemu"
 cmdline+=" systemd.mask=nord-development-desktop.service nord.forge=$3"
-if [[ "$3" == dependency-reclamation ]]; then
+if [[ "$3" == dependency-reclamation || "$3" == replace-remove ]]; then
     cmdline+=" systemd.unit=rescue.target"
 else
     cmdline+=" systemd.wants=$2"
@@ -60,6 +60,12 @@ def package_inputs(thor, snapshot, name, report, args):
     """The package verifier has already checked the isolated application snapshot."""
     request = dict(admin=args.admin, artifact=args.sha256, key=args.publisher_key_sha256,
                    publisher=args.publisher, manifest=report["manifest"])
+    replacement = getattr(args, "replace_sha256", None)
+    if replacement:
+        require(not report["manifest"]["dependencies"],
+                "Dependent package replacement is not supported")
+        request["replace"] = replacement
+
     files = [snapshot / item for item in ("package.npkg", "package.npkg.sig", "publisher.pem")]
     entries = getattr(args, "library", [])
     if args.command == "install" and report["manifest"]["dependencies"]:
@@ -150,7 +156,7 @@ def stage_service(work):
 
 
 def boot(scripts, work, phase, request, files):
-    maintenance = phase == "dependency-reclamation"
+    maintenance = phase in ("dependency-reclamation", "replace-remove")
     if maintenance:
         require(
             sys.stdin.isatty() and sys.stdout.isatty(),
@@ -172,6 +178,15 @@ def boot(scripts, work, phase, request, files):
                 entry.size = os.fstat(data.fileno()).st_size
                 tar.addfile(entry, data)
     print(f"Starting {phase} on the private disk.", flush=True)
+
+    if phase == "replace-remove":
+        print(
+            "Enter the rescue shell, then run:\n"
+            "mkdir -m 700 /run/nord-forge && "
+            "cd /run/nord-forge && tar xf /dev/vdb && "
+            "python3 -IB managed_guest.py && systemctl poweroff",
+            flush=True,
+        )
     try:
         subprocess.run(["bash", "-c", BOOT, "forge", scripts, UNIT.name, phase],
                        cwd=work, check=True, timeout=660,
@@ -284,6 +299,8 @@ def run(desktop, args):
                 print("PASS: Preview only. No boot or persistent change.")
                 return
         stage_service(work)
+        if request.get("replace"):
+            boot(desktop.SCRIPTS, work, "replace-remove", request, files)
         boot(desktop.SCRIPTS, work, phase, request, files)
         if phase == "check":
             print("PASS: Package and guest publisher policy verified. Copy discarded.")

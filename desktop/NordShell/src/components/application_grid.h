@@ -95,6 +95,32 @@ private:
     int m_variant;
 };
 
+class ApplicationTile final : public ContentTile
+{
+public:
+    using ContentTile::ContentTile;
+
+    std::function<void(PointF)> onContextRequested;
+
+protected:
+    void pointerPress(const PointerEvent& event) override
+    {
+        if (event.button == MouseButton::Right) {
+            if (onContextRequested)
+                onContextRequested(mapToWindow(event.position));
+            return;
+        }
+
+        ContentTile::pointerPress(event);
+    }
+
+    void pointerRelease(const PointerEvent& event) override
+    {
+        if (event.button != MouseButton::Right)
+            ContentTile::pointerRelease(event);
+    }
+};
+
 } // namespace dashboard_detail
 
 class ApplicationGrid final : public ui::View
@@ -410,8 +436,13 @@ public:
                 preview = std::move(fallback);
             }
 
-            auto* tile = grid->addChild<ContentTile>(
+            auto* tile = grid->addChild<dashboard_detail::ApplicationTile>(
                 std::move(preview), app.name, app.available ? "" : "Unavailable");
+
+            tile->onContextRequested = [this, id = app.id](PointF position) {
+                if (onApplicationContextRequested)
+                    onApplicationContextRequested(id, position);
+            };
             tile->setPreviewPigment(pigment);
             tile->setEnabled(app.available);
             tile->setToolTip(app.available ? app.name : "Required runtime unavailable");
@@ -441,6 +472,8 @@ public:
     }
 
     std::function<void(const std::string&)> onApplicationActivated;
+    std::function<void(const std::string&, ui::PointF)>
+        onApplicationContextRequested;
 
 protected:
     void layout() override

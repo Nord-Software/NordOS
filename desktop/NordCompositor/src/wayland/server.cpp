@@ -50,7 +50,7 @@ struct Server::LoopHook {
     int flush = 0;
 };
 
-Server::Server()
+Server::Server(std::optional<uid_t> executionUid)
 {
     wl_log_set_handler_server(waylandLog);
 
@@ -75,7 +75,9 @@ Server::Server()
 
     m_executionControl =
         std::make_unique<ExecutionControl>(
-            m_display.get(), *m_executionClients
+            m_display.get(),
+            *m_executionClients,
+            executionUid
         );
 }
 

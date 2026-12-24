@@ -16,10 +16,10 @@
 namespace nord::shell {
 
 namespace {
-// The User API ID selects a registration. Only the Wayland ID groups windows.
+// Registered applications use trusted execution identities.
 constexpr char writeId[] = "nord-write";
 constexpr char writeWindowId[] = "org.nordos.write";
-const DockKey writeKey{writeWindowId};
+const DockKey writeKey = DockKey::forRegistration(writeId);
 const DockKey galleryKey{"org.nordos.toolkit-gallery"};
 
 class TaskList final : public ui::Column
@@ -62,6 +62,7 @@ DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
 {
     using namespace ui;
 
+    m_window = &window;
     setClipsChildren(true);
     m_rail = addChild<Column>();
     m_rail->setMargins(Margins::all(10));
@@ -82,6 +83,9 @@ DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
     scroll->onScrolled = [this] { updateTargets(); };
     m_taskList = list;
     m_write = addTaskItem(writeKey);
+    m_write->onContextRequested = [this](PointF position) {
+        showApplicationMenu(writeId, position, *m_window);
+    };
     // The disposable ISO supplies an endpoint for its built-in system gallery.
     // No application ID or executable path is sent over it.
     if (const char *value = std::getenv("NORD_LIVE_GALLERY_FD")) {
@@ -120,10 +124,19 @@ DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
     m_grid->onApplicationActivated = [this](const std::string& id) {
         activateApplication(id, false);
     };
-    m_tasks = trusted.watchDockTasks(window, [this](uint32_t token, const std::string& appId,
-                                                   DockApplication::State state) {
-        taskChanged(token, appId, state);
-    });
+    m_grid->onApplicationContextRequested =
+        [this, &window](const std::string& id, PointF position) {
+            showApplicationMenu(id, position, window);
+        };
+
+    m_tasks = trusted.watchIdentifiedDockTasks(
+        window,
+        [this](uint32_t token,
+               const std::string& appId,
+               const std::string& registrationId,
+               DockApplication::State state) {
+            taskChanged(token, appId, registrationId, state);
+        });
     if (!m_tasks) {
         // A version 4 compositor can still track the default pin.
         m_writeWindows = trusted.watchDockApplication(writeWindowId, [this](DockApplication::State state) {
@@ -137,15 +150,45 @@ DockView::DockView(ui::TrustedConnection& trusted, ui::Window& window)
     m_catalog.onChanged = [this] {
         if (m_expanded)
             m_grid->updateApplications(m_catalog);
-        updateWritePin();
+        synchronizePins();
     };
     m_catalog.onExited = [this](const std::string& id, bool success) {
         if (!success)
             m_grid->reportLaunchError("Application " + id + " exited with an error.");
-        if (id == writeId)
-            updateWritePin();
+        updatePinnedApplications();
+        updateWritePin();
     };
+    synchronizePins();
     m_catalog.open();
+}
+
+void DockView::showApplicationMenu(
+    const std::string& id,
+    ui::PointF position,
+    ui::Window& window)
+{
+    m_applicationMenu.close();
+    m_applicationMenu.clear();
+
+    const bool pinned = m_pins.contains(id);
+
+    m_applicationMenu.addItem(
+        pinned ? "Remove from Dock" : "Add to Dock",
+        [this, id, pinned] {
+            const bool saved = pinned
+                ? m_pins.remove(id)
+                : m_pins.add(id);
+
+            if (!saved) {
+                m_grid->reportLaunchError(
+                    "Could not save Dock preferences.");
+                return;
+            }
+
+            synchronizePins();
+        });
+
+    m_applicationMenu.popup(&window, position);
 }
 
 DockItem* DockView::addTaskItem(const DockKey& key)
@@ -166,7 +209,7 @@ DockItem* DockView::addTaskItem(const DockKey& key)
         ui::Color::rgb(write ? 0xD4AC79 : gallery ? 0x79AEED : 0x4CCAB6));
     item->setLayoutHints({.alignment = ui::Alignment::Center, .margins = {}});
     item->onClicked = [this, key](bool cycle) {
-        // Only the default pin can initiate a launch. A window ID is a hint.
+        // Unverified Wayland IDs must never initiate application launches.
         if (controlGroup(key, true, cycle))
             return;
         if (key == galleryKey && m_gallery) {
@@ -175,36 +218,76 @@ DockItem* DockView::addTaskItem(const DockKey& key)
                 m_gallery->setApplicationState(DockState::Closed, "Toolkit Gallery unavailable");
             return;
         }
-        if (key == writeKey)
-            activateApplication(writeId, true);
+        if (key.registered)
+            activateApplication(key.appId, true);
     };
+
+    if (key.registered) {
+        item->onContextRequested = [this, key](ui::PointF position) {
+            showApplicationMenu(key.appId, position, *m_window);
+        };
+    }
+
     return item;
 }
 
-void DockView::taskChanged(uint32_t token, const std::string& appId, DockApplication::State state)
+void DockView::taskChanged(
+    uint32_t token,
+    const std::string& appId,
+    const std::string& registrationId,
+    DockApplication::State state)
 {
-    const DockKey key = DockKey::forTask(appId, token);
-    if (state == DockApplication::State::Closed && !m_groups.contains(key))
+    const DockKey key = DockKey::forIdentifiedTask(
+        appId, registrationId, token);
+
+    if (state == DockApplication::State::Closed
+        && !m_groups.contains(key))
         return;
+
     auto& group = m_groups[key];
-    if (!group.item)
-        group.item = key == writeKey ? m_write
-                : key == galleryKey && m_gallery ? m_gallery : addTaskItem(key);
+
+    if (!group.item) {
+        if (key == writeKey) {
+            group.item = m_write;
+        } else if (key == galleryKey && m_gallery) {
+            group.item = m_gallery;
+        } else if (key.registered) {
+            auto it = m_pinnedItems.find(key.appId);
+            if (it == m_pinnedItems.end()) {
+                auto* item = addTaskItem(key);
+                it = m_pinnedItems.emplace(key.appId, item).first;
+            }
+            group.item = it->second;
+        } else {
+            group.item = addTaskItem(key);
+        }
+    }
+
     group.windows.change(token, state);
     const auto& tasks = group.windows.tasks();
+
     if (tasks.empty()) {
-        if (group.item == m_gallery) {
-            m_gallery->setWindowCount(0);
-            m_gallery->setApplicationState(DockState::Closed, "Open Toolkit Gallery");
-        } else if (group.item != m_write)
-            m_taskList->takeChild(group.item);
+        auto* item = group.item;
         m_groups.erase(key);
-        if (key == writeKey)
-            updateWritePin();
+
+        if (item == m_gallery) {
+            item->setWindowCount(0);
+            item->setApplicationState(
+                DockState::Closed, "Open Toolkit Gallery");
+        } else if (!key.registered && item != m_write) {
+            m_taskList->takeChild(item);
+        }
+
+        synchronizePins();
         return;
     }
-    showTaskState(*group.item, group.windows.selected().state, tasks.size());
-    // New windows can join a group whose icon is already laid out.
+
+    group.item->setVisible(true);
+    showTaskState(
+        *group.item,
+        group.windows.selected().state,
+        tasks.size());
+
     m_taskList->requestLayout();
 }
 
@@ -244,8 +327,15 @@ bool DockView::controlGroup(const DockKey& key, bool toggle, bool cycle)
 void DockView::updateWritePin()
 {
     using State = DockApplication::State;
-    if (m_gallery)
-        m_write->setVisible(m_groups.contains(writeKey) || m_catalog.available(writeId));
+    const bool running = m_groups.contains(writeKey)
+        || m_writeState != State::Closed
+        || m_catalog.hasSession(writeId);
+
+    const bool pinned = m_pins.contains(writeId);
+    const bool available = m_catalog.available(writeId);
+
+    m_write->setVisible(
+        running || (pinned && (!m_gallery || available)));
     if (m_groups.contains(writeKey))
         return;
     if (m_writeState != State::Closed) {
@@ -263,10 +353,78 @@ void DockView::updateWritePin()
         m_write->setApplicationState(DockState::Closed, "Unavailable for this account", false);
 }
 
+void DockView::synchronizePins()
+{
+    for (auto it = m_pinnedItems.begin(); it != m_pinnedItems.end();) {
+        const auto key = DockKey::forRegistration(it->first);
+
+        if (!m_pins.contains(it->first)
+            && !m_groups.contains(key)) {
+            auto* item = it->second;
+            it = m_pinnedItems.erase(it);
+            m_taskList->takeChild(item);
+        } else {
+            ++it;
+        }
+    }
+
+    for (const auto& id : m_pins.entries()) {
+        if (id == writeId || m_pinnedItems.contains(id))
+            continue;
+
+        auto* item = addTaskItem(DockKey::forRegistration(id));
+        m_pinnedItems.emplace(id, item);
+    }
+
+    updatePinnedApplications();
+    updateWritePin();
+    m_taskList->requestLayout();
+}
+
+void DockView::updatePinnedApplications()
+{
+    for (const auto& [id, item] : m_pinnedItems) {
+        for (const auto& app : m_catalog.entries()) {
+            if (app.id == id) {
+                item->setApplicationName(app.name);
+                item->setApplicationIcon(app.icon);
+                break;
+            }
+        }
+
+        const auto group = m_groups.find(
+            DockKey::forRegistration(id));
+
+        if (group != m_groups.end()) {
+            showTaskState(
+                *item,
+                group->second.windows.selected().state,
+                group->second.windows.tasks().size());
+            continue;
+        }
+
+        item->setWindowCount(0);
+
+        if (m_catalog.hasSession(id)) {
+            item->setApplicationState(
+                DockState::Running, "Open or starting");
+        } else if (m_catalog.available(id)) {
+            item->setApplicationState(
+                DockState::Closed, "Click to open");
+        } else if (m_catalog.state() == ApplicationCatalog::State::Loading) {
+            item->setApplicationState(
+                DockState::Closed, "Checking availability", false);
+        } else {
+            item->setApplicationState(
+                DockState::Closed, "Unavailable for this account", false);
+        }
+    }
+}
+
 void DockView::activateApplication(const std::string& id, bool fromPin)
 {
     using State = DockApplication::State;
-    if (id == writeId && controlGroup(writeKey, fromPin, false))
+    if (controlGroup(DockKey::forRegistration(id), fromPin, false))
         return;
     if (id == writeId && m_writeWindows && m_writeState != State::Closed) {
         if (fromPin && m_writeState == State::Focused)
@@ -280,6 +438,7 @@ void DockView::activateApplication(const std::string& id, bool fromPin)
     using Launch = ApplicationCatalog::Launch;
     switch (m_catalog.launch(id)) {
     case Launch::Started:
+        updatePinnedApplications();
         updateWritePin();
         setExpanded(false);
         break;

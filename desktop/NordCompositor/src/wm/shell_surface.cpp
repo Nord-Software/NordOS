@@ -883,6 +883,7 @@ void ShellSurface::mapToplevel()
     init.requestedSize = visible.size();
     init.title = m_title;
     init.applicationId = m_applicationId;
+    init.registrationId = m_registrationId;
     init.processId = m_processId;
     init.decorated = decorationMode() == DecorationMode::ServerSide;
     init.minimumSize = m_minimumSize.isEmpty() ? base::Size(1, 1) : m_minimumSize;

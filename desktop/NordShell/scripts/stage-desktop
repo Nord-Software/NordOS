@@ -172,6 +172,39 @@ cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
 
+# Provision credentials exclusively for disposable interactive previews.
+if ! "$prepare"; then
+    python3 - <<'PASSWORD'
+import getpass
+import subprocess
+from pathlib import Path
+
+password = getpass.getpass("Temporary NordOS preview password: ")
+confirmation = getpass.getpass("Confirm preview password: ")
+
+if not password or password != confirmation:
+    raise SystemExit("Passwords must be nonempty and match.")
+
+if any(c in password for c in "\r\n\0"):
+    raise SystemExit("Invalid password.")
+
+result = subprocess.run(
+    ["openssl", "passwd", "-6", "-stdin"],
+    input=password + "\n",
+    text=True,
+    stdout=subprocess.PIPE,
+    check=True,
+)
+
+path = Path("preview-password.hash")
+path.write_text(result.stdout)
+path.chmod(0o600)
+PASSWORD
+
+    files+=(preview-password.hash)
+fi
+
+
 if [[ -n "$upgrade_source" ]]; then
     # Extract account state from a private offline copy.
     qemu-img convert -f qcow2 -O raw \

@@ -81,6 +81,7 @@ struct WindowInit {
     base::Size requestedSize;
     std::string title;
     std::string applicationId;
+    std::string registrationId;
     int64_t processId = 0;
     bool decorated = false;
     base::Size minimumSize {1, 1};

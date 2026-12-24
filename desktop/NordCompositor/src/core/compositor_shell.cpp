@@ -784,7 +784,9 @@ bool CompositorShell::init()
 
 bool CompositorShell::initWayland()
 {
-    m_server = std::make_unique<wayland::Server>();
+    m_server = std::make_unique<wayland::Server>(
+        m_options.executionUid
+    );
     if (!m_server->display())
         return false;
 

@@ -23,7 +23,8 @@ def execute_confined(
     outbound=False,
     resource_identities=None,
     virtual_home=None,
-    virtual_home_mounts=None
+    virtual_home_mounts=None,
+    execution_wayland=None
 ):
     if os.geteuid() == 0:
         raise KernelAPIError(
@@ -128,12 +129,21 @@ def execute_confined(
             discovery=graphical
         )
 
+    if execution_wayland is not None and not graphical:
+        raise KernelAPIError(
+            "Execution display requires graphical access."
+        )
+
     if graphical:
         from .linux_graphics import graphical_arguments
 
         position = command.index("--remount-ro", command.index("--bind"))
 
-        command[position:position] = graphical_arguments()
+        command[position:position] = (
+            graphical_arguments()
+            if execution_wayland is None
+            else graphical_arguments(execution_wayland)
+        )
 
     if resource_identities is not None:
         from .linux_resources import resource_arguments
