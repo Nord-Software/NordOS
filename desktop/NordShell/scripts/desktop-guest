@@ -39,6 +39,140 @@ if not (
 VERIFY_SYSTEM
 
     echo "PASS: Protected System subvolume provisioned"
+
+    # Convert execution environments on the private staging disk.
+    python3 -IB - <<'MIGRATE_ENVIRONMENTS'
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+root = Path("/ApplicationSpace")
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+def is_subvolume(path):
+    return subprocess.run(
+        ["btrfs", "subvolume", "show", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+for name in ("NordOS", "Linux"):
+    source = root / name
+    temporary = root / ("." + name + "-migration")
+    backup = root / ("." + name + "-original")
+
+    if os.path.lexists(temporary) or os.path.lexists(backup):
+        raise SystemExit("Unexpected incomplete migration")
+
+    info = source.lstat()
+
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != 0
+        or info.st_mode & 0o022
+    ):
+        raise SystemExit("Unsafe execution environment")
+
+    if is_subvolume(source):
+        print("PASS: Execution subvolume verified:", name)
+        continue
+
+    # Preserve the original until the copied environment is validated.
+    run("btrfs", "subvolume", "create", str(temporary))
+
+    import fcntl
+    import shutil
+
+    hardlinks = {}
+
+    def clone_file(src, dst):
+        info = os.lstat(src)
+
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError("Unsupported migration file")
+
+        identity = (info.st_dev, info.st_ino)
+
+        if identity in hardlinks:
+            os.link(hardlinks[identity], dst)
+            return dst
+
+        with open(src, "rb") as original:
+            with open(dst, "xb") as cloned:
+                fcntl.ioctl(
+                    cloned.fileno(),
+                    0x40049409,
+                    original.fileno(),
+                )
+                cloned.flush()
+                os.fsync(cloned.fileno())
+
+        os.chown(dst, info.st_uid, info.st_gid)
+        shutil.copystat(src, dst, follow_symlinks=False)
+
+        hardlinks[identity] = dst
+        return dst
+
+    shutil.copytree(
+        source,
+        temporary,
+        symlinks=True,
+        dirs_exist_ok=True,
+        copy_function=clone_file,
+    )
+
+    # Restore directory and symlink ownership.
+    for directory, folders, files in os.walk(
+        source, followlinks=False
+    ):
+        for original in (
+            Path(directory),
+            *(Path(directory) / n for n in folders + files),
+        ):
+            destination = temporary / original.relative_to(source)
+            info = original.lstat()
+
+            if stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                os.chown(
+                    destination,
+                    info.st_uid,
+                    info.st_gid,
+                    follow_symlinks=False,
+                )
+                shutil.copystat(
+                    original,
+                    destination,
+                    follow_symlinks=False,
+                )
+
+    import runpy
+
+    inventory = runpy.run_path(
+        "/run/nord-preview/appspace_guest.py"
+    )["inventory"]
+
+    if inventory(source) != inventory(temporary):
+        raise SystemExit("Execution environment inventory mismatch")
+
+    os.rename(source, backup)
+    os.rename(temporary, source)
+
+    if not is_subvolume(source):
+        raise SystemExit("Execution subvolume verification failed")
+
+    if inventory(source) != inventory(backup):
+        raise SystemExit("Migrated environment verification failed")
+
+    import shutil
+    shutil.rmtree(backup)
+
+    os.sync()
+
+    print("PASS: Execution subvolume migrated:", name)
+MIGRATE_ENVIRONMENTS
 fi
 if [ -f userspace.uuid ]; then
     python3 -IB appspace_guest.py check-user "$(cat userspace.uuid)"

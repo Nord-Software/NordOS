@@ -289,6 +289,9 @@ fi
 if [[ -n "$uuid" ]]; then
     grep -qF "PASS: Application Space mounted and reflink verified $uuid" prepare.log
     grep -qF "PASS: Protected System subvolume provisioned" prepare.log
+    for environment in NordOS Linux; do
+        tr -d '\r' < prepare.log | grep -E "PASS: Execution subvolume (migrated|verified): $environment$" >/dev/null
+    done
 fi
 if [[ -n "$user_uuid" ]]; then
     grep -qF "PASS: User Space mounted and reflink verified $user_uuid" prepare.log
