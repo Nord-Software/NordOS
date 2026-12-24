@@ -1,0 +1,182 @@
+#pragma once
+
+#include "core/system_request.h"
+#include "core/system_response.h"
+#include "core/system_transport.h"
+#include "base/event_loop.h"
+
+#include <functional>
+#include <map>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+
+#include <sys/epoll.h>
+
+namespace nord::shell {
+
+class SystemClient final
+{
+public:
+    using Completion =
+        std::function<void(std::optional<SystemResponse>)>;
+
+    SystemClient(int fd, base::EventLoop& loop)
+        : m_transport(fd), m_loop(loop)
+    {
+        m_watch = m_loop.watch(
+            m_transport.fd(),
+            EPOLLIN | EPOLLERR | EPOLLHUP | EPOLLRDHUP,
+            [this](uint32_t events) {
+                receive(events);
+            });
+
+        if (!m_watch)
+            throw std::runtime_error(
+                "Cannot monitor system API channel");
+    }
+
+    ~SystemClient()
+    {
+        if (m_watch)
+            m_loop.unwatch(m_watch);
+
+        m_transport.close();
+    }
+
+    SystemClient(const SystemClient&) = delete;
+    SystemClient& operator=(const SystemClient&) = delete;
+
+    bool connected() const
+    {
+        return m_transport.fd() >= 0;
+    }
+
+    bool discover(Completion completion)
+    {
+        if (!canSubmit())
+            return false;
+
+        const auto id = m_nextId++;
+
+        return submit(
+            id,
+            SystemRequest::discover(id),
+            std::move(completion));
+    }
+
+    bool launch(
+        std::string_view application,
+        Completion completion)
+    {
+        if (!canSubmit())
+            return false;
+
+        const auto id = m_nextId++;
+
+        return submit(
+            id,
+            SystemRequest::launch(id, application),
+            std::move(completion));
+    }
+
+private:
+    bool canSubmit() const
+    {
+        return connected()
+            && m_nextId <= 2147483647
+            && m_pending.size() < 33;
+    }
+
+    bool submit(
+        int64_t id,
+        std::string packet,
+        Completion completion)
+    {
+        if (!completion)
+            return false;
+
+        m_pending.emplace(id, std::move(completion));
+
+        if (!m_transport.send(packet)) {
+            m_pending.erase(id);
+            return false;
+        }
+
+        return true;
+    }
+
+    void receive(uint32_t events)
+    {
+        // Bound work per event-loop dispatch.
+        for (int i = 0; i < 8; ++i) {
+            auto packet = m_transport.receive();
+
+            if (packet.status ==
+                SystemTransport::ReceiveStatus::Pending) {
+
+                if (events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP))
+                    disconnect();
+
+                return;
+            }
+
+            if (packet.status !=
+                SystemTransport::ReceiveStatus::Ready) {
+                disconnect();
+                return;
+            }
+
+            auto response =
+                SystemResponse::decode(packet.packet);
+
+            if (!response) {
+                disconnect();
+                return;
+            }
+
+            auto pending = m_pending.find(response->id);
+
+            if (pending == m_pending.end()) {
+                disconnect();
+                return;
+            }
+
+            auto completion = std::move(pending->second);
+            m_pending.erase(pending);
+
+            m_loop.post(
+                [completion = std::move(completion),
+                 response = std::move(response)]() mutable {
+                    completion(std::move(response));
+                });
+        }
+    }
+
+    void disconnect()
+    {
+        if (m_watch)
+            m_loop.unwatch(std::exchange(m_watch, 0));
+
+        m_transport.close();
+
+        auto pending = std::exchange(m_pending, {});
+
+        for (auto& [id, completion] : pending) {
+            m_loop.post(
+                [completion = std::move(completion)]() mutable {
+                    completion(std::nullopt);
+                });
+        }
+    }
+
+    SystemTransport m_transport;
+    base::EventLoop& m_loop;
+
+    int m_watch = 0;
+    int64_t m_nextId = 1;
+
+    std::map<int64_t, Completion> m_pending;
+};
+
+} // namespace nord::shell
