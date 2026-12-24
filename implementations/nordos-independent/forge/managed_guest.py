@@ -244,6 +244,74 @@ def enrollment(plan, signed, inventory):
     print(f"Verified grant and {len(rows)} existing inventory records.", flush=True)
 
 
+
+def remove_previous(plan, inventory, signed, policy, user, bundle):
+    """Remove only the explicitly selected authenticated artifact."""
+    from nord_thor.authentication import verify_package
+
+    manifest = signed["manifest"]
+    package = manifest["package"]
+    app, = manifest["applications"]
+    old = plan["replace"]
+
+    require(not manifest["dependencies"],
+            "Replacement of dependent packages is not supported yet")
+    require(old != signed["artifactSha256"],
+            "Replacement artifact is already selected")
+
+    rows = inventory.installed(package)
+    require(len(rows) == 1 and rows[0]["artifactSha256"] == old,
+            "Installed artifact differs from the replacement request")
+
+    folder = STORE / "objects" / old
+    previous = verify_package(
+        folder / "package.npkg",
+        folder / "package.npkg.sig",
+        folder / "publisher.pem",
+        plan["publisher"],
+        "x86_64",
+    )
+
+    standalone(previous, old, plan["key"], plan["publisher"])
+    policy.require(previous)
+
+    require(previous["manifest"]["package"] == package
+            and previous["manifest"]["applications"] == [app],
+            "Replacement application identity differs")
+
+    verify_install(user, inventory, previous, policy, bundle)
+
+    version = previous["manifest"]["version"]
+
+    print(
+        f"Review removal of {app} {version}. "
+        "User data will be preserved.",
+        flush=True,
+    )
+
+    result = json.loads(subprocess.check_output(
+        ["/usr/bin/heimdall", "remove-application",
+         package, version, "--user", user.pw_name],
+        text=True,
+    ))
+
+    require(result["state"] == "removed"
+            and result["application"] == app
+            and result["artifactSha256"] == old
+            and result["preserveUserData"] is True
+            and result["userUnprovisioned"] is True,
+            "Incomplete protected removal")
+
+    require(not inventory.installed(package)
+            and not os.path.lexists(bundle)
+            and not os.path.lexists(STORE / "removal-pending")
+            and not discover(user, app)
+            and not as_requester(
+                user, "python3", "-IB", "-c", POINTER_CHECK, app
+            ),
+            "Previous application remains registered")
+
+
 def application(plan):
     from nord_thor.authentication import verify_package
     from nord_thor.inventory import PackageInventory
@@ -291,6 +359,15 @@ def application(plan):
     bundle = BASE / "Applications" / f"published-{app}.app"
     if dependent and not os.path.lexists(inventory.path):
         inventory.initialize()
+    if plan["phase"] == "replace-remove":
+        require(re.fullmatch(r"[0-9a-f]{64}", plan["replace"]),
+                "Invalid replacement digest")
+        require(sys.stdin.isatty(),
+                "Protected removal requires an interactive terminal")
+        administrator(plan["admin"])
+        remove_previous(plan, inventory, signed, policy, user, bundle)
+        return
+
     if plan["phase"] != "verify-install":
         require(not inventory.installed(manifest["package"]) and not os.path.lexists(bundle)
                 and not discover(user, app)
@@ -320,10 +397,15 @@ def main():
     phase = plan["phase"]
     boot = Path("/proc/cmdline").read_text().split()
     require(phase in ("check", "configure", "verify-configure", "install", "verify-install",
-                      "enroll", "verify-enroll")
+                      "enroll", "verify-enroll", "replace-remove")
             and [arg for arg in boot if arg.startswith("nord.forge=")] == ["nord.forge=" + phase]
             and "systemd.mask=nord-development-desktop.service" in boot
-            and "systemd.wants=" + UNIT.name in boot and re.fullmatch("[a-f0-9]{64}", plan["nonce"]),
+            and (
+                "systemd.unit=rescue.target" in boot
+                if phase == "replace-remove"
+                else "systemd.wants=" + UNIT.name in boot
+            )
+            and re.fullmatch("[a-f0-9]{64}", plan["nonce"]),
             "Wrong guest boot")
     if phase == "configure":
         configure(plan["admin"])

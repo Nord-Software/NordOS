@@ -150,6 +150,11 @@ def main():
     enroll.set_defaults(admin=None)
     install.add_argument("--library", action="append", nargs=2, default=[], metavar=("ARCHIVE", "SHA256"),
                          help="supply a missing native .npkg and its digest, repeat for each missing library")
+    install.add_argument(
+        "--replace-sha256",
+        metavar="SHA256",
+        help="Replace exactly this installed artifact after protected removal",
+    )
     install.add_argument("--admin", help="separate PAM administrator for Install and Publish")
     install.add_argument("--check-only", action="store_true", help="test package and guest trust on a disposable copy")
     commands.add_parser("rollback", help="swap the active and previous desktops")
@@ -172,6 +177,16 @@ def main():
         "dev", help="run a command using the selected foundation SDK")
     dev.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.command == "install" and args.replace_sha256:
+        import re
+        if not re.fullmatch(r"[0-9a-f]{64}", args.replace_sha256):
+            install.error("--replace-sha256 requires a SHA-256 digest")
+        if args.check_only:
+            install.error("--replace-sha256 requires an installation transaction")
+        if args.library:
+            install.error("Dependent package replacement is not supported")
+        if args.replace_sha256 == args.sha256:
+            install.error("Replacement must specify a different artifact")
     if args.command == "install" and not args.check_only and not args.admin:
         install.error("--admin is required for installation")
     here = LOCK.parent
