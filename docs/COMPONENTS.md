@@ -1,6 +1,6 @@
 # Nord Software — Project Inventory
 
-Updated December 21, 2026. See [Current project state](PROJECT-STATE.md) for readiness and validation, and the [development dashboard](DEVELOPMENT.md) for workflows.
+Updated December 23, 2026. See [Current project state](PROJECT-STATE.md) for readiness and validation, and the [development dashboard](DEVELOPMENT.md) for workflows.
 
 This document defines the current Nord Software project organization,
 component responsibilities and development direction.
@@ -11,22 +11,27 @@ Repository adoption does not imply completion of native migration.
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordOS](https://github.com/Nord-Software/NordOS) | General-purpose operating system and development platform | [SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12) VM preview and independent Buildroot development desktop |
-| [TypewriterOS](https://github.com/Nord-Software/TypewriterOS) | Dedicated writing operating system | Published 0.4.2 AMD64 UEFI preview; validated on physical hardware |
+| [NordOS](https://github.com/Nord-Software/NordOS) | General-purpose operating system and development platform | [SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/latest) Bootable Live ISO, independent Buildroot desktop and automated development deployment |
+| [TypewriterOS](https://github.com/Nord-Software/TypewriterOS) | Dedicated writing operating system | Published 0.4.2 AMD64 UEFI preview; validated on physical hardware. Migration to the shared independent NordOS foundation is planned. |
+
+CyberdeckOS is a planned specialized operating system for
+development-oriented computing appliances. Like TypewriterOS,
+it is intended to share NordOS platform infrastructure while
+providing a task-specific desktop experience.
 
 ## Development infrastructure
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordToolkit](https://github.com/Nord-Software/NordToolkit) | Native and cross-platform application toolkit | Native Forge SDK; portable SDL3 1.0 Preview 1 installers published |
+| [NordToolkit](https://github.com/Nord-Software/NordToolkit) | Native and cross-platform application toolkit | C++20 and Skia native SDK, SoftGlass controls and interactive Toolkit Gallery; portable SDL3 preview installers published |
 | [NordFramework](https://github.com/Nord-Software/NordFramework) | Shared system interfaces and service clients | Native system-service clients and SDK; transitional runtime separate |
 
 ## System infrastructure
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordShell](../desktop/NordShell) | Dock, Dashboard, User API launches | In-tree; application discovery, launch and Dock grouping validated |
-| [NordCompositor](../desktop/NordCompositor) | Graphical composition and window management | In-tree for NordOS; standalone release history retained |
+| [NordShell](https://github.com/Nord-Software/NordShell) | Native desktop shell, Dock and Dashboard | [Integrated implementation](../desktop/NordShell); application discovery, launching and Dock grouping validated |
+| [NordCompositor](https://github.com/Nord-Software/NordCompositor) | Wayland composition, window management, wallpaper and protected lock screen | [Integrated implementation](../desktop/NordCompositor); SoftGlass desktop, animated wallpaper, screensaver and authenticated unlocking |
 | NordInstaller | Native graphical operating-system installation | Native prototype; private repository |
 | [NordDisplayManager](https://github.com/Nord-Software/NordDisplayManager) | Authentication and graphical session management | Transitional implementation |
 | [NordComputerUse](https://github.com/Nord-Software/NordComputerUse) | Authorized graphical automation | Transitional implementation |
@@ -34,18 +39,52 @@ Repository adoption does not imply completion of native migration.
 | [NordIcons](https://github.com/Nord-Software/NordIcons) | Shared graphical iconography | Native visual migration planned |
 | [NordBootTheme](https://github.com/Nord-Software/NordBootTheme) | Startup and shutdown presentation | Native visual migration planned |
 
+The standalone Shell and Compositor repositories coexist with
+the integrated implementations maintained in NordOS. The current
+automated desktop build consumes the integrated implementations.
+
+## Core platform infrastructure
+
+These facilities are part of the NordOS platform rather than
+necessarily independent repositories.
+
+| Component | Responsibility | Status |
+| --- | --- | --- |
+| User API | Mediates application discovery, launches, document access and user-authorized capabilities | Implemented development interfaces |
+| Kernel API | Mediates system-facing operations through controlled runtime adapters | Implemented development adapters |
+| Virtual User Space | Provides applications with authorized views of user content and controlled document writeback | Native document access and persistence validated |
+| Application Space | Hosts installed applications, execution environments and managed dependencies | Persistent Btrfs storage and native package lifecycle validated |
+| User Space | Hosts personal content independently of executable application payloads | Persistent Btrfs storage with non-executable mount policy |
+| Kernel Space | Provides the underlying operating-system and hardware-facing facilities | Independent Linux and Buildroot foundation |
+| Protected authorization | Mediates privileged operations and application permissions | Protected installation approvals and authorization prompts implemented |
+| Session authentication | Protects access to the graphical user session | Authenticated lock and unlock implemented for regular accounts |
+
+See the [platform architecture](architecture/PLATFORM.md) for
+the architectural contracts governing these facilities.
+
 ## First-party applications
 
 | Repository | Responsibility | Status |
 | --- | --- | --- |
-| [NordWrite](https://github.com/Nord-Software/NordWrite) | Creative writing and manuscript development | Debian 0.4.1 preview published; newer native NordOS document sessions in source |
+| [NordWrite](https://github.com/Nord-Software/NordWrite) | Creative writing and manuscript development | Historical Debian 0.4.1 preview; native installation, authorized document access, saving and document persistence validated in NordOS development VMs |
 | [NordSettings](https://github.com/Nord-Software/NordSettings) | Operating-system configuration | Native Toolkit port with appearance, fonts and image selection |
 | [NordFiles](https://github.com/Nord-Software/NordFiles) | User-facing file and content management | Native migration planned |
-| [NordSoftwareCenter](https://github.com/Nord-Software/NordSoftwareCenter) | Software discovery, installation and management | Native NordToolkit frontend and Thor package; installed-app discovery through the User API |
+| [NordSoftwareCenter](https://github.com/Nord-Software/NordSoftwareCenter) | Software discovery, installation and management | Native NordToolkit frontend and Thor package; User API application discovery implemented. Graphical package management remains under development. |
 | [NordTerminal](https://github.com/Nord-Software/NordTerminal) | Terminal emulation | Native migration planned |
 | [NordCalculator](https://github.com/Nord-Software/NordCalculator) | Everyday calculations | Native migration planned |
 | [NordVideo](https://github.com/Nord-Software/NordVideo) | Multimedia playback | Native migration planned |
 | [NordTextEditor](https://github.com/Nord-Software/NordTextEditor) | Plain-text editing | Native migration planned |
+
+### Planned native applications
+
+| Project | Responsibility |
+| --- | --- |
+| Nord Browser | Native web browsing using an appropriate embedded web engine |
+| Nord IDE | Integrated software development environment |
+| Nord Messaging | Unified communications and messaging |
+
+These are planned application directions, not released products
+or confirmed independent repositories.
 
 ## Browser engine
 
@@ -58,22 +97,45 @@ Forge lives in this repository. Thor and Heimdall have their own public reposito
 
 | Project | Responsibility |
 | --- | --- |
-| [Forge](DEVELOPMENT.md) | Synchronize, build, test, deploy and upgrade the independent desktop |
-| [Thor](https://github.com/Nord-Software/NordThor) | Package verification, dependency resolution, installation and removal |
-| [Heimdall](https://github.com/Nord-Software/NordHeimdall) | Coordinates native app approvals and stages signed local releases. Production OS updates are planned. |
+| [Forge](DEVELOPMENT.md) | Component synchronization, SDK builds, foundation selection, testing, persistent VM deployment, upgrades, rollback and release staging |
+| [Thor](https://github.com/Nord-Software/NordThor) | Signed package verification, dependency resolution, installation, removal, Btrfs reflink sharing, dependency version coexistence and approved orphan reclamation |
+| [Heimdall](https://github.com/Nord-Software/NordHeimdall) | Coordinates protected installation and publication approvals and stages signed local releases. Production OS maintenance and updates remain planned. |
 
 Nord Software Center will consume the appropriate software
 management service interfaces rather than maintain its own
 independent privileged installation architecture.
 
-The [automated update and release infrastructure](AUTOMATION.md)
-coordinates pinned component revisions, CI-gated integration,
-persistent development deployment and Live ISO distribution.
+### Automated integration and distribution
 
-Core system services are planned to migrate toward Rust.
-C++20 remains the primary language for native graphical software,
-while Python remains appropriate for Forge, development utilities
-and automated testing.
+The [automated update and release infrastructure](AUTOMATION.md)
+coordinates:
+
+- Pinned Toolkit, Framework, Icons, Thor and Heimdall revisions.
+- CI-gated dependency integration through GitHub pull requests.
+- Compatible foundation selection and rebuilding when required.
+- Persistent development VM deployment and foundation upgrades.
+- Preservation of supported accounts and persistent storage.
+- Verified deployment and previous-generation rollback.
+- Clean Live ISO generation, source archives and checksums.
+- Automated GitHub draft releases with manual public approval.
+
+Skia remains independently pinned in the
+[desktop dependency lock](../implementations/nordos-independent/forge/desktop.lock.json).
+
+This infrastructure supports development and preview distribution.
+It is not yet a production consumer update service.
+
+## Implementation languages
+
+| Language | Responsibility |
+| --- | --- |
+| C++20 | Native applications, Toolkit, compositor, graphical desktop components and performance-critical code |
+| Rust | Intended language for core system services, security infrastructure and resource management |
+| Python | Forge, development utilities, automated testing and existing system-service prototypes |
+| Shell | Build orchestration, deployment and automation |
+
+Thor and Heimdall currently retain their Python implementations.
+Their migration to Rust is planned, not completed.
 
 ## Planned subsystem infrastructure
 
@@ -120,6 +182,22 @@ of replacement functionality.
 
 No inherited repository should be deleted merely because
 its implementation or naming is transitional.
+
+## Independent Nord Software projects
+
+Nord Software also maintains console-development projects.
+These are organizationally related to NordOS but are not
+dependencies of the operating system.
+
+| Repository | Responsibility |
+| --- | --- |
+| [NordWiiUBuilder](https://github.com/Nord-Software/NordWiiUBuilder) | Native Wii U game launchers, artwork and shared runtime packaging |
+| [NordNESCore](https://github.com/Nord-Software/NordNESCore) | NES runtime development based on FCE Ultra GX |
+| [NordPSXCore](https://github.com/Nord-Software/NordPSXCore) | PlayStation runtime development based on WiiUStation |
+| [NordN64Core](https://github.com/Nord-Software/NordN64Core) | Nintendo 64 runtime development based on Our64 |
+
+These projects retain independent development and release
+lifecycles.
 
 ## Independent community projects
 
