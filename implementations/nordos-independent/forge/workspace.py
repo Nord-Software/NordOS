@@ -168,6 +168,9 @@ def main():
         ("ci", "run host desktop CI"),
     ]:
         commands.add_parser(name, help=help_text)
+    dev = commands.add_parser(
+        "dev", help="run a command using the selected foundation SDK")
+    dev.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.command == "install" and not args.check_only and not args.admin:
         install.error("--admin is required for installation")
@@ -178,11 +181,42 @@ def main():
         return
     if args.command == "ci":
         os.execlp("bash", "bash", here / "desktop-build", "ci")
-    if args.command in ("sdk", "build", "test"):
+    if args.command in ("sdk", "build", "test", "dev"):
+        env = os.environ.copy()
+
+        # Deployment and upgrade supply an already verified foundation.
+        # Otherwise, select the foundation of the active desktop.
+        if not env.get("NORD_FOUNDATION_ROOTFS_SHA256"):
+            active = desktop.selected()
+            if active is not None:
+                active = active.resolve(strict=True)
+                desktop.verify(active)
+                record = desktop.read_record(active / "build-info.txt")
+                if "FoundationRoot" in record:
+                    runtime, _ = desktop.desktop_paths(record)
+                    desktop.foundation_environment(
+                        env, runtime, record["FoundationManifest"])
+
+        if args.command == "dev":
+            argv = args.argv
+            if argv and argv[0] == "--":
+                argv = argv[1:]
+            if not argv:
+                dev.error("a development command is required")
+            subprocess.run(
+                [sdk, "bash", here / "desktop-build", "sdk"],
+                env=env, check=True)
+            subprocess.run([sdk, *argv], env=env, check=True)
+            return
+
         mode = "sdk" if args.command == "sdk" else "build"
-        subprocess.run([sdk, "bash", here / "desktop-build", mode], check=True)
+        subprocess.run(
+            [sdk, "bash", here / "desktop-build", mode],
+            env=env, check=True)
         if args.command == "test":
-            subprocess.run([sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS], check=True)
+            subprocess.run(
+                [sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS],
+                env=env, check=True)
         return
     if args.command == "preview":
         if args.create_vm:

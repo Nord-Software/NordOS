@@ -103,9 +103,22 @@ def transfer(work, thor, args):
 
 def prepare(desktop, work, image, provision_admin=False):
     """Use the deployment builder without ever calling desktop.switch()."""
-    subprocess.run([desktop.OS / "forge", "test"], check=True)
+    env = os.environ.copy()
+    record = desktop.read_record(image.parent / "build-info.txt")
+
+    if "FoundationRoot" in record:
+        runtime, _ = desktop.desktop_paths(record)
+        desktop.foundation_environment(
+            env, runtime, record["FoundationManifest"])
+        env["NORD_MIGRATE_APPSPACE"] = "refresh-foundation"
+
+    subprocess.run(
+        [desktop.OS / "forge", "test"],
+        env=env, check=True)
+
     stage = HERE.parent / "development/stage-authorization"
-    env = dict(os.environ, NORD_BUILT_COMPOSITOR=str(desktop.BUILD / "compositor/nord-wayland"))
+    env["NORD_BUILT_COMPOSITOR"] = str(
+        Path(env["NORD_FORGE_ROOT"]) / "compositor/nord-wayland")
     result = subprocess.check_output([stage, work / "session"], env=env, text=True)
     update = work / "session.tar"
     shutil.copyfile(result.splitlines()[-1], update)
@@ -115,7 +128,7 @@ def prepare(desktop, work, image, provision_admin=False):
         unit.size = len(UNIT)
         tar.addfile(unit, io.BytesIO(UNIT))
         if provision_admin:
-            busybox = Path(os.environ.get("NORD_RUNTIME_ROOT", str(Path(os.environ["NORD_BUILD_ROOT"]) / "runtime"))) / "target/usr/bin/busybox"
+            busybox = Path(env.get("NORD_RUNTIME_ROOT", str(Path(os.environ["NORD_BUILD_ROOT"]) / "runtime"))) / "target/usr/bin/busybox"
             require(busybox.is_file(), "Rebuild the NordOS runtime first")
             entry = tar.gettarinfo(str(busybox), "usr/bin/busybox")
             entry.uid = entry.gid = 0
