@@ -288,6 +288,7 @@ if [[ "$mode" == foundation ]]; then
 fi
 if [[ -n "$uuid" ]]; then
     grep -qF "PASS: Application Space mounted and reflink verified $uuid" prepare.log
+    grep -qF "PASS: Protected System subvolume provisioned" prepare.log
 fi
 if [[ -n "$user_uuid" ]]; then
     grep -qF "PASS: User Space mounted and reflink verified $user_uuid" prepare.log

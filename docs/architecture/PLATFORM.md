@@ -58,6 +58,49 @@ services and compatibility subsystems.
 Application installations and execution are managed
 through authorized system interfaces.
 
+#### Trusted System Infrastructure
+
+Application Space contains a protected System subdivision
+that exists independently of all application execution
+environments.
+
+The logical filesystem hierarchy is:
+
+    /ApplicationSpace/System
+    /ApplicationSpace/NordOS
+    /ApplicationSpace/Linux
+    /ApplicationSpace/Windows
+    /ApplicationSpace/Darwin
+
+Trusted System Infrastructure hosts the operating system's
+shared services, authorities, desktop shell and management
+facilities.
+
+NordShell is a trusted system component, not an ordinary
+application within the Nord Native Environment.
+
+Trusted components receive individually authorized
+capabilities according to their responsibilities. Membership
+in System does not confer unrestricted administrative
+authority.
+
+The independent Linux foundation uses dedicated Btrfs
+subvolumes for System and supported execution environments.
+
+Ordinary applications must not receive filesystem visibility
+of protected system infrastructure or unrelated application
+installations. Mount namespaces, process identities and
+capability enforcement establish these boundaries.
+
+Subvolume separation alone does not constitute isolation.
+
+Application-facing API endpoints remain accessible through
+explicitly authorized communication channels.
+
+Developer Mode grants authenticated access to authorized
+system management operations without impersonating trusted
+system components or granting unrestricted root access.
+
 ### Kernel Space
 
 Kernel Space contains the privileged infrastructure
