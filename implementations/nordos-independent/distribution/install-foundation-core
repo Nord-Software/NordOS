@@ -97,6 +97,28 @@ ln -sfn \
     /ApplicationSpace/NordOS/System/Services/nord-user-api \
     "$ROOT/usr/local/bin/nord-user-api"
 
+echo "===== INSTALL SYSTEM USER API SERVICE ====="
+
+SYSTEM_SERVICE="$ROOT/usr/libexec/nord-system-user-api"
+
+install -d -m755 "$ROOT/usr/libexec"
+
+cat > "$SYSTEM_SERVICE" <<'PYTHON'
+#!/usr/bin/python3 -I
+import sys
+
+library = "/ApplicationSpace/NordOS/System/Libraries"
+
+sys.path.insert(0, library + "/kernel-api")
+sys.path.insert(0, library + "/user-api")
+
+from nord_user_api.system_service_main import main
+
+sys.exit(main())
+PYTHON
+
+chmod 755 "$SYSTEM_SERVICE"
+
 echo "===== ESTABLISH NORDOS IDENTITY ====="
 
 install -d "$ROOT/usr/lib"
