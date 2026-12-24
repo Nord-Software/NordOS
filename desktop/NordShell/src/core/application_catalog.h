@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,11 @@ public:
     State state() const { return m_state; }
     const std::vector<ApplicationEntry>& entries() const { return m_entries; }
     bool available(const std::string& id) const;
-    bool hasSession(const std::string& id) const { return m_sessions.contains(id); }
+    bool hasSession(const std::string& id) const
+    {
+        return m_sessions.contains(id)
+            || m_systemSessions.contains(id);
+    }
     Launch launch(const std::string& id);
 
     std::function<void()> onChanged;
@@ -73,6 +78,7 @@ private:
     bool m_open = false;
     bool m_refreshQueued = false;
     std::map<std::string, base::Process> m_sessions;
+    std::set<std::string> m_systemSessions;
 };
 
 } // namespace nord::shell

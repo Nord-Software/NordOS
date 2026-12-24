@@ -255,8 +255,36 @@ ApplicationCatalog::Launch ApplicationCatalog::launch(const std::string& id)
     if (!available(id))
         return Launch::Unavailable;
 
-    if (m_systemClient)
-        return Launch::Failed;
+    if (m_systemClient) {
+        if (!m_systemSessions.insert(id).second)
+            return Launch::Active;
+
+        const bool submitted = m_systemClient->launch(
+            id,
+            [this, id,
+             lifetime = std::weak_ptr<int>(m_lifetime)]
+            (std::optional<SystemResponse> response) {
+                if (lifetime.expired())
+                    return;
+
+                m_systemSessions.erase(id);
+
+                const bool success =
+                    response && response->ok
+                    && response->result.isNumber()
+                    && response->result.toDouble() == 0;
+
+                if (onExited)
+                    onExited(id, success);
+            });
+
+        if (!submitted) {
+            m_systemSessions.erase(id);
+            return Launch::Failed;
+        }
+
+        return Launch::Started;
+    }
 
     // The API waits for the app to exit. Keep each child on the event loop
     // across Dashboard refreshes and never buffer a running app's output.
