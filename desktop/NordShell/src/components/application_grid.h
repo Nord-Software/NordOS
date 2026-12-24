@@ -129,7 +129,6 @@ public:
     ApplicationGrid()
     {
         using namespace ui;
-        using dashboard_detail::DashboardPreview;
 
         setClipsChildren(true);
 
@@ -145,11 +144,6 @@ public:
 
         heading->setFontSize(25);
         heading->setWeight(600);
-
-        auto* previewNotice = dashboard->addChild<Label>(
-            "Documents and media are previews");
-
-        previewNotice->setFontSize(12);
 
         dashboard->setSpacing(
             Theme::current().mediumSpacing);
@@ -200,72 +194,6 @@ public:
 
         auto* videos = media->addChild<ContentSection>(
             "Videos", 2, 110., 280.);
-
-        // Non-application categories are still previews. They have no
-        // application identifier and must never enter the launch path.
-        const auto addTile = [this](
-            ContentSection* section,
-            std::unique_ptr<DashboardPreview> preview,
-            std::string name,
-            double ratio,
-            int category)
-        {
-            const auto pigment = preview->pigment();
-            auto* tile = section->grid()->addChild<ContentTile>(
-                std::move(preview), name, "", ratio);
-            tile->setPreviewPigment(pigment);
-            tile->setToolTip("Preview only");
-            m_entries.push_back({tile, std::move(name), category});
-        };
-
-        // Landscape document previews, as in the concept.
-
-        for (const char* name : {
-            "Project notes",
-            "Manuscript",
-            "Design report",
-            "Development"
-        }) {
-            addTile(
-                documents,
-                std::make_unique<DashboardPreview>(
-                    "DOC", 2.4, 1),
-                name, 2.4, 2);
-        }
-
-        // Music: three compact artwork previews.
-
-        addTile(
-            music,
-            std::make_unique<DashboardPreview>(
-                "\u266a", 1.2, 0),
-            "Boreal", 1.9, 3);
-
-        addTile(
-            music,
-            std::make_unique<DashboardPreview>(
-                "\u266a", 1.2, 2),
-            "Aurora", 1.9, 3);
-
-        addTile(
-            music,
-            std::make_unique<DashboardPreview>(
-                "\u266a", 1.2, 3),
-            "Tundra", 1.9, 3);
-
-        // Videos: two wide thumbnails.
-
-        addTile(
-            videos,
-            std::make_unique<DashboardPreview>(
-                "\u25b6", 2., 3),
-            "Mountain film", 2.6, 4);
-
-        addTile(
-            videos,
-            std::make_unique<DashboardPreview>(
-                "\u25b6", 2., 0),
-            "Northern coast", 2.6, 4);
 
         auto* empty = dashboard->addChild<Label>(
             "No matching items");
