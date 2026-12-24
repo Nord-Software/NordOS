@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+cd "$(dirname "$(realpath "$0")")/../.."
+
+export NORD_BUILD_ROOT="${NORD_BUILD_ROOT:-$HOME/Development/Builds/NordOS}"
+
+mkdir -p "$NORD_BUILD_ROOT"
+
+exec 6>"$NORD_BUILD_ROOT/.foundation-selection.lock"
+flock 6
+
+foundation="$(
+    PYTHONPATH="$PWD/implementations/nordos-independent/forge" \
+        python3 -B - <<'PY'
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+from foundation import verify_inputs
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+root = Path(os.environ["NORD_BUILD_ROOT"])
+
+for manifest in sorted(
+    root.glob("foundation-*/foundation.json"),
+    key=lambda path: path.stat().st_mtime,
+    reverse=True,
+):
+    try:
+        verify_inputs(manifest.parent, digest)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"Skipping {manifest.parent.name}: {error}", file=sys.stderr)
+        continue
+
+    print(manifest.parent.resolve())
+    break
+PY
+)"
+
+if [[ -n "$foundation" ]]; then
+    echo "Reusing compatible foundation: $foundation" >&2
+else
+    echo "Building new foundation..." >&2
+
+    log="$(mktemp "$NORD_BUILD_ROOT/foundation-build-XXXXXXXX.log")"
+
+    (umask 022; ./forge foundation --jobs "${NORD_RELEASE_JOBS:-8}") \
+        | tee "$log" >&2
+
+    foundation="$(sed -n 's/^Foundation directory: //p' "$log" | tail -n 1)"
+fi
+
+test -n "$foundation"
+test -f "$foundation/foundation.json"
+
+realpath "$foundation"
