@@ -34,6 +34,28 @@ existing state; rollback switches whole generations rather than merging their
 changes. An independent build pipeline is not evidence of bit-for-bit
 reproducibility across hosts. See the [foundation and daily workflows](DEVELOPMENT.md).
 
+### Automated integration and releases
+
+NordOS now integrates component updates through automatically
+generated dependency pull requests and required CI checks.
+
+The development workstation automatically selects or builds a
+compatible foundation, deploys validated VM generations and
+preserves supported account identities, Application Space and
+User Space during foundation upgrades.
+
+A separate clean staging environment generates Live ISOs,
+corresponding source archives and checksums. GitHub draft
+releases are staged automatically; public publication requires
+maintainer approval.
+
+See the [automation documentation](AUTOMATION.md) and
+[latest public release](https://github.com/Nord-Software/NordOS/releases/latest).
+
+This is development infrastructure, not a production consumer
+update service. General multi-user migration and comprehensive
+licensing validation remain outstanding.
+
 ### Desktop and applications
 
 Shell and Compositor development for NordOS lives inside this repository. The
@@ -112,7 +134,7 @@ support established for earlier milestones applies to those specific builds.
 
 ## Current priorities
 
-1. Keep the independent build, VM verification and rollback repeatable.
+1. Maintain the automated integration and release infrastructure while expanding the native desktop.
 2. Extend Virtual User Space session handling and test recovery and revocation.
 3. Broaden the native desktop and software catalog.
 4. Develop package distribution and managed compatibility environments.

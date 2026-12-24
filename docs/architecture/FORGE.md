@@ -10,6 +10,20 @@ The rest of this document describes the broader distribution design.
 The proposed command list is not a guide to the current CLI; use
 `./forge --help` for implemented commands.
 
+## Implemented distribution infrastructure
+
+Forge now supports automated component integration,
+compatible foundation selection, persistent foundation
+upgrades and clean release staging.
+
+GitHub Actions and workstation systemd services coordinate
+the development pipeline. Public release publication remains
+a maintainer decision.
+
+See the [implemented update and release system](../AUTOMATION.md).
+The proposed interfaces below describe the broader design,
+not additional implemented commands.
+
 ## Purpose
 
 Forge provides consistent software build, packaging and
@@ -92,6 +106,6 @@ Heimdall coordinates system maintenance and recovery.
 
 ## Implementation neutrality
 
-The implementation language, archive technology, build
-isolation mechanism and artifact hosting infrastructure
-remain undecided.
+The current development implementation uses Python and shell
+orchestration, Buildroot, QEMU, GitHub Actions and GitHub Releases.
+Future distribution mechanisms remain subject to engineering design.

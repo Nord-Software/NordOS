@@ -58,13 +58,22 @@ Forge lives in this repository. Thor and Heimdall have their own public reposito
 
 | Project | Responsibility |
 | --- | --- |
-| [Forge](DEVELOPMENT.md) | Synchronize, build, test and deploy the independent desktop |
+| [Forge](DEVELOPMENT.md) | Synchronize, build, test, deploy and upgrade the independent desktop |
 | [Thor](https://github.com/Nord-Software/NordThor) | Package verification, dependency resolution, installation and removal |
 | [Heimdall](https://github.com/Nord-Software/NordHeimdall) | Coordinates native app approvals and stages signed local releases. Production OS updates are planned. |
 
 Nord Software Center will consume the appropriate software
 management service interfaces rather than maintain its own
 independent privileged installation architecture.
+
+The [automated update and release infrastructure](AUTOMATION.md)
+coordinates pinned component revisions, CI-gated integration,
+persistent development deployment and Live ISO distribution.
+
+Core system services are planned to migrate toward Rust.
+C++20 remains the primary language for native graphical software,
+while Python remains appropriate for Forge, development utilities
+and automated testing.
 
 ## Planned subsystem infrastructure
 

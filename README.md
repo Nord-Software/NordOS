@@ -7,8 +7,8 @@ hardware it uses into [three Spaces](#architecture).
 We build the system with Buildroot and Linux. [Nord Shell](desktop/NordShell)
 and [Nord Compositor](desktop/NordCompositor) provide the Wayland desktop.
 
-**[Try SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/tag/softglass-live-2026.12)** ·
-[Download the x86-64 ISO](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live-x86_64.iso) ·
+**[Try SoftGlass Live](https://github.com/Nord-Software/NordOS/releases/latest)** ·
+[Download the x86-64 ISO](https://github.com/Nord-Software/NordOS/releases/latest/download/NordOS-SoftGlass-Live-x86_64.iso) ·
 [Watch the 22-second demo](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Return.mp4) ·
 [Project status](docs/PROJECT-STATE.md)
 
@@ -19,14 +19,25 @@ and [Nord Compositor](desktop/NordCompositor) provide the Wayland desktop.
 
 *Toolkit Gallery and the Nord Guest lock screen in SoftGlass Live, December 2026.*
 
+## Documentation
+
+| Guide | Description |
+|---|---|
+| [Project status](docs/PROJECT-STATE.md) | Current capabilities and development priorities |
+| [Platform architecture](docs/architecture/PLATFORM.md) | The three Spaces, APIs and security model |
+| [Architecture specifications](docs/architecture/README.md) | Core system services and platform contracts |
+| [Development guide](docs/DEVELOPMENT.md) | Forge, native development and persistent VMs |
+| [Update and release infrastructure](docs/AUTOMATION.md) | Automated integration, deployment and release generation |
+| [Component inventory](docs/COMPONENTS.md) | Nord Software projects and responsibilities |
+| [All documentation](docs/README.md) | Complete documentation index |
+
 ## Try the desktop in a VM
 
 **SoftGlass Live** boots straight into Nord Shell as **Nord Guest**. This
 developer preview runs in memory and discards changes on shutdown. It has
 no hardware installer or application installation demo.
 
-On Linux with QEMU installed, extract the [VM bundle](https://github.com/Nord-Software/NordOS/releases/download/softglass-live-2026.12/NordOS-SoftGlass-Live.zip)
-and run this command from the extracted folder.
+On Linux with QEMU installed, download the ISO, its checksum and the launcher from the [latest release](https://github.com/Nord-Software/NordOS/releases/latest). Keep them in the same directory and run:
 
 ```bash
 bash run-nordos-live.sh
@@ -138,7 +149,7 @@ launching the Gallery.
 ./forge run --gallery
 ```
 
-[Development guide](docs/DEVELOPMENT.md) · [Component inventory](docs/COMPONENTS.md) · [Architecture specifications](docs/architecture/README.md)
+[Development guide](docs/DEVELOPMENT.md) · [Component inventory](docs/COMPONENTS.md) · [Architecture specifications](docs/architecture/README.md) · [Update infrastructure](docs/AUTOMATION.md)
 
 ## License and history
 
@@ -148,12 +159,3 @@ The [upstream history](docs/UPSTREAM.md)
 and [original README](README.Cutefish.md) preserve that work. This repository
 retains its [BSD-3-Clause license](LICENSE). Individual components and
 dependencies retain their own licenses.
-
-## Update and Release Infrastructure
-
-NordOS integrates component synchronization, CI-gated deployment,
-persistent development environments and automated Live ISO generation.
-
-See the [Update and Release Infrastructure documentation](development/automation/README.md)
-for architecture, scheduling, deployment, release publication
-and recovery procedures.
