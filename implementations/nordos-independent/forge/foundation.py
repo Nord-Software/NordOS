@@ -29,8 +29,40 @@ def verify_inputs(root, digest, expected=None):
             or not re.fullmatch("[0-9a-f]{40}", str(revisions.get("NordOS")))
             or any(revisions.get(name) != lock[name] for name in ("NordThor", "NordHeimdall"))):
         raise ValueError("Invalid or incompatible foundation source revisions")
+    revision = revisions["NordOS"]
+    lock_path = LOCK.relative_to(OS).as_posix()
+
+    historical_lock = subprocess.check_output([
+        "git", "-C", str(OS), "show",
+        f"{revision}:{lock_path}",
+    ])
+
+    if hashlib.sha256(historical_lock).hexdigest() != data.get("sourceLockSha256"):
+        raise ValueError("Foundation source lock provenance mismatch")
+
+    historical_pins = pins(historical_lock.decode())
+
+    for name in ("NordThor", "NordHeimdall"):
+        if historical_pins[name] != revisions[name]:
+            raise ValueError(f"Foundation provenance mismatch: {name}")
+
+    # Desktop-only changes do not invalidate an existing foundation.
+    # Native runtime configuration and build inputs must remain compatible.
+    foundation_paths = [
+        BASE / "buildroot-external",
+        BASE / "configuration",
+        BASE / "forge/build-appspace-kernel",
+    ]
+
+    comparison = subprocess.run([
+        "git", "-C", str(OS), "diff", "--quiet", revision, "--",
+        *(str(path.relative_to(OS)) for path in foundation_paths),
+    ])
+
+    if comparison.returncode != 0:
+        raise ValueError("Foundation build inputs changed; rebuild required")
+
     files = {
-        "sourceLockSha256": LOCK,
         "defconfigSha256": BASE / "configuration/runtime.defconfig",
         "kernelConfigSha256": BASE / "configuration/kernel.config",
         "configurationSha256": root / ".config",

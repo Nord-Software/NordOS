@@ -101,6 +101,43 @@ def clone(source, work, *, user=False):
     return value
 
 
+def inherit_volumes(source, work):
+    """Attach private copies of persistent storage to a fresh foundation."""
+    app, user = volumes(source)
+    require(app and user, "Foundation upgrade requires both persistent volumes")
+
+    verify_root(work, None)
+    verify_root(work, None, user=True)
+
+    fstab = debug(work, "cat /etc/fstab")
+    require(fstab.strip(), "Missing foundation fstab")
+
+    entries = (
+        f"UUID={app} /ApplicationSpace btrfs compress=zstd:3 0 0\n"
+        f"UUID={user} /UserSpace btrfs {USER_OPTIONS} 0 0\n"
+    ).encode()
+
+    updated = fstab.rstrip(b"\n") + b"\n" + entries
+    temporary = work / "foundation-fstab"
+    temporary.write_bytes(updated)
+
+    try:
+        debug(work, "rm /etc/fstab", True)
+        debug(work, "write foundation-fstab /etc/fstab", True)
+        debug(work, "set_inode_field /etc/fstab mode 0100644", True)
+        require(debug(work, "cat /etc/fstab") == updated,
+                "Foundation mount configuration failed")
+
+        require(clone(source, work) == app,
+                "Application Space inheritance failed")
+        require(clone(source, work, user=True) == user,
+                "User Space inheritance failed")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    return app, user
+
+
 def export(work, destination, value, *, user=False):
     if not value:
         return
@@ -176,7 +213,10 @@ def finish_migration(work, value, *, user=False):
 
 def main(action, *args):
     work = Path.cwd()
-    if action == "prepare":
+    if action == "inherit":
+        source = Path(args[0]).resolve(strict=True)
+        print(*inherit_volumes(source, work))
+    elif action == "prepare":
         image, mode = args
         if mode == "foundation":
             # A Buildroot images directory is never a source for a companion disk.
