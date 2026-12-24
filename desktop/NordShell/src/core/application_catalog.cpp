@@ -1,4 +1,5 @@
 #include "core/application_catalog.h"
+#include "core/system_client.h"
 
 #include "base/json.h"
 #include "base/paths.h"
@@ -47,6 +48,9 @@ std::string presentationIcon(std::string icon)
     return {};
 }
 
+std::optional<std::vector<ApplicationEntry>> parseDiscoveryRecords(
+    const base::json::Value& result);
+
 std::optional<std::vector<ApplicationEntry>> parseDiscovery(std::string_view output)
 {
     const auto reply = base::json::Value::parse(output);
@@ -54,9 +58,18 @@ std::optional<std::vector<ApplicationEntry>> parseDiscovery(std::string_view out
         || !(*reply)["ok"].toBool() || !(*reply)["result"].isArray())
         return std::nullopt;
 
+    return parseDiscoveryRecords((*reply)["result"]);
+}
+
+std::optional<std::vector<ApplicationEntry>> parseDiscoveryRecords(
+    const base::json::Value& result)
+{
+    if (!result.isArray())
+        return std::nullopt;
+
     std::vector<ApplicationEntry> apps;
     std::unordered_set<std::string> seen;
-    const auto& records = (*reply)["result"].toArray();
+    const auto& records = result.toArray();
     for (const auto& record : records) {
         auto id = record["id"].toString();
         if (!validIdentifier(id) || record["status"].toString() != "installed"
@@ -108,6 +121,18 @@ ApplicationCatalog::ApplicationCatalog(std::string userApi)
     };
 }
 
+ApplicationCatalog::ApplicationCatalog(SystemClient& client)
+    : ApplicationCatalog(std::string{})
+{
+    m_systemClient = &client;
+}
+
+ApplicationCatalog::~ApplicationCatalog()
+{
+    m_lifetime.reset();
+    close();
+}
+
 void ApplicationCatalog::publish(State state, std::vector<ApplicationEntry> entries)
 {
     m_state = state;
@@ -148,7 +173,7 @@ void ApplicationCatalog::watchRegistrations(RegistrationWatch& watch, const std:
 
 void ApplicationCatalog::scheduleRefresh()
 {
-    if (m_discovery.isRunning()) {
+    if (m_systemDiscoveryActive || m_discovery.isRunning()) {
         m_refreshQueued = true;
         return;
     }
@@ -171,11 +196,48 @@ void ApplicationCatalog::close()
 void ApplicationCatalog::refresh()
 {
     m_refreshTimer.stop();
-    if (m_discovery.isRunning()) {
+    if (m_systemDiscoveryActive || m_discovery.isRunning()) {
         m_refreshQueued = true;
         return;
     }
     publish(State::Loading);
+
+    if (m_systemClient) {
+        m_systemDiscoveryActive = true;
+
+        const bool submitted = m_systemClient->discover(
+            [this, lifetime = std::weak_ptr<int>(m_lifetime)]
+            (std::optional<SystemResponse> response) {
+                if (lifetime.expired())
+                    return;
+
+                m_systemDiscoveryActive = false;
+
+                if (!m_open)
+                    return;
+
+                if (std::exchange(m_refreshQueued, false))
+                    return refresh();
+
+                if (response && response->ok) {
+                    if (auto apps = parseDiscoveryRecords(
+                            response->result)) {
+                        publish(State::Ready, std::move(*apps));
+                        return;
+                    }
+                }
+
+                publish(State::Unavailable);
+            });
+
+        if (!submitted) {
+            m_systemDiscoveryActive = false;
+            publish(State::Unavailable);
+        }
+
+        return;
+    }
+
     if (m_discovery.start(m_userApi, {"discover"}))
         m_deadline.start(std::chrono::seconds(10));
     else
@@ -192,6 +254,9 @@ ApplicationCatalog::Launch ApplicationCatalog::launch(const std::string& id)
 {
     if (!available(id))
         return Launch::Unavailable;
+
+    if (m_systemClient)
+        return Launch::Failed;
 
     // The API waits for the app to exit. Keep each child on the event loop
     // across Dashboard refreshes and never buffer a running app's output.

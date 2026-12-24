@@ -6,10 +6,13 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace nord::shell {
+
+class SystemClient;
 
 struct ApplicationEntry {
     std::string id;
@@ -27,6 +30,9 @@ public:
     enum class Launch { Started, Active, Unavailable, Failed };
 
     explicit ApplicationCatalog(std::string userApi = "/usr/bin/nord-user-api");
+    explicit ApplicationCatalog(SystemClient& client);
+    ~ApplicationCatalog();
+
 
     void open(const std::string& revisionFile =
         "/ApplicationSpace/NordOS/System/Services/ApplicationCatalog/revision");
@@ -52,6 +58,10 @@ private:
     void publish(State state, std::vector<ApplicationEntry> entries = {});
 
     const std::string m_userApi;
+    SystemClient* m_systemClient = nullptr;
+    std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+    bool m_systemDiscoveryActive = false;
+
     State m_state = State::Loading;
     std::vector<ApplicationEntry> m_entries;
     base::Process m_discovery;
