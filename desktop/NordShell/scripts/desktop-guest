@@ -11,16 +11,60 @@ if [ -f userspace.uuid ]; then
         install -m644 userspace.uuid /etc/nord-userspace.uuid
     fi
 fi
+if [ -d previous-accounts ]; then
+    # Access the new foundation beneath the persistent volume mounts.
+    underlying="$(mktemp -d /run/nord-foundation.XXXXXXXX)"
+
+    mount --bind / "$underlying"
+    mount -o remount,bind,ro "$underlying"
+
+    (
+        set -eu
+        trap 'umount "$underlying"; rmdir "$underlying"' EXIT
+
+        source="$underlying/ApplicationSpace/NordOS/System"
+        target=/ApplicationSpace/NordOS/System
+
+        # Refresh executable system components only.
+        for library in kernel-api user-api thor; do
+            test -d "$source/Libraries/$library"
+            install -d -m755 "$target/Libraries/$library"
+            cp -a "$source/Libraries/$library/." \
+                "$target/Libraries/$library/"
+        done
+
+        for file in "$source/Services/Heimdall/"*.py; do
+            install -m644 "$file" \
+                "$target/Services/Heimdall/$(basename "$file")"
+        done
+
+        for service in nord-package nord-user-api; do
+            cp -a "$source/Services/$service" \
+                "$target/Services/$service"
+        done
+
+        install -m644 "$source/Resources/composition.json" \
+            "$target/Resources/composition.json"
+
+        echo "PASS: Foundation system components refreshed"
+    )
+fi
+
 tar -C / -xf session.tar
 if [ -f install-isolated-session ]; then
     # Fresh foundations have the native authorities and an empty user home tree.
     # The desktop can submit requests. Approval stays with a separate administrator.
     test -f prepare
     test -f appspace.uuid
-    addgroup -S nord-app-request
-    addgroup -S nord-admin
-    adduser -D -h /UserSpace/Home/nordtest -s /bin/sh nordtest
-    addgroup nordtest nord-app-request
+    if [ -d previous-accounts ]; then
+        python3 -IB foundation_accounts.py previous-accounts
+        rm -rf previous-accounts
+    else
+        addgroup -S nord-app-request
+        addgroup -S nord-admin
+        adduser -D -h /UserSpace/Home/nordtest -s /bin/sh nordtest
+        addgroup nordtest nord-app-request
+    fi
     test -d /UserSpace/Home/nordtest/Applications
     /bin/sh ./install-isolated-session
     install -d -m755 /ApplicationSpace/NordOS/System/Services/NordShell \
@@ -61,6 +105,12 @@ config=/var/lib/nord-compositor/.config
 group="$(id -gn nord-compositor)"
 install -d -m700 -o nord-compositor -g "$group" \
     "$config" "$config/nordos"
+
+if [ -s previous-appearance.conf ]; then
+    install -m600 -o nord-compositor -g "$group" \
+        previous-appearance.conf "$config/nordos/appearance.conf"
+    echo "PASS: Previous desktop appearance restored"
+fi
 
 if [ ! -e "$config/nordos/appearance.conf" ] && \
    [ ! -L "$config/nordos/appearance.conf" ]; then

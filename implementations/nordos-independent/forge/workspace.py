@@ -103,6 +103,9 @@ def main():
     deploy.add_argument("--foundation", metavar="DIR", help=(
         "create a fresh Btrfs desktop from a completed Forge foundation, "
         "leaving existing user data on the previous generation"))
+    upgrade = commands.add_parser(
+        "upgrade", help="replace the foundation while preserving persistent storage")
+    upgrade.add_argument("--foundation", required=True, metavar="DIR")
     deploy.add_argument("--btrfs", action="store_true", help="migrate Application Space on a new generation")
     deploy.add_argument("--user-space", action="store_true",
                         help="migrate User Space to a private Btrfs disk, enabling Btrfs Application Space if needed")
@@ -236,6 +239,8 @@ def main():
         elif args.command == "foundation":
             from foundation import run
             run(desktop, args)
+        elif args.command == "upgrade":
+            desktop.deploy(foundation=args.foundation, upgrade=True)
         elif args.command == "deploy":
             desktop.deploy(args.rebuild, btrfs=args.btrfs, foundation=args.foundation,
                            user_space=args.user_space)

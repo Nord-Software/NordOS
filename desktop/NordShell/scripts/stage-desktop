@@ -34,6 +34,11 @@ fi
 
 mode="${NORD_MIGRATE_APPSPACE:-keep}"
 image="${NORD_VM_IMAGE:-}"
+upgrade_source="${NORD_FOUNDATION_UPGRADE_SOURCE:-}"
+if [[ -n "$upgrade_source" ]]; then
+    [[ "$mode" == foundation ]] || exit 1
+    test -f "$upgrade_source/nordos.qcow2"
+fi
 if [[ "$mode" == foundation ]]; then
     "$prepare" || { echo "Fresh provisioning requires --create-vm" >&2; exit 1; }
     image="$NORD_RUNTIME_ROOT/images/rootfs.ext4"
@@ -92,7 +97,13 @@ if debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/nord-development
 fi
 cp "$update" "$tmp/session.tar"
 cd "$tmp"
-layout="$(python3 -IB "$storage" prepare "$image" "$mode")"
+if [[ -n "$upgrade_source" ]]; then
+    inherited="$(python3 -IB "$storage" inherit "$upgrade_source")"
+    read -r inherited_app inherited_user <<<"$inherited"
+    layout="existing $inherited_app"
+else
+    layout="$(python3 -IB "$storage" prepare "$image" "$mode")"
+fi
 read -r state uuid <<<"$layout"
 volume=()
 case "$state" in
@@ -124,7 +135,11 @@ if [[ "$state" == new ]]; then
     migrate_volume "$uuid" finish appspace-migrate.log
 fi
 # Complete the Application Space migration first so vdb and vdc are stable.
-user_layout="$(python3 -IB "$storage" prepare-user "$image" "$mode" "${NORD_MIGRATE_USERSPACE:-keep}" "$uuid")"
+if [[ -n "$upgrade_source" ]]; then
+    user_layout="existing $inherited_user"
+else
+    user_layout="$(python3 -IB "$storage" prepare-user "$image" "$mode" "${NORD_MIGRATE_USERSPACE:-keep}" "$uuid")"
+fi
 read -r user_state user_uuid <<<"$user_layout"
 case "$user_state" in
     legacy) ;;
@@ -156,6 +171,35 @@ e2fsck -fn guest.raw
 cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
+
+if [[ -n "$upgrade_source" ]]; then
+    # Extract account state from a private offline copy.
+    qemu-img convert -f qcow2 -O raw \
+        "$upgrade_source/nordos.qcow2" previous-root.raw
+
+    mkdir -m700 previous-accounts
+
+    for database in passwd group shadow; do
+        debugfs -R "dump /etc/$database previous-accounts/$database" \
+            previous-root.raw
+        test -s "previous-accounts/$database"
+        chmod 600 "previous-accounts/$database"
+    done
+
+    debugfs -R 'dump /var/lib/nord-compositor/.config/nordos/appearance.conf previous-appearance.conf' \
+        previous-root.raw
+
+    if [[ -s previous-appearance.conf ]]; then
+        chmod 600 previous-appearance.conf
+        files+=(previous-appearance.conf)
+    fi
+
+    rm previous-root.raw
+
+    cp "$dev/../forge/foundation_accounts.py" .
+    files+=(previous-accounts foundation_accounts.py)
+fi
+
 
 # Shared SoftGlass resources for every desktop deployment.
 "$dev/softglass-assets/render-assets" "$tmp/softglass-assets"

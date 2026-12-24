@@ -209,16 +209,21 @@ def foundation_environment(env, runtime, expected=None):
     return record
 
 
-def deploy(rebuild=False, *, btrfs=False, foundation=None, user_space=False):
+def deploy(rebuild=False, *, btrfs=False, foundation=None, user_space=False, upgrade=False):
     original = selected()
     old = original.resolve(strict=True) if original else None
     before = verify(old) if old else None
     previous_uuid, previous_user = appspace.volumes(old) if old else (None, None)
     fresh = foundation is not None
+    if upgrade and not (fresh and old and previous_uuid and previous_user):
+        raise ValueError("Upgrade requires a foundation and both persistent volumes")
     # Keep Application Space first in the drive order on every boot.
     migrate = (btrfs or user_space) and not previous_uuid
-    migrate_user = user_space and (fresh or not previous_user)
+    migrate_user = not upgrade and user_space and (fresh or not previous_user)
     env = os.environ.copy()
+    env.pop("NORD_FOUNDATION_UPGRADE_SOURCE", None)
+    if upgrade:
+        env["NORD_FOUNDATION_UPGRADE_SOURCE"] = str(old)
     env["NORD_MIGRATE_USERSPACE"] = "migrate" if migrate_user else "keep"
     env["NORD_MIGRATE_APPSPACE"] = "migrate" if migrate else "keep"
     provenance = {}
@@ -252,9 +257,12 @@ def deploy(rebuild=False, *, btrfs=False, foundation=None, user_space=False):
         if migrate_user:
             if not user or user == previous_user:
                 raise ValueError("Expected a new Btrfs User Space")
-        elif not fresh and old and previous_user != user:
+        elif (upgrade or not fresh) and old and previous_user != user:
             raise ValueError("Deployment did not preserve User Space")
-        if fresh:
+        if upgrade:
+            if value != previous_uuid or user != previous_user:
+                raise ValueError("Foundation upgrade changed persistent volume identities")
+        elif fresh:
             if not value or value == previous_uuid:
                 raise ValueError("Expected a new Btrfs Application Space")
         elif (btrfs and not value) or (previous_uuid and previous_uuid != value):
