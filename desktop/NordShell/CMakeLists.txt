@@ -34,10 +34,6 @@ if(BUILD_TESTING)
     target_link_libraries(system-transport-test PRIVATE nord-shell-applications)
     add_test(NAME system-transport COMMAND system-transport-test)
 
-    add_executable(system-transport-test tests/system_transport_test.cpp)
-    target_link_libraries(system-transport-test PRIVATE nord-shell-applications)
-    add_test(NAME system-transport COMMAND system-transport-test)
-
     add_executable(system-protocol-test tests/system_protocol_test.cpp)
     target_link_libraries(system-protocol-test PRIVATE nord-shell-applications)
     add_test(NAME system-protocol COMMAND system-protocol-test)
