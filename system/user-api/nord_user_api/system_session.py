@@ -104,7 +104,7 @@ def receive_authenticated_request(
     return request
 
 
-def dispatch_system_request(user_api, component, request):
+def validate_system_request(component, request):
     """Dispatch a request after transport authentication."""
 
     if (
@@ -132,7 +132,14 @@ def dispatch_system_request(user_api, component, request):
     if set(request) != fields:
         raise SystemSessionError("Unexpected request fields.")
 
-    return user_api.request(request)
+    return dict(request)
+
+
+def dispatch_system_request(user_api, component, request):
+    """Authorize a request before delegating execution to the User API."""
+    return user_api.request(
+        validate_system_request(component, request)
+    )
 
 
 class SystemSessionBroker:
