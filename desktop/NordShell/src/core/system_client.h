@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -38,6 +39,8 @@ public:
 
     ~SystemClient()
     {
+        m_lifetime.reset();
+
         if (m_watch)
             m_loop.unwatch(m_watch);
 
@@ -146,9 +149,11 @@ private:
             m_pending.erase(pending);
 
             m_loop.post(
-                [completion = std::move(completion),
+                [lifetime = std::weak_ptr<int>(m_lifetime),
+                 completion = std::move(completion),
                  response = std::move(response)]() mutable {
-                    completion(std::move(response));
+                    if (!lifetime.expired())
+                        completion(std::move(response));
                 });
         }
     }
@@ -164,8 +169,10 @@ private:
 
         for (auto& [id, completion] : pending) {
             m_loop.post(
-                [completion = std::move(completion)]() mutable {
-                    completion(std::nullopt);
+                [lifetime = std::weak_ptr<int>(m_lifetime),
+                 completion = std::move(completion)]() mutable {
+                    if (!lifetime.expired())
+                        completion(std::nullopt);
                 });
         }
     }
@@ -176,6 +183,7 @@ private:
     int m_watch = 0;
     int64_t m_nextId = 1;
 
+    std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     std::map<int64_t, Completion> m_pending;
 };
 
