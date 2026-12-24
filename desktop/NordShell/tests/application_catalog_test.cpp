@@ -1,4 +1,5 @@
 #include "core/application_catalog.h"
+#include "core/system_client.h"
 
 #include "base/event_loop.h"
 
@@ -64,6 +65,154 @@ constexpr char catalog[] = R"({
         {"id":"not-installed","status":"removed","runtime_available":true}
     ]
 })";
+
+
+void testAuthenticatedCatalog(
+    nord::base::EventLoop& loop,
+    const std::filesystem::path& revision)
+{
+    using nord::shell::SystemClient;
+    using nord::base::json::Value;
+
+    int endpoints[2];
+
+    check(socketpair(
+        AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC,
+        0, endpoints) == 0, "create authenticated channel");
+
+    SystemClient client(endpoints[0], loop);
+    ApplicationCatalog apps(client);
+
+    const auto receive = [&]() {
+        char buffer[65536];
+
+        const auto size = recv(
+            endpoints[1], buffer, sizeof(buffer), MSG_DONTWAIT);
+
+        check(size > 0, "receive system request");
+
+        auto request = Value::parse(
+            std::string_view(buffer, static_cast<size_t>(size)));
+
+        check(request.has_value(), "decode system request");
+        return *request;
+    };
+
+    const auto respond = [&](const Value& request,
+                             const Value& result) {
+        auto response = Value::object();
+
+        response.insert("version", Value(1));
+        response.insert("id", request["id"]);
+        response.insert("ok", Value(true));
+        response.insert("result", result);
+
+        const auto packet = response.serialize();
+
+        check(send(
+            endpoints[1], packet.data(), packet.size(),
+            MSG_NOSIGNAL) == static_cast<ssize_t>(packet.size()),
+            "send system response");
+
+        loop.dispatch();
+    };
+
+    apps.open(revision);
+
+    check(apps.state() == State::Loading,
+          "authenticated discovery is asynchronous");
+
+    auto discovery = receive();
+
+    check(discovery["request"]["operation"].toString()
+          == "applications.discover",
+          "discovery uses authenticated transport");
+
+    const auto records = Value::parse(catalog);
+    check(records.has_value(), "decode catalog fixture");
+
+    respond(discovery, (*records)["result"]);
+
+    check(apps.state() == State::Ready
+          && apps.entries().size() == 4,
+          "authenticated metadata validation");
+
+    const std::string id = "org.nord.Write-1_0";
+
+    check(apps.available(id), "registered application available");
+    check(!apps.available("unavailable"), "runtime unavailable");
+
+    check(apps.launch("Write --draft") == Launch::Unavailable,
+          "reject display name execution");
+
+    check(apps.launch(id) == Launch::Started,
+          "submit authenticated launch");
+
+    check(apps.hasSession(id), "track active execution");
+    check(apps.launch(id) == Launch::Active,
+          "prevent duplicate execution");
+
+    auto execution = receive();
+
+    check(execution["request"]["operation"].toString()
+          == "applications.launch",
+          "launch uses authenticated transport");
+
+    check(execution["request"]["application"].toString() == id,
+          "launch uses registration identifier");
+
+    // Discovery must remain responsive during execution.
+    apps.refresh();
+
+    discovery = receive();
+    respond(discovery, (*records)["result"]);
+
+    check(apps.state() == State::Ready && apps.hasSession(id),
+          "refresh preserves execution tracking");
+
+    int exits = 0;
+    bool success = false;
+
+    apps.onExited = [&](const std::string& actual, bool result) {
+        check(actual == id, "correlate application exit");
+        ++exits;
+        success = result;
+    };
+
+    respond(execution, Value(0));
+
+    check(exits == 1 && success && !apps.hasSession(id),
+          "successful application exit");
+
+    check(apps.launch(id) == Launch::Started,
+          "allow relaunch after exit");
+
+    execution = receive();
+    respond(execution, Value(1));
+
+    check(exits == 2 && !success && !apps.hasSession(id),
+          "report unsuccessful application exit");
+
+    check(apps.launch(id) == Launch::Started,
+          "launch before channel failure");
+
+    receive();
+
+    ::close(endpoints[1]);
+    loop.dispatch();
+
+    check(exits == 3 && !success && !apps.hasSession(id),
+          "release execution tracking after disconnection");
+
+    apps.refresh();
+
+    check(apps.state() == State::Unavailable,
+          "disconnected catalog fails closed");
+
+    apps.close();
+
+    std::puts("PASS: Authenticated application catalog");
+}
 
 } // namespace
 
@@ -210,6 +359,8 @@ int main(int argc, char** argv)
     check(missing.state() == State::Unavailable, "unavailable CLI");
     missing.close();
     apps.close();
+    testAuthenticatedCatalog(loop, revision);
+
     std::filesystem::remove(revision);
     std::filesystem::remove(directory);
     std::puts("PASS: Dashboard application discovery and launch");
