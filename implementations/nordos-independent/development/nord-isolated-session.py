@@ -201,17 +201,24 @@ def launch_shell(command, account, environment, groups=(), **options):
 import os
 import sys
 import ctypes
+import json
 
 uid = int(sys.argv[1])
 gid = int(sys.argv[2])
 groups = [int(value) for value in sys.argv[3].split(",") if value]
 parent_namespace = int(sys.argv[4])
-command = sys.argv[5:]
+desktop_environment = json.loads(sys.argv[5])
+command = sys.argv[6:]
 
 if os.stat("/proc/self/ns/mnt").st_ino == parent_namespace:
     raise RuntimeError("Shell mount namespace is not isolated")
 
 libc = ctypes.CDLL(None, use_errno=True)
+libc.mount.argtypes = [
+    ctypes.c_char_p, ctypes.c_char_p,
+    ctypes.c_char_p, ctypes.c_ulong, ctypes.c_void_p,
+]
+libc.mount.restype = ctypes.c_int
 
 # Expose only the protected Shell executable in this namespace.
 import stat
@@ -308,7 +315,7 @@ print(
     flush=True,
 )
 
-if os.access(source, os.R_OK | os.X_OK):
+if os.access(source, os.R_OK) or os.access(source, os.X_OK):
     raise RuntimeError("Protected Shell source is directly accessible")
 
 if not os.access(target, os.R_OK | os.X_OK):
@@ -322,7 +329,7 @@ print(
     flush=True,
 )
 
-os.execv(command[0], command)
+os.execve(command[0], command, desktop_environment)
 """
 
     process = subprocess.Popen(
@@ -335,9 +342,10 @@ os.execv(command[0], command)
             str(account.pw_gid),
             ",".join(str(group) for group in groups),
             str(os.stat("/proc/self/ns/mnt").st_ino),
+            __import__("json").dumps(environment),
             *command,
         ],
-        env=environment,
+        env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
         cwd="/",
         **options,
     )
