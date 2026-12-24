@@ -237,8 +237,7 @@ if [ -f install-isolated-session ]; then
     fi
     test -d /UserSpace/Home/nordtest/Applications
     /bin/sh ./install-isolated-session
-    install -d -m755 /ApplicationSpace/NordOS/System/Services/NordShell \
-        /ApplicationSpace/NordOS/Applications/NordToolkitGallery
+    install -d -m755 /ApplicationSpace/NordOS/Applications/NordToolkitGallery
     # Normalize public SDK resources before merging them into the system.
     find share -type d -exec chmod 0755 {} +
     find share -type f -exec chmod 0644 {} +
@@ -294,7 +293,11 @@ fi
 
 install -m755 compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
-install -m755 nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+install -d -m700 /ApplicationSpace/System
+install -d -m755 /ApplicationSpace/System/Services/NordShell
+install -m755 nord-shell /ApplicationSpace/System/Services/NordShell/nord-shell
+rm -f /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+echo "PASS: NordShell installed in protected System infrastructure"
 # Install Gallery as a discoverable native application.
 gallery=/ApplicationSpace/NordOS/Applications/org.nordos.toolkit-gallery.app
 

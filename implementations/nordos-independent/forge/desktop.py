@@ -176,6 +176,8 @@ def smoke(directory, log):
     markers = [
         *markers,
         b"PASS: NordShell private namespace and privilege restrictions verified",
+        b"PASS: Protected NordShell executable mapped read-only",
+        b"PASS: Protected Shell source inaccessible to desktop identity",
     ]
     with log.open("wb") as output, subprocess.Popen(
             [SCRIPTS / "run-desktop", "--smoke"], env=env, stdin=subprocess.DEVNULL,
