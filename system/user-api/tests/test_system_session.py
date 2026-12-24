@@ -6,8 +6,10 @@ import unittest
 from unittest.mock import Mock
 
 from nord_user_api.system_session import (
+    SystemSessionBroker,
     SystemSessionError,
     configure_channel,
+    send_system_response,
     dispatch_system_request,
     receive_authenticated_request,
 )
@@ -188,6 +190,70 @@ class SystemSessionTests(unittest.TestCase):
                     )
 
         self.api.request.assert_not_called()
+
+    def broker(self, pid=None):
+        return SystemSessionBroker(
+            self.api,
+            "nord-shell",
+            expected_pid=os.getpid() if pid is None else pid,
+            expected_uid=os.getuid(),
+            expected_gid=os.getgid(),
+        )
+
+    def test_broker_authenticated_request(self):
+        request = {
+            "version": 1,
+            "operation": "applications.discover",
+        }
+
+        self.client.send(json.dumps(request).encode())
+        self.broker().handle_next(self.server)
+        self.api.request.assert_called_once_with(request)
+
+    def test_broker_rejects_unauthenticated_request(self):
+        self.client.send(json.dumps({
+            "version": 1,
+            "operation": "applications.discover",
+        }).encode())
+
+        with self.assertRaises(SystemSessionError):
+            self.broker(
+                pid=os.getpid() + 1
+            ).handle_next(self.server)
+
+        self.api.request.assert_not_called()
+
+    def test_broker_enforces_capabilities(self):
+        self.client.send(json.dumps({
+            "version": 1,
+            "operation": "documents.discover",
+        }).encode())
+
+        with self.assertRaises(SystemSessionError):
+            self.broker().handle_next(self.server)
+
+        self.api.request.assert_not_called()
+
+    def test_response_transport(self):
+        result = [{"id": "nord-write", "name": "Nord Write"}]
+
+        send_system_response(self.server, result)
+
+        self.assertEqual(
+            json.loads(self.client.recv(65536)),
+            {
+                "version": 1,
+                "ok": True,
+                "result": result,
+            },
+        )
+
+    def test_empty_catalog_response(self):
+        send_system_response(self.server, [])
+
+        response = json.loads(self.client.recv(65536))
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"], [])
 
     def test_unknown_component_denied(self):
         with self.assertRaises(SystemSessionError):

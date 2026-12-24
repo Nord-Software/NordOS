@@ -6,6 +6,12 @@ import socket
 import struct
 
 from .catalog import valid_identifier
+from .large_requests import (
+    MAX_MESSAGE_BYTES,
+    MAX_RESPONSE_BYTES,
+    send_large_response,
+)
+
 from .system_capabilities import component_allows
 
 
@@ -127,3 +133,58 @@ def dispatch_system_request(user_api, component, request):
         raise SystemSessionError("Unexpected request fields.")
 
     return user_api.request(request)
+
+
+class SystemSessionBroker:
+    """Bind a trusted component to an existing User API session.
+
+    The supervisor supplies the expected process credentials.
+    Request packets cannot change the component or user context.
+    """
+
+    def __init__(
+        self, user_api, component, *,
+        expected_pid, expected_uid, expected_gid
+    ):
+        self._user_api = user_api
+        self._component = component
+        self._pid = expected_pid
+        self._uid = expected_uid
+        self._gid = expected_gid
+
+    def handle_next(self, channel):
+        request = receive_authenticated_request(
+            channel,
+            expected_pid=self._pid,
+            expected_uid=self._uid,
+            expected_gid=self._gid,
+        )
+
+        return dispatch_system_request(
+            self._user_api,
+            self._component,
+            request,
+        )
+
+
+def send_system_response(channel, result):
+    """Return a successful User API response over the private channel."""
+
+    content = json.dumps(
+        {
+            "version": 1,
+            "ok": True,
+            "result": result,
+        },
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+    if len(content) > MAX_RESPONSE_BYTES:
+        raise SystemSessionError("System response exceeds size limit.")
+
+    if len(content) > MAX_MESSAGE_BYTES:
+        if not send_large_response(channel, content):
+            raise SystemSessionError("Incomplete system response.")
+    elif channel.send(content) != len(content):
+        raise SystemSessionError("Incomplete system response.")
