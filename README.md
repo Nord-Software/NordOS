@@ -148,3 +148,12 @@ The [upstream history](docs/UPSTREAM.md)
 and [original README](README.Cutefish.md) preserve that work. This repository
 retains its [BSD-3-Clause license](LICENSE). Individual components and
 dependencies retain their own licenses.
+
+## Update and Release Infrastructure
+
+NordOS integrates component synchronization, CI-gated deployment,
+persistent development environments and automated Live ISO generation.
+
+See the [Update and Release Infrastructure documentation](development/automation/README.md)
+for architecture, scheduling, deployment, release publication
+and recovery procedures.
