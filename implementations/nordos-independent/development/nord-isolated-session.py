@@ -198,6 +198,54 @@ def launch(command, account, environment, groups=(), **options):
     return process
 
 
+def launch_shell(command, account, environment, groups=(), **options):
+    """Establish a private mount namespace before dropping privileges."""
+    bootstrap = """
+import os
+import sys
+import ctypes
+
+uid = int(sys.argv[1])
+gid = int(sys.argv[2])
+groups = [int(value) for value in sys.argv[3].split(",") if value]
+command = sys.argv[4:]
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+# Prevent subsequent execution from acquiring additional privileges.
+if libc.prctl(38, 1, 0, 0, 0) != 0:
+    raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS")
+
+os.setgroups(groups)
+os.setgid(gid)
+os.setuid(uid)
+
+if os.getuid() != uid or os.geteuid() != uid:
+    raise RuntimeError("Shell privilege drop failed")
+
+os.execv(command[0], command)
+"""
+
+    process = subprocess.Popen(
+        [
+            "/usr/bin/unshare",
+            "--mount",
+            "--propagation", "private",
+            "/usr/bin/python3", "-IBc", bootstrap,
+            str(account.pw_uid),
+            str(account.pw_gid),
+            ",".join(str(group) for group in groups),
+            *command,
+        ],
+        env=environment,
+        cwd="/",
+        **options,
+    )
+
+    processes.append(process)
+    return process
+
+
 def start_bus(account, environment, groups):
     process = launch(
         [
@@ -768,7 +816,7 @@ try:
             if options.live_demo:
                 shell_env["NORD_LIVE_GALLERY_FD"] = str(gallery_tx.fileno())
                 shell_fds.append(gallery_tx.fileno())
-            shell = launch(
+            shell = launch_shell(
                 [SHELL, str(client.fileno())],
                 desktop,
                 shell_env,
