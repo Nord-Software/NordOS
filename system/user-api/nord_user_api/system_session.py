@@ -29,10 +29,12 @@ def configure_channel(channel):
     channel.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
 
 
-def receive_authenticated_request(channel, *, expected_uid, expected_gid):
+def receive_authenticated_request(
+    channel, *, expected_pid, expected_uid, expected_gid
+):
     """Receive a bounded request from the expected system account."""
 
-    if expected_uid <= 0 or expected_gid <= 0:
+    if expected_pid <= 0 or expected_uid <= 0 or expected_gid <= 0:
         raise SystemSessionError("Invalid system account.")
 
     message, ancillary, flags, _ = channel.recvmsg(
@@ -78,7 +80,11 @@ def receive_authenticated_request(channel, *, expected_uid, expected_gid):
 
     pid, uid, gid = credentials[0]
 
-    if pid <= 0 or uid != expected_uid or gid != expected_gid:
+    if (
+        pid != expected_pid
+        or uid != expected_uid
+        or gid != expected_gid
+    ):
         raise SystemSessionError("System identity authentication failed.")
 
     try:

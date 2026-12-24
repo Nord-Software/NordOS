@@ -27,9 +27,10 @@ class SystemSessionTests(unittest.TestCase):
         self.server.settimeout(2)
         configure_channel(self.server)
 
-    def receive(self, uid=None, gid=None):
+    def receive(self, uid=None, gid=None, pid=None):
         return receive_authenticated_request(
             self.server,
+            expected_pid=os.getpid() if pid is None else pid,
             expected_uid=os.getuid() if uid is None else uid,
             expected_gid=os.getgid() if gid is None else gid,
         )
@@ -47,6 +48,12 @@ class SystemSessionTests(unittest.TestCase):
         )
 
         self.api.request.assert_called_once_with(request)
+
+    def test_wrong_pid_denied(self):
+        self.client.send(b"{}")
+
+        with self.assertRaises(SystemSessionError):
+            self.receive(pid=os.getpid() + 1)
 
     def test_wrong_uid_denied(self):
         self.client.send(b"{}")
