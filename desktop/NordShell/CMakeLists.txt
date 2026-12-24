@@ -30,6 +30,11 @@ option(BUILD_TESTING "Build Nord Shell tests" OFF)
 if(BUILD_TESTING)
     enable_testing()
 
+    add_executable(system-client-test tests/system_client_test.cpp)
+    target_link_libraries(system-client-test PRIVATE nord-shell-applications)
+    add_test(NAME system-client COMMAND system-client-test)
+    set_tests_properties(system-client PROPERTIES TIMEOUT 20)
+
     add_executable(system-transport-test tests/system_transport_test.cpp)
     target_link_libraries(system-transport-test PRIVATE nord-shell-applications)
     add_test(NAME system-transport COMMAND system-transport-test)
