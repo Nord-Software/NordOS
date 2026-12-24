@@ -185,7 +185,7 @@ class LinuxBackendTest(unittest.TestCase):
                 side_effect=resource_scope
             ) as resources,
             patch(
-                "nord_user_api.wayland_execution.register_execution",
+                "nord_user_api.graphical_execution.register_execution",
                 return_value=nullcontext(
                     SimpleNamespace(
                         endpoint=Path("/mock/wayland")
@@ -193,7 +193,7 @@ class LinuxBackendTest(unittest.TestCase):
                 )
             ) as registration,
             patch(
-                "nord_user_api.file_transfer.file_transfer_worker",
+                "nord_user_api.graphical_execution.file_transfer_worker",
                 return_value=nullcontext()
             ) as worker
         ):
@@ -355,11 +355,11 @@ class LinuxBackendTest(unittest.TestCase):
                 side_effect=resource_scope
             ),
             patch(
-                "nord_user_api.wayland_execution.register_execution",
+                "nord_user_api.graphical_execution.register_execution",
                 side_effect=wayland_scope
             ),
             patch(
-                "nord_user_api.file_transfer.file_transfer_worker",
+                "nord_user_api.graphical_execution.file_transfer_worker",
                 side_effect=transfer_scope
             ),
             patch.object(
@@ -432,13 +432,13 @@ class LinuxBackendTest(unittest.TestCase):
                 side_effect=resource_scope
             ),
             patch(
-                "nord_user_api.wayland_execution.register_execution",
+                "nord_user_api.graphical_execution.register_execution",
                 return_value=nullcontext(
                     SimpleNamespace(endpoint=Path("/mock/wayland"))
                 )
             ),
             patch(
-                "nord_user_api.file_transfer.file_transfer_worker",
+                "nord_user_api.graphical_execution.file_transfer_worker",
                 return_value=nullcontext()
             ),
             patch.object(

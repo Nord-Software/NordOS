@@ -3,6 +3,8 @@ import plistlib
 import tempfile
 import unittest
 
+from contextlib import nullcontext
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -111,6 +113,25 @@ class NativeRuntimeTest(unittest.TestCase):
         )
 
         self.backend = self.api.backends["nordos"]
+
+    def mock_graphical_services(self):
+        registration = patch(
+            "nord_user_api.graphical_execution.register_execution",
+            side_effect=lambda identity: nullcontext(
+                SimpleNamespace(endpoint=Path("/mock/wayland"))
+            ),
+        )
+
+        transfer = patch(
+            "nord_user_api.graphical_execution.file_transfer_worker",
+            side_effect=lambda *args, **kwargs: nullcontext(),
+        )
+
+        registration.start()
+        self.addCleanup(registration.stop)
+
+        transfer.start()
+        self.addCleanup(transfer.stop)
 
     def write_manifest(self, **overrides):
         self.manifest.write_bytes(
@@ -590,6 +611,7 @@ class NativeRuntimeTest(unittest.TestCase):
                 )
 
     def test_runtime_capability_routing(self):
+        self.mock_graphical_services()
         for profile in (
             "isolated-v1",
             "isolated-graphical-v1",
@@ -670,6 +692,7 @@ class NativeRuntimeTest(unittest.TestCase):
             kernel.execute.assert_not_called()
 
     def test_graphical_failure_never_falls_back(self):
+        self.mock_graphical_services()
         from nord_kernel_api import KernelAPIError
 
         self.write_manifest(
