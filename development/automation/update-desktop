@@ -57,4 +57,19 @@ fi
 git merge --ff-only "$revision"
 ./forge sync
 test "$(git rev-parse HEAD)" = "$revision"
-./forge update --offline
+foundation="$(development/automation/select-foundation)"
+
+vm_root="${NORD_VM_ROOT:-$HOME/Development/VMs/NordOS}"
+record="$vm_root/current/build-info.txt"
+
+if [[ ! -f "$record" ]]; then
+    ./forge deploy --foundation "$foundation" --user-space
+else
+    current_foundation="$(sed -n 's/^FoundationRoot //p' "$record")"
+
+    if [[ "$current_foundation" == "$foundation" ]]; then
+        ./forge update --offline
+    else
+        ./forge upgrade --foundation "$foundation"
+    fi
+fi

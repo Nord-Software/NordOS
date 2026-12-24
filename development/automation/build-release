@@ -24,15 +24,11 @@ export NORD_VM_ROOT="$work/staging"
 # Do not inherit an SDK cache belonging to another foundation.
 unset NORD_FORGE_ROOT
 
-echo "===== BUILD FOUNDATION ====="
+echo "===== SELECT FOUNDATION ====="
 
 ./forge check
 
-(umask 022; ./forge foundation --jobs "$jobs") \
-    | tee "$work/foundation.log"
-
-foundation="$(sed -n 's/^Foundation directory: //p' \
-    "$work/foundation.log" | tail -n 1)"
+foundation="$(development/automation/select-foundation)"
 
 test -f "$foundation/foundation.json"
 
