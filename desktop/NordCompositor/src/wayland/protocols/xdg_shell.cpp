@@ -1,4 +1,3 @@
-#include <cstdio>
 // Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE.chromium file.
@@ -897,11 +896,7 @@ void xdg_wm_base_get_xdg_surface(wl_client* client, wl_resource* resource, uint3
     // Only the trusted execution registry supplies this identity.
     if (auto* clients = shell->executionClients()) {
         if (const auto identity = clients->identity(client)) {
-            std::fprintf(stderr, "[NORD-IDENTITY] registered=%s\n",
-                identity->application.c_str());
             shellSurface->setRegistrationId(identity->application);
-        } else {
-            std::fprintf(stderr, "[NORD-IDENTITY] unregistered client\n");
         }
     }
 

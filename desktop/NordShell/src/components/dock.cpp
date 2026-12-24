@@ -1,4 +1,3 @@
-#include <cstdio>
 #include "components/dock.h"
 #include "components/dock_item.h"
 #include "components/application_grid.h"
@@ -238,10 +237,6 @@ void DockView::taskChanged(
     const std::string& registrationId,
     DockApplication::State state)
 {
-    std::fprintf(stderr,
-        "[NORD-IDENTITY] task=%u app=%s registration=%s state=%u\n",
-        token, appId.c_str(), registrationId.c_str(),
-        static_cast<unsigned>(state));
     const DockKey key = DockKey::forIdentifiedTask(
         appId, registrationId, token);
 

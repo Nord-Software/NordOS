@@ -1,4 +1,3 @@
-#include <cstdio>
 // Copyright 2026 Reion Wong <reionwong@gmail.com>
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
@@ -823,9 +822,6 @@ void shellGetDockTasks(wl_client* client, wl_resource* resource, uint32_t id, wl
         wl_resource_post_error(resource, CUTEFISH_SHELL_V1_ERROR_ROLE, "expected a trusted Dock");
         return;
     }
-    std::fprintf(stderr,
-        "[NORD-IDENTITY] shell protocol=%d\n",
-        wl_resource_get_version(resource));
     const int version = wl_resource_get_version(resource) >= 6 ? 2 : 1;
     auto* tasks = wl_resource_create(
         client, &cutefish_dock_tasks_v1_interface, version, id);
