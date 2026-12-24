@@ -139,6 +139,32 @@ class ForgeTest(unittest.TestCase):
         self.assertIn("cannot fast-forward", self.forge("sync", ok=False))
         self.assertEqual(head, git(self.root / "NordThor", "rev-parse", "HEAD"))
 
+    def test_replacement_rejects_invalid_requests(self):
+        digest = "a" * 64
+        previous = "b" * 64
+        args = (
+            "install", str(self.home / "unused-artifacts"),
+            "--publisher", "nord-software",
+            "--sha256", digest,
+            "--publisher-key-sha256", "c" * 64,
+            "--admin", "devadmin",
+        )
+
+        cases = (
+            (("invalid",), "requires a SHA-256 digest"),
+            ((digest,), "different artifact"),
+            ((previous, "--check-only"), "requires an installation transaction"),
+            ((previous, "--library", "unused.npkg", digest),
+             "Dependent package replacement is not supported"),
+        )
+
+        for options, expected in cases:
+            with self.subTest(options=options):
+                output = self.forge(
+                    *args, "--replace-sha256", *options, ok=False
+                )
+                self.assertIn(expected, output)
+
     def test_status_and_failed_deploy_leave_current_vm_alone(self):
         vm = self.root / "VMs/NordOS"
         data = vm / "saved"
