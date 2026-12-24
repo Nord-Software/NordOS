@@ -208,7 +208,11 @@ import ctypes
 uid = int(sys.argv[1])
 gid = int(sys.argv[2])
 groups = [int(value) for value in sys.argv[3].split(",") if value]
-command = sys.argv[4:]
+parent_namespace = int(sys.argv[4])
+command = sys.argv[5:]
+
+if os.stat("/proc/self/ns/mnt").st_ino == parent_namespace:
+    raise RuntimeError("Shell mount namespace is not isolated")
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -220,8 +224,33 @@ os.setgroups(groups)
 os.setgid(gid)
 os.setuid(uid)
 
-if os.getuid() != uid or os.geteuid() != uid:
-    raise RuntimeError("Shell privilege drop failed")
+if os.getresuid() != (uid, uid, uid):
+    raise RuntimeError("Shell UID verification failed")
+
+if os.getresgid() != (gid, gid, gid):
+    raise RuntimeError("Shell GID verification failed")
+
+if sorted(os.getgroups()) != sorted(groups):
+    raise RuntimeError("Shell supplementary groups mismatch")
+
+status = {}
+with open("/proc/self/status") as source:
+    for line in source:
+        key, separator, value = line.partition(":")
+        if separator:
+            status[key] = value.strip()
+
+if status.get("NoNewPrivs") != "1":
+    raise RuntimeError("Shell privilege escalation protection missing")
+
+for capability in ("CapEff", "CapPrm", "CapAmb"):
+    if int(status[capability], 16) != 0:
+        raise RuntimeError("Unexpected Shell capabilities")
+
+print(
+    "PASS: NordShell private namespace and privilege restrictions verified",
+    flush=True,
+)
 
 os.execv(command[0], command)
 """
@@ -235,6 +264,7 @@ os.execv(command[0], command)
             str(account.pw_uid),
             str(account.pw_gid),
             ",".join(str(group) for group in groups),
+            str(os.stat("/proc/self/ns/mnt").st_ino),
             *command,
         ],
         env=environment,
