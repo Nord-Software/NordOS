@@ -9,6 +9,17 @@ and rollback mechanism, not the production update service specified here.
 
 Repository identity: NordHeimdall
 
+## Development and production update boundaries
+
+The [automated development pipeline](../AUTOMATION.md)
+already coordinates foundation selection, VM upgrades,
+rollback and public release staging.
+
+These operations are implemented through Forge and development
+automation. They establish useful deployment mechanisms for
+future Heimdall-managed production updates but do not constitute
+an implemented consumer update service.
+
 ## Purpose
 
 Heimdall maintains the integrity, compatibility and

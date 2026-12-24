@@ -1,5 +1,7 @@
 # NordOS — Architectural Vision
 
+> **Historical document.** This page records an earlier NordOS implementation or design baseline. For current guidance, see the [documentation index](../README.md).
+
 ## Core Architectural Principle
 
 **NordOS consists of three distinct architectural spaces. No space

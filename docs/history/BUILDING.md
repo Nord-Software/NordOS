@@ -1,8 +1,10 @@
 # Development and build baseline
 
+> **Historical document.** This page records an earlier NordOS implementation or design baseline. For current guidance, see the [documentation index](../README.md).
+
 **Historical build baseline.** This page records the original Debian/Cutefish
 bootstrap. For current independent NordOS development, use the
-[Forge workflow](DEVELOPMENT.md). It covers both refreshing a managed desktop
+[Forge workflow](../DEVELOPMENT.md). It covers both refreshing a managed desktop
 and building a fresh foundation.
 
 The first milestone is to reproduce a working Cutefish desktop in a development VM, then prototype the integrated NordOS assistant inside it.

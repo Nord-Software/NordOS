@@ -2,6 +2,11 @@
 
 Proposed repository identity: NordBifrost
 
+**Status: planned architecture.** Bifrost is not yet an
+implemented subsystem manager. Existing Linux compatibility
+runtime experiments do not establish the complete subsystem
+contract described below.
+
 ## Purpose
 
 Bifrost provides unified management of independently

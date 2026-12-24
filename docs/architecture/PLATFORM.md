@@ -15,6 +15,26 @@ NordOS.
 Implementation technologies are replaceable. Architectural
 contracts define the enduring identity of the platform.
 
+## Architectural principles
+
+Architectural separation must exist in system operation,
+not merely in its visual presentation. Hidden directories
+and API conventions alone do not constitute isolation.
+
+NordOS prioritizes personal content over implementation
+details. Applications remain independent of their underlying
+execution environments wherever possible.
+
+Filesystem permissions, process isolation, capability
+authorization and privileged services enforce the boundaries.
+
+Developer Mode exposes authorized Application Space resources
+without removing Kernel Space security boundaries.
+
+Specialized Nord Software operating systems, including
+TypewriterOS, are intended to share these architectural
+contracts and common platform infrastructure.
+
 ## Architectural domains
 
 NordOS separates computing into three architectural domains.

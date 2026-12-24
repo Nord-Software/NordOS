@@ -1,5 +1,7 @@
 # Snap desktop integration
 
+> **Historical document.** This page records an earlier NordOS implementation or design baseline. For current guidance, see the [documentation index](../README.md).
+
 Snap application discovery is implemented in the NordOS project's
 [toolkit component](https://github.com/serjykalstryke/cutefish-toolkit), rather
 than duplicated in the session or launcher. Its integration commit is recorded

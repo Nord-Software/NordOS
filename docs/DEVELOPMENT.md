@@ -12,6 +12,37 @@ Add `--online` to query Git remotes. The status command never changes a checkout
 | Validated in development VMs | Native application lifecycle and shared dependencies | See the [Nord Write lifecycle](../implementations/nordos-independent/tests/write-lifecycle.md), [software lifecycle](../implementations/nordos-independent/tests/software-lifecycle.md) and [dependency reuse](../implementations/nordos-independent/tests/dependency-reuse.md) trials. |
 | Foundation | Provision an independent desktop from a completed build | `./forge deploy --foundation DIR` checks the exported VM in a graphical snapshot before activation. |
 
+## Automated development workflow
+
+The managed development workstation can automatically
+synchronize, build and deploy validated main-branch revisions.
+
+Component changes are integrated through CI-gated dependency
+pull requests. Local systemd user services select compatible
+foundations, refresh the development VM and stage public releases.
+
+Routine manual rebuilds are no longer required when automation
+is enabled. Local feature branches can still be built and tested
+through Forge.
+
+See [Update and release infrastructure](AUTOMATION.md) for
+scheduling, administration, publication and recovery.
+
+### Persistent foundation upgrades
+
+Unlike a fresh deployment, a foundation upgrade preserves the
+existing Application Space and User Space volumes.
+
+With the VM stopped and automated services idle, use:
+
+    ./forge upgrade --foundation DIR
+
+Replace DIR with a completed compatible foundation directory.
+
+The automated update service selects the appropriate foundation
+and deployment operation. Previous generations remain available
+for rollback.
+
 ## Fresh foundation desktop
 
 Use the output directory printed by `./forge foundation --jobs 8`. A completed
@@ -30,7 +61,7 @@ export NORD_VM_ROOT="$HOME/Development/VMs/NordOS/$(basename "$foundation")"
 
 Replace `foundation-XXXXXXXX` with the actual build name. Keep the same
 `NORD_VM_ROOT` for later commands on this VM. Unset it to return to the
-default VM. Every explicit `--foundation` deployment starts with empty user
+default VM. Every fresh `deploy --foundation` operation starts with empty user
 data and a new Application Space. An existing managed desktop in the chosen
 VM root becomes the rollback target only after the new desktop passes.
 Use plain `./forge deploy` to refresh the current generation and preserve its data.
@@ -157,7 +188,7 @@ commands also work from the NordOS repository.
 | Location under the workspace | Role |
 | --- | --- |
 | `NordOS/desktop/NordShell` and `NordOS/desktop/NordCompositor` | Source and tests versioned with the OS. Commit desktop changes in NordOS. |
-| [Desktop lock](../implementations/nordos-independent/forge/desktop.lock.json) | Toolkit, Skia, Thor and Heimdall. Framework and Icons are required by CI and checked locally when present. |
+| [Desktop lock](../implementations/nordos-independent/forge/desktop.lock.json) | Pinned Toolkit, Framework, Icons, Skia, Thor and Heimdall revisions. |
 | `Builds/NordOS/runtime` | Existing Buildroot compiler and sysroot. Keep this environment in place. |
 | `Builds/NordOS/forge` | Rebuildable CMake output and staged SDK, shared by Forge and nord-dev. |
 | `VMs/NordOS` | Private persistent VM generations, current and previous pointers. Keep outside Git and build cleanup. |
