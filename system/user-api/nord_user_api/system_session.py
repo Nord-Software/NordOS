@@ -167,15 +167,48 @@ class SystemSessionBroker:
         )
 
 
-def send_system_response(channel, result):
-    """Return a successful User API response over the private channel."""
+def validate_system_envelope(message):
+    """Validate a correlated system request."""
+    if not isinstance(message, dict):
+        raise SystemSessionError("Invalid request envelope.")
+
+    if set(message) != {"id", "request"}:
+        raise SystemSessionError("Invalid request envelope fields.")
+
+    identifier = message["id"]
+
+    if type(identifier) is not int or not 1 <= identifier <= 2147483647:
+        raise SystemSessionError("Invalid request correlation ID.")
+
+    if not isinstance(message["request"], dict):
+        raise SystemSessionError("Invalid request body.")
+
+    return identifier, message["request"]
+
+
+def send_system_response(channel, result=None, *, request_id=None, error=None):
+    """Return a bounded, optionally correlated User API response."""
+    response = {
+        "version": 1,
+        "ok": error is None,
+    }
+
+    if request_id is not None:
+        if type(request_id) is not int or not 1 <= request_id <= 2147483647:
+            raise SystemSessionError("Invalid response correlation ID.")
+
+        response["id"] = request_id
+
+    if error is None:
+        response["result"] = result
+    else:
+        if not isinstance(error, str) or not 1 <= len(error) <= 1024:
+            raise SystemSessionError("Invalid system response error.")
+
+        response["error"] = error
 
     content = json.dumps(
-        {
-            "version": 1,
-            "ok": True,
-            "result": result,
-        },
+        response,
         ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
