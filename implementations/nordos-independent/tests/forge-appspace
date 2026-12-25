@@ -2,7 +2,7 @@
 # Exercise both storage layouts with the real Forge CLI in a private VM root.
 set -Eeuo pipefail
 umask 077
-deploy=(--btrfs)
+deploy=(--btrfs --rebuild)
 user_space=false
 headless=false
 for option in "$@"; do
