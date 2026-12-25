@@ -64,7 +64,8 @@ DockView::DockView(
     SystemClient* systemClient)
     : m_catalog(systemClient
         ? ApplicationCatalog(*systemClient)
-        : ApplicationCatalog())
+        : ApplicationCatalog()),
+      m_pins(systemClient)
 {
     using namespace ui;
 
@@ -164,7 +165,20 @@ DockView::DockView(
         updatePinnedApplications();
         updateWritePin();
     };
+    m_pins.onChanged = [this] {
+        synchronizePins();
+    };
+
+    m_pins.onError = [this] {
+        m_grid->reportLaunchError(
+            "Could not access Dock preferences through the User API.");
+    };
+
     synchronizePins();
+
+    if (!m_pins.refresh())
+        m_pins.onError();
+
     m_catalog.open();
 }
 
@@ -175,6 +189,12 @@ void DockView::showApplicationMenu(
 {
     m_applicationMenu.close();
     m_applicationMenu.clear();
+
+    if (!m_pins.ready()) {
+        m_grid->showMessage(
+            "Dock preferences are unavailable or being updated.");
+        return;
+    }
 
     const bool pinned = m_pins.contains(id);
 
@@ -483,6 +503,10 @@ void DockView::setExpanded(bool expanded)
     if (expanded) {
         m_grid->setVisible(true);
         m_grid->resetSearch();
+
+        if (!m_pins.ready())
+            m_pins.refresh();
+
         m_catalog.refresh();
     }
 
