@@ -250,6 +250,54 @@ class SystemDispatcherTests(unittest.TestCase):
         with self.assertRaises(SystemSessionError):
             self.dispatcher.submit(2, LAUNCH)
 
+    def test_wait_requires_closed_dispatcher(self):
+        with self.assertRaises(SystemSessionError):
+            self.dispatcher.wait_closed(0)
+
+    def test_closed_dispatcher_drains_execution(self):
+        launch = self.start_launch()
+
+        self.dispatcher.close()
+
+        self.assertTrue(self.dispatcher.wait_closed(2))
+
+        with self.assertRaises(ExecutionCancelled):
+            launch.result(timeout=0)
+
+    def test_shutdown_wait_is_bounded(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_read(preferences):
+            started.set()
+            release.wait(5)
+            return []
+
+        with patch(
+            "nord_user_api.system_preferences.DockPreferences.read",
+            blocked_read,
+        ):
+            try:
+                future = self.dispatcher.submit(1, {
+                    "version": 1,
+                    "operation": "preferences.dock.read",
+                })
+
+                self.assertTrue(started.wait(2))
+                self.dispatcher.close()
+
+                self.assertFalse(
+                    self.dispatcher.wait_closed(0.05)
+                )
+
+                self.assertFalse(future.done())
+
+            finally:
+                release.set()
+
+            self.assertTrue(self.dispatcher.wait_closed(2))
+            self.assertEqual(future.result(timeout=0), [])
+
     def test_closed_session_denied(self):
         self.dispatcher.close()
 

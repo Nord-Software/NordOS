@@ -97,14 +97,17 @@ class SystemServiceTests(unittest.TestCase):
         self.worker = None
         self.addCleanup(self.cleanup)
 
-    def start(self, *, pid=None):
+    def start(self, *, pid=None, shutdown_timeout=2.0):
         service = SystemService(
             self.factory,
             "nord-shell",
             expected_pid=os.getpid() if pid is None else pid,
             expected_uid=os.getuid(),
             expected_gid=os.getgid(),
+            shutdown_timeout=shutdown_timeout,
         )
+
+        self.service = service
 
         self.worker = threading.Thread(
             target=service.serve,
@@ -299,6 +302,53 @@ class SystemServiceTests(unittest.TestCase):
         self.assertTrue(self.cancelled.wait(2))
         self.assertTrue(self.finished.wait(2))
         self.assertFalse(self.release.is_set())
+
+    def test_shutdown_drains_active_execution(self):
+        self.start()
+
+        self.request(
+            1,
+            "applications.launch",
+            application="org.nord.Write",
+        )
+
+        self.assertTrue(self.started.wait(2))
+        self.alive.clear()
+
+        self.worker.join(3)
+
+        self.assertFalse(self.worker.is_alive())
+        self.assertTrue(self.finished.is_set())
+        self.assertTrue(self.cancelled.is_set())
+        self.assertTrue(self.service.shutdown_complete)
+
+    def test_shutdown_reports_unfinished_request(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_read(preferences):
+            started.set()
+            release.wait(5)
+            return []
+
+        with patch(
+            "nord_user_api.system_preferences.DockPreferences.read",
+            blocked_read,
+        ):
+            try:
+                self.start(shutdown_timeout=0.05)
+
+                self.request(1, "preferences.dock.read")
+                self.assertTrue(started.wait(2))
+
+                self.alive.clear()
+                self.worker.join(2)
+
+                self.assertFalse(self.worker.is_alive())
+                self.assertFalse(self.service.shutdown_complete)
+
+            finally:
+                release.set()
 
     def test_session_revocation(self):
         self.start()

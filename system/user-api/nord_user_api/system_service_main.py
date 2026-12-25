@@ -72,7 +72,7 @@ def main():
     finally:
         os.close(args.shell_pidfd)
 
-    return 0
+    return 0 if service.shutdown_complete else 1
 
 
 if __name__ == "__main__":

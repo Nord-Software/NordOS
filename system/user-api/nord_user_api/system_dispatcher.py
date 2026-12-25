@@ -1,6 +1,6 @@
 """Bounded concurrent execution of authorized system requests."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from threading import Lock
 
 from nord_kernel_api.execution import ExecutionCancellation
@@ -41,6 +41,7 @@ class SystemDispatcher:
         self._lock = Lock()
         self._pending = {}
         self._cancellations = {}
+        self._futures = {}
         self._closed = False
 
     def _execute(self, request, cancellation):
@@ -142,6 +143,7 @@ class SystemDispatcher:
             )
 
             self._pending[request_id] = request
+            self._futures[request_id] = future
 
             if cancellation is not None:
                 self._cancellations[request_id] = cancellation
@@ -156,6 +158,7 @@ class SystemDispatcher:
         with self._lock:
             self._pending.pop(request_id, None)
             self._cancellations.pop(request_id, None)
+            self._futures.pop(request_id, None)
 
     def close(self):
         """Reject new requests and cancel session execution."""
@@ -177,3 +180,23 @@ class SystemDispatcher:
         self._preferences.shutdown(
             wait=False, cancel_futures=True
         )
+
+
+    def wait_closed(self, timeout):
+        """Wait for outstanding requests after closing the dispatcher.
+
+        Return False if execution or resource cleanup remains active.
+        """
+        with self._lock:
+            if not self._closed:
+                raise SystemSessionError(
+                    "Dispatcher must be closed before waiting."
+                )
+
+            futures = tuple(self._futures.values())
+
+        if not futures:
+            return True
+
+        _, unfinished = wait(futures, timeout=timeout)
+        return not unfinished

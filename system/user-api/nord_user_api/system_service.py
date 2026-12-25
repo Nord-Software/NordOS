@@ -24,9 +24,12 @@ class SystemService:
         self, api_factory, component, *,
         expected_pid, expected_uid, expected_gid,
         max_launches=32,
+        shutdown_timeout=60.0,
     ):
         self._api_factory = api_factory
         self._component = component
+        self._shutdown_timeout = shutdown_timeout
+        self.shutdown_complete = False
 
         self._credentials = {
             "expected_pid": expected_pid,
@@ -138,3 +141,12 @@ class SystemService:
                 pass
 
             channel.close()
+
+            self.shutdown_complete = self._dispatcher.wait_closed(
+                self._shutdown_timeout
+            )
+
+            if not self.shutdown_complete:
+                logging.getLogger(__name__).error(
+                    "System User API shutdown deadline exceeded."
+                )
