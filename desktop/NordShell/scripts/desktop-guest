@@ -251,6 +251,102 @@ fi
 id nord-shell >/dev/null
 echo "PASS: NordShell system account verified"
 
+install -m755 -o root -g root \
+    nord-isolated-session.py \
+    /usr/libexec/nord-isolated-session.py
+
+install -m755 -o root -g root \
+    nord-system-user-api \
+    /usr/libexec/nord-system-user-api
+
+cmp nord-isolated-session.py /usr/libexec/nord-isolated-session.py
+cmp nord-system-user-api /usr/libexec/nord-system-user-api
+
+echo "PASS: Trusted session services refreshed"
+
+# Refresh API packages together on the private staging image.
+python3 -IB - <<'REFRESH_APIS'
+import os
+import shutil
+import stat
+from pathlib import Path
+
+library = Path("/ApplicationSpace/NordOS/System/Libraries")
+staging = Path("api-refresh/system")
+
+packages = []
+
+for api in ("kernel", "user"):
+    name = f"nord_{api}_api"
+    source = staging / f"{api}-api" / name
+    parent = library / f"{api}-api"
+    target = parent / name
+    temporary = parent / f".{name}.refresh"
+    backup = parent / f".{name}.previous"
+
+    for directory in (library, parent, target):
+        info = directory.lstat()
+        assert stat.S_ISDIR(info.st_mode)
+        assert info.st_uid == 0
+        assert not info.st_mode & 0o022
+
+    assert (source / "__init__.py").is_file()
+    assert not os.path.lexists(temporary)
+    assert not os.path.lexists(backup)
+
+    for entry in source.rglob("*"):
+        assert not entry.is_symlink()
+        assert entry.is_dir() or (
+            entry.is_file() and entry.suffix == ".py"
+        )
+
+    shutil.copytree(source, temporary)
+
+    for entry in (temporary, *temporary.rglob("*")):
+        os.chown(entry, 0, 0)
+        entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+    packages.append((target, temporary, backup))
+
+for target, temporary, backup in packages:
+    os.rename(target, backup)
+    os.rename(temporary, target)
+
+# Validate the actual installed packages.
+import sys
+import subprocess
+
+validation = '''
+import sys
+from pathlib import Path
+
+library = Path("/ApplicationSpace/NordOS/System/Libraries")
+
+sys.path.insert(0, str(library / "kernel-api"))
+sys.path.insert(0, str(library / "user-api"))
+
+from nord_kernel_api.execution import ExecutionCancellation
+from nord_kernel_api.adapters.linux_execution import run_execution
+from nord_kernel_api.adapters.linux_confinement import execute_confined
+from nord_kernel_api.adapters.linux_runtime import execute_linux_runtime
+from nord_user_api.system_service_main import main
+from nord_user_api.system_dispatcher import SystemDispatcher
+from nord_user_api.system_preferences import DockPreferences
+from nord_user_api.api import UserAPI
+'''
+
+subprocess.run(
+    [sys.executable, "-IBc", validation],
+    check=True,
+)
+
+for target, temporary, backup in packages:
+    shutil.rmtree(backup)
+
+os.sync()
+print("PASS: Complete Nord API packages refreshed")
+REFRESH_APIS
+
 if [ -f userspace.uuid ]; then
     python3 -IB session_storage_guest.py provision
     if [ -f prepare ]; then
