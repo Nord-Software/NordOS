@@ -467,13 +467,17 @@ def run_confined_session(
     services=(),
     outbound=False,
     execution_identity=None,
-    execution=None
+    execution=None,
+    cancellation=None
 ):
     """Run an isolated application with a private API channel.
 
     The trusted launcher must supply a verified identity.
     This helper is not itself an application registrar.
     """
+
+    if cancellation is not None:
+        cancellation.checkpoint()
 
     if execution is not None and execution_identity is None:
         execution_identity = execution.identity
@@ -502,6 +506,10 @@ def run_confined_session(
 
         try:
             capabilities = {}
+
+            if cancellation is not None:
+                cancellation.checkpoint()
+                capabilities["cancellation"] = cancellation
 
             if graphical:
                 capabilities["graphical"] = True
