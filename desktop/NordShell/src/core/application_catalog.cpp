@@ -144,6 +144,19 @@ void ApplicationCatalog::publish(State state, std::vector<ApplicationEntry> entr
 void ApplicationCatalog::open(const std::string& revisionFile)
 {
     m_open = true;
+
+    if (m_systemClient) {
+        m_systemClient->onCatalogChanged =
+            [this, lifetime = std::weak_ptr<int>(m_lifetime)] {
+                if (!lifetime.expired() && m_open)
+                    scheduleRefresh();
+            };
+
+        refresh();
+        return;
+    }
+
+    // Legacy development sessions only.
     // System publication and per-user provisioning are separate operations.
     // Subscribe before the first query so neither can race the initial result.
     m_revision = base::FileWatch::file(revisionFile, [this] { scheduleRefresh(); });
@@ -173,6 +186,9 @@ void ApplicationCatalog::watchRegistrations(RegistrationWatch& watch, const std:
 
 void ApplicationCatalog::scheduleRefresh()
 {
+    if (!m_open)
+        return;
+
     if (m_systemDiscoveryActive || m_discovery.isRunning()) {
         m_refreshQueued = true;
         return;
@@ -186,6 +202,9 @@ void ApplicationCatalog::scheduleRefresh()
 void ApplicationCatalog::close()
 {
     m_open = false;
+
+    if (m_systemClient)
+        m_systemClient->onCatalogChanged = {};
     m_refreshTimer.stop();
     m_revision.reset();
     m_applications = {};
@@ -195,6 +214,9 @@ void ApplicationCatalog::close()
 
 void ApplicationCatalog::refresh()
 {
+    if (!m_open)
+        return;
+
     m_refreshTimer.stop();
     if (m_systemDiscoveryActive || m_discovery.isRunning()) {
         m_refreshQueued = true;

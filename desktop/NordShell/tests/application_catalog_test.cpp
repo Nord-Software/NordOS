@@ -10,6 +10,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace {
 
@@ -136,6 +137,102 @@ void testAuthenticatedCatalog(
     check(apps.state() == State::Ready
           && apps.entries().size() == 4,
           "authenticated metadata validation");
+
+    const auto notify = [&] {
+        constexpr std::string_view packet =
+            R"({"version":1,"event":"applications.changed"})";
+
+        check(send(
+            endpoints[1], packet.data(), packet.size(),
+            MSG_NOSIGNAL) == static_cast<ssize_t>(packet.size()),
+            "send authenticated catalog notification");
+
+        loop.dispatch();
+    };
+
+    const auto expectNoRequest = [&] {
+        char buffer[1024];
+
+        check(recv(
+            endpoints[1], buffer, sizeof(buffer),
+            MSG_DONTWAIT) == -1,
+            "no unexpected catalog request");
+    };
+
+    const auto settle = [&] {
+        loop.dispatch();
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(100));
+        loop.dispatch();
+    };
+
+    // Direct filesystem changes must not trigger discovery.
+    const auto applications = revision.parent_path() / "Applications";
+
+    std::filesystem::create_directory(applications);
+    std::ofstream(applications / "test.nord") << "{}";
+    std::ofstream(revision) << "filesystem invalidation";
+
+    settle();
+    expectNoRequest();
+
+    check(apps.state() == State::Ready,
+          "authenticated catalog ignores direct filesystem changes");
+
+    // The same change delivered by the User API must refresh.
+    notify();
+    settle();
+
+    discovery = receive();
+
+    check(discovery["request"]["operation"].toString()
+          == "applications.discover",
+          "refresh through authenticated notification");
+
+    // A notification during discovery supersedes its result.
+    notify();
+    notify();
+
+    expectNoRequest();
+
+    respond(discovery, Value(Value::Array{}));
+
+    discovery = receive();
+
+    check(apps.state() == State::Loading,
+          "superseded discovery remains pending");
+
+    respond(discovery, (*records)["result"]);
+
+    check(apps.state() == State::Ready
+          && apps.entries().size() == 4,
+          "publish refreshed authoritative metadata");
+
+    expectNoRequest();
+
+    // Closing the catalog removes its subscription.
+    apps.close();
+
+    check(!client.onCatalogChanged,
+          "remove catalog event subscription");
+
+    notify();
+    settle();
+    expectNoRequest();
+
+    // Reopening restores the subscription and refreshes.
+    apps.open(revision);
+
+    check(static_cast<bool>(client.onCatalogChanged),
+          "restore catalog event subscription");
+
+    discovery = receive();
+    respond(discovery, (*records)["result"]);
+
+    check(apps.state() == State::Ready,
+          "restore authenticated catalog");
+
+    std::filesystem::remove_all(applications);
 
     const std::string id = "org.nord.Write-1_0";
 
