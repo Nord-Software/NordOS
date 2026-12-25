@@ -45,6 +45,54 @@ int main()
         require(rejected);
     }
 
+    auto readPins = Value::parse(
+        SystemRequest::readDockPins(4));
+
+    require(readPins.has_value());
+    require((*readPins)["id"].toInt() == 4);
+    require((*readPins)["request"]["operation"].toString()
+        == "preferences.dock.read");
+
+    auto writePins = Value::parse(
+        SystemRequest::writeDockPins(
+            5, {"nord-gallery", "nord-write"}));
+
+    require(writePins.has_value());
+    require((*writePins)["request"]["operation"].toString()
+        == "preferences.dock.write");
+
+    const auto& pins = (*writePins)["request"]["pins"];
+
+    require(pins.isArray());
+    require(pins.size() == 2);
+    require(pins.toArray()[0].toString() == "nord-gallery");
+    require(pins.toArray()[1].toString() == "nord-write");
+
+    auto emptyPins = Value::parse(
+        SystemRequest::writeDockPins(6, {}));
+
+    require(emptyPins.has_value());
+    require((*emptyPins)["request"]["pins"].isArray());
+    require((*emptyPins)["request"]["pins"].size() == 0);
+
+    for (const auto& invalid :
+        std::vector<std::vector<std::string>>{
+            {"../invalid"},
+            {"/bin/sh"},
+            {"nord-write", "nord-write"},
+            std::vector<std::string>(257, "nord-write")
+        }) {
+        bool rejected = false;
+
+        try {
+            SystemRequest::writeDockPins(7, invalid);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+
+        require(rejected);
+    }
+
     auto success = SystemResponse::decode(
         R"({"version":1,"id":1,"ok":true,"result":[]})");
 

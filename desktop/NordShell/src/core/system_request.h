@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <set>
+#include <vector>
 
 namespace nord::shell {
 
@@ -23,6 +25,55 @@ public:
     static std::string launch(
         int64_t id, std::string_view application)
     {
+        validateIdentifier(application);
+
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "applications.launch"},
+            {"application", application}
+        }));
+    }
+
+    static std::string readDockPins(int64_t id)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "preferences.dock.read"}
+        }));
+    }
+
+    static std::string writeDockPins(
+        int64_t id,
+        const std::vector<std::string>& pins)
+    {
+        if (pins.size() > 256)
+            throw std::invalid_argument(
+                "Too many pinned applications");
+
+        std::set<std::string> unique;
+        base::json::Value entries(base::json::Value::Array{});
+
+        for (const auto& pin : pins) {
+            validateIdentifier(pin);
+
+            if (!unique.insert(pin).second)
+                throw std::invalid_argument(
+                    "Duplicate pinned application");
+
+            entries.append(base::json::Value(pin));
+        }
+
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "preferences.dock.write"},
+            {"pins", std::move(entries)}
+        }));
+    }
+
+private:
+    static void validateIdentifier(
+        std::string_view application)
+    {
         constexpr std::string_view allowed =
             "abcdefghijklmnopqrstuvwxyz"
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -38,14 +89,8 @@ public:
             throw std::invalid_argument(
                 "Invalid application identifier");
 
-        return encode(id, base::json::Value::object({
-            {"version", 1},
-            {"operation", "applications.launch"},
-            {"application", application}
-        }));
     }
 
-private:
     static std::string encode(
         int64_t id, base::json::Value request)
     {

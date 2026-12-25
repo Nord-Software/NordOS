@@ -42,6 +42,7 @@ public:
     {
         m_lifetime.reset();
         stopDiscoveryTimer();
+        stopPreferenceTimer();
 
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -103,12 +104,78 @@ public:
             std::move(completion));
     }
 
+    bool readDockPins(Completion completion)
+    {
+        if (!canSubmit() || m_preferenceTimer)
+            return false;
+
+        const auto id = m_nextId++;
+
+        return submitPreference(
+            id,
+            SystemRequest::readDockPins(id),
+            std::move(completion));
+    }
+
+    bool writeDockPins(
+        const std::vector<std::string>& pins,
+        Completion completion)
+    {
+        if (!canSubmit() || m_preferenceTimer)
+            return false;
+
+        const auto id = m_nextId++;
+
+        return submitPreference(
+            id,
+            SystemRequest::writeDockPins(id, pins),
+            std::move(completion));
+    }
+
 private:
+    bool submitPreference(
+        int64_t id,
+        std::string packet,
+        Completion completion)
+    {
+        m_preferenceTimer = m_loop.startTimer(
+            std::chrono::seconds(10),
+            false,
+            [this]() {
+                m_preferenceTimer = 0;
+                disconnect();
+            });
+
+        if (!m_preferenceTimer)
+            return false;
+
+        m_preferenceId = id;
+
+        if (!submit(
+                id,
+                std::move(packet),
+                std::move(completion))) {
+            stopPreferenceTimer();
+            return false;
+        }
+
+        return true;
+    }
+
+    void stopPreferenceTimer()
+    {
+        if (m_preferenceTimer)
+            m_loop.stopTimer(
+                std::exchange(m_preferenceTimer, 0));
+
+        m_preferenceId = 0;
+    }
+
     bool canSubmit() const
     {
         return connected()
             && m_nextId <= 2147483647
-            && m_pending.size() < 33;
+            && m_pending.size() < 34;
     }
 
     bool submit(
@@ -172,6 +239,9 @@ private:
             if (response->id == m_discoveryId)
                 stopDiscoveryTimer();
 
+            if (response->id == m_preferenceId)
+                stopPreferenceTimer();
+
             auto completion = std::move(pending->second);
             m_pending.erase(pending);
 
@@ -197,6 +267,7 @@ private:
     void disconnect()
     {
         stopDiscoveryTimer();
+        stopPreferenceTimer();
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
 
@@ -220,6 +291,8 @@ private:
     int m_watch = 0;
     int m_discoveryTimer = 0;
     int64_t m_discoveryId = 0;
+    int m_preferenceTimer = 0;
+    int64_t m_preferenceId = 0;
     int64_t m_nextId = 1;
 
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

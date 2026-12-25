@@ -85,6 +85,105 @@ int main()
         require(client.connected(), "Channel remains connected");
     }
 
+    // Preferences remain independent of discovery and execution.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        std::vector<int64_t> completed;
+
+        auto callback = [&](auto response) {
+            require(response.has_value(), "Valid response");
+            require(response->ok, "Successful response");
+            completed.push_back(response->id);
+        };
+
+        require(client.launch("nord-write", callback),
+            "Submit application launch");
+
+        require(client.discover(callback),
+            "Submit application discovery");
+
+        require(client.readDockPins(callback),
+            "Submit preference read");
+
+        require(!client.readDockPins(callback),
+            "Reject overlapping preference read");
+
+        require(!client.writeDockPins({}, callback),
+            "Reject overlapping preference write");
+
+        channel.respond(
+            R"({"version":1,"id":3,"ok":true,"result":["nord-write"]})");
+
+        loop.dispatch();
+
+        require(completed == std::vector<int64_t>{3},
+            "Complete preferences independently");
+
+        require(client.writeDockPins(
+            {"nord-gallery", "nord-write"}, callback),
+            "Submit preference write");
+
+        channel.respond(
+            R"({"version":1,"id":4,"ok":true,"result":["nord-gallery","nord-write"]})");
+
+        channel.respond(
+            R"({"version":1,"id":2,"ok":true,"result":[]})");
+
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":0})");
+
+        loop.dispatch();
+
+        require(completed == std::vector<int64_t>{3, 4, 2, 1},
+            "Correlate concurrent operations");
+    }
+
+    // A denied preference request must not disconnect the client.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        bool denied = false;
+
+        require(client.writeDockPins({}, [&](auto response) {
+            denied = response.has_value() && !response->ok;
+        }), "Submit preference write");
+
+        channel.respond(
+            R"({"version":1,"id":1,"ok":false,"error":"Denied"})");
+
+        loop.dispatch();
+
+        require(denied, "Report preference denial");
+        require(client.connected(), "Preserve authenticated channel");
+
+        require(client.readDockPins([](auto) {}),
+            "Allow subsequent preference request");
+    }
+
+    // Disconnection must invalidate pending preference operations.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        bool failed = false;
+
+        require(client.readDockPins([&](auto response) {
+            failed = !response.has_value();
+        }), "Submit preference read");
+
+        channel.disconnect();
+        loop.dispatch();
+
+        require(failed, "Report preference connection failure");
+        require(!client.connected(), "Invalidate closed channel");
+    }
+
     // Outstanding requests receive failure notifications.
     {
         EventLoop loop;
