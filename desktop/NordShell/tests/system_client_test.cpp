@@ -184,6 +184,79 @@ int main()
         require(!client.connected(), "Invalidate closed channel");
     }
 
+    // Catalog events must not consume outstanding responses.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        int notifications = 0;
+        bool completed = false;
+
+        client.onCatalogChanged = [&] {
+            ++notifications;
+        };
+
+        require(client.discover([&](auto response) {
+            completed = response.has_value() && response->ok;
+        }), "Submit discovery before catalog event");
+
+        channel.respond(
+            R"({"version":1,"event":"applications.changed"})");
+
+        loop.dispatch();
+
+        require(notifications == 1, "Deliver catalog notification");
+        require(!completed, "Preserve outstanding discovery");
+        require(client.connected(), "Preserve authenticated channel");
+
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":[]})");
+
+        loop.dispatch();
+
+        require(completed, "Complete discovery after event");
+
+        channel.respond(
+            R"({"version":1,"event":"applications.changed"})");
+
+        loop.dispatch();
+
+        require(notifications == 2, "Deliver subsequent notification");
+    }
+
+    // Reject unknown or malformed event envelopes.
+    for (const auto* packet : {
+        R"({"version":1,"event":"unknown"})",
+        R"({"version":2,"event":"applications.changed"})",
+        R"({"version":true,"event":"applications.changed"})",
+        R"({"version":1,"event":"applications.changed","id":1})",
+        R"({"version":1,"event":"applications.changed","result":[]})",
+        R"({"version":1,"event":42})"
+    }) {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        int notifications = 0;
+        bool failed = false;
+
+        client.onCatalogChanged = [&] {
+            ++notifications;
+        };
+
+        require(client.discover([&](auto response) {
+            failed = !response.has_value();
+        }), "Submit discovery before invalid event");
+
+        channel.respond(packet);
+        loop.dispatch();
+
+        require(notifications == 0, "Reject invalid event");
+        require(failed, "Invalidate outstanding discovery");
+        require(!client.connected(), "Fail closed on invalid event");
+    }
+
     // Outstanding requests receive failure notifications.
     {
         EventLoop loop;

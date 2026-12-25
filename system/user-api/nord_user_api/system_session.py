@@ -255,3 +255,17 @@ def send_system_response(channel, result=None, *, request_id=None, error=None):
             raise SystemSessionError("Incomplete system response.")
     elif channel.send(content) != len(content):
         raise SystemSessionError("Incomplete system response.")
+
+
+def send_catalog_event(channel):
+    """Notify an authenticated component of catalog invalidation."""
+    content = json.dumps(
+        {
+            "version": 1,
+            "event": "applications.changed",
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+    if channel.send(content) != len(content):
+        raise SystemSessionError("Incomplete catalog event.")

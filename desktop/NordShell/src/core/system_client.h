@@ -2,6 +2,7 @@
 
 #include "core/system_request.h"
 #include "core/system_response.h"
+#include "core/system_event.h"
 #include "core/system_transport.h"
 #include "base/event_loop.h"
 
@@ -52,6 +53,8 @@ public:
 
     SystemClient(const SystemClient&) = delete;
     SystemClient& operator=(const SystemClient&) = delete;
+
+    std::function<void()> onCatalogChanged;
 
     bool connected() const
     {
@@ -219,6 +222,21 @@ private:
                 SystemTransport::ReceiveStatus::Ready) {
                 disconnect();
                 return;
+            }
+
+            if (auto event = decodeSystemEvent(packet.packet)) {
+                if (*event == SystemEvent::ApplicationsChanged) {
+                    m_loop.post(
+                        [this,
+                         lifetime = std::weak_ptr<int>(m_lifetime)] {
+                            if (!lifetime.expired()
+                                && connected()
+                                && onCatalogChanged)
+                                onCatalogChanged();
+                        });
+
+                    continue;
+                }
             }
 
             auto response =
