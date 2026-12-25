@@ -153,10 +153,23 @@ def validate_system_request(component, request):
     return dict(request)
 
 
-def dispatch_system_request(user_api, component, request):
+def dispatch_system_request(
+    user_api, component, request, *, cancellation=None
+):
     """Authorize a request before delegating execution to the User API."""
     request = validate_system_request(component, request)
     operation = request["operation"]
+
+    if cancellation is not None:
+        if operation != "applications.launch":
+            raise SystemSessionError(
+                "Cancellation requires an application launch."
+            )
+
+        return user_api.launch(
+            request["application"],
+            cancellation=cancellation,
+        )
 
     if operation == "preferences.dock.read":
         return DockPreferences(user_api.home).read()

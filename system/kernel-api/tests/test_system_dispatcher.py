@@ -1,6 +1,9 @@
 """Concurrent trusted system execution tests."""
 
 import threading
+import time
+
+from nord_kernel_api.execution import ExecutionCancelled
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,15 +42,20 @@ class SystemDispatcherTests(unittest.TestCase):
             home = test.home
 
             def request(self, request):
-                if request["operation"] == "applications.launch":
-                    test.started.set()
+                return []
 
-                    if not test.release.wait(5):
+            def launch(self, application, *, cancellation):
+                test.started.set()
+                deadline = time.monotonic() + 5
+
+                while not test.release.wait(0.01):
+                    cancellation.checkpoint()
+
+                    if time.monotonic() >= deadline:
                         raise TimeoutError("Launch fixture timed out.")
 
-                    return 0
-
-                return []
+                cancellation.checkpoint()
+                return 0
 
         def factory():
             api = API()
@@ -211,6 +219,36 @@ class SystemDispatcherTests(unittest.TestCase):
             })
 
         self.assertEqual(self.instances, [])
+
+    def test_close_cancels_active_launch(self):
+        launch = self.start_launch()
+
+        self.dispatcher.close()
+
+        with self.assertRaises(ExecutionCancelled):
+            launch.result(timeout=2)
+
+        self.assertFalse(self.release.is_set())
+
+    def test_repeated_close_is_safe(self):
+        launch = self.start_launch()
+
+        self.dispatcher.close()
+        self.dispatcher.close()
+
+        with self.assertRaises(ExecutionCancelled):
+            launch.result(timeout=2)
+
+    def test_cancelled_session_rejects_new_launch(self):
+        launch = self.start_launch()
+
+        self.dispatcher.close()
+
+        with self.assertRaises(ExecutionCancelled):
+            launch.result(timeout=2)
+
+        with self.assertRaises(SystemSessionError):
+            self.dispatcher.submit(2, LAUNCH)
 
     def test_closed_session_denied(self):
         self.dispatcher.close()

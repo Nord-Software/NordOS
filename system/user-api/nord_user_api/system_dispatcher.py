@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
+from nord_kernel_api.execution import ExecutionCancellation
+
 from .system_session import (
     SystemSessionError,
     validate_system_request,
@@ -38,13 +40,18 @@ class SystemDispatcher:
 
         self._lock = Lock()
         self._pending = {}
+        self._cancellations = {}
         self._closed = False
 
-    def _execute(self, request):
+    def _execute(self, request, cancellation):
+        if cancellation is not None:
+            cancellation.checkpoint()
+
         return dispatch_system_request(
             self._api_factory(),
             self._component,
             request,
+            cancellation=cancellation,
         )
 
     def submit(self, request_id, request):
@@ -124,8 +131,20 @@ class SystemDispatcher:
                     "Unsupported system operation."
                 )
 
-            future = executor.submit(self._execute, request)
+            cancellation = (
+                ExecutionCancellation()
+                if operation == "applications.launch"
+                else None
+            )
+
+            future = executor.submit(
+                self._execute, request, cancellation
+            )
+
             self._pending[request_id] = request
+
+            if cancellation is not None:
+                self._cancellations[request_id] = cancellation
 
         future.add_done_callback(
             lambda completed: self._release(request_id)
@@ -136,12 +155,16 @@ class SystemDispatcher:
     def _release(self, request_id):
         with self._lock:
             self._pending.pop(request_id, None)
+            self._cancellations.pop(request_id, None)
 
     def close(self):
-        """Reject new requests and cancel queued execution."""
+        """Reject new requests and cancel session execution."""
 
         with self._lock:
             self._closed = True
+
+            for cancellation in self._cancellations.values():
+                cancellation.cancel()
 
         self._discovery.shutdown(
             wait=False, cancel_futures=True

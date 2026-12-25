@@ -4,12 +4,14 @@ import json
 import os
 import socket
 import threading
+import time
 import unittest
 import tempfile
 
 from pathlib import Path
 from unittest.mock import patch
 
+from nord_kernel_api.execution import ExecutionCancelled
 from nord_user_api.system_session import configure_channel
 
 from nord_user_api.system_service import SystemService
@@ -49,6 +51,8 @@ class SystemServiceTests(unittest.TestCase):
 
         self.started = threading.Event()
         self.release = threading.Event()
+        self.cancelled = threading.Event()
+        self.finished = threading.Event()
         self.requests = []
 
         test = self
@@ -58,16 +62,36 @@ class SystemServiceTests(unittest.TestCase):
 
             def request(self, request):
                 test.requests.append(request)
+                return []
 
-                if request["operation"] == "applications.launch":
-                    test.started.set()
+            def launch(self, application, *, cancellation):
+                test.requests.append({
+                    "version": 1,
+                    "operation": "applications.launch",
+                    "application": application,
+                })
 
-                    if not test.release.wait(5):
-                        raise TimeoutError("Launch fixture timed out.")
+                test.started.set()
+                deadline = time.monotonic() + 5
 
+                try:
+                    while not test.release.wait(0.01):
+                        cancellation.checkpoint()
+
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(
+                                "Launch fixture timed out."
+                            )
+
+                    cancellation.checkpoint()
                     return 0
 
-                return []
+                except ExecutionCancelled:
+                    test.cancelled.set()
+                    raise
+
+                finally:
+                    test.finished.set()
 
         self.factory = API
         self.worker = None
@@ -240,6 +264,41 @@ class SystemServiceTests(unittest.TestCase):
         self.request(1, "applications.discover")
         self.assertEqual(self.client.recv(65536), b"")
         self.assertEqual(len(self.requests), 1)
+
+    def test_session_revocation_cancels_execution(self):
+        self.start()
+
+        self.request(
+            1,
+            "applications.launch",
+            application="org.nord.Write",
+        )
+
+        self.assertTrue(self.started.wait(2))
+
+        self.alive.clear()
+
+        self.assertTrue(self.cancelled.wait(2))
+        self.assertTrue(self.finished.wait(2))
+        self.assertEqual(self.client.recv(65536), b"")
+        self.assertFalse(self.release.is_set())
+
+    def test_disconnect_cancels_execution(self):
+        self.start()
+
+        self.request(
+            1,
+            "applications.launch",
+            application="org.nord.Write",
+        )
+
+        self.assertTrue(self.started.wait(2))
+
+        self.client.close()
+
+        self.assertTrue(self.cancelled.wait(2))
+        self.assertTrue(self.finished.wait(2))
+        self.assertFalse(self.release.is_set())
 
     def test_session_revocation(self):
         self.start()
