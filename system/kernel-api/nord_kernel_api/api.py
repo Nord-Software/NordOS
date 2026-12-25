@@ -205,6 +205,20 @@ class KernelAPI:
         if not all(isinstance(arg, str) for arg in arguments):
             raise KernelAPIError("Arguments must be strings.")
 
+        cancellation = options.get("cancellation")
+
+        if cancellation is not None:
+            from .execution import ExecutionCancellation
+
+            if not isinstance(
+                cancellation, ExecutionCancellation
+            ):
+                raise KernelAPIError(
+                    "Invalid execution cancellation token."
+                )
+
+            cancellation.checkpoint()
+
         return self._adapter.execute_linux_runtime(
             runtime, executable, data_root, arguments, **options
         )
@@ -224,7 +238,8 @@ class KernelAPI:
         resource_identities=None,
         virtual_home=None,
         virtual_home_mounts=None,
-        execution_wayland=None
+        execution_wayland=None,
+        cancellation=None
     ):
         """Execute an application in an isolated runtime.
 
@@ -297,6 +312,19 @@ class KernelAPI:
             )
 
         options = {}
+
+        if cancellation is not None:
+            from .execution import ExecutionCancellation
+
+            if not isinstance(
+                cancellation, ExecutionCancellation
+            ):
+                raise KernelAPIError(
+                    "Invalid execution cancellation token."
+                )
+
+            cancellation.checkpoint()
+            options["cancellation"] = cancellation
 
         if outbound:
             options["outbound"] = True

@@ -9,6 +9,7 @@ import sys
 from contextlib import ExitStack
 from pathlib import Path
 from ..api import KernelAPIError
+from .linux_execution import run_execution
 
 
 RUNTIMES = Path("/ApplicationSpace/Linux/System/Runtime")
@@ -19,7 +20,8 @@ def execute_linux_runtime(
     runtime, executable, data_root, arguments,
     *, graphical=False, outbound=False, nested_userns=False,
     resource_identities=None, execution_wayland=None,
-    request_channel=None, virtual_home=None, virtual_home_mounts=None
+    request_channel=None, virtual_home=None, virtual_home_mounts=None,
+    cancellation=None
 ):
     if os.geteuid() == 0:
         raise KernelAPIError("Applications must not execute as root.")
@@ -209,8 +211,9 @@ def execute_linux_runtime(
 
             command = enter + command
 
-        return subprocess.run(
+        return run_execution(
             command,
+            cancellation=cancellation,
             stdin=(
                 request_channel
                 if request_channel is not None

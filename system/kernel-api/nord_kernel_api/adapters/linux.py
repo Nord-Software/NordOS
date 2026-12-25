@@ -244,7 +244,8 @@ class LinuxKernelAdapter:
         resource_identities=None,
         virtual_home=None,
         virtual_home_mounts=None,
-        execution_wayland=None
+        execution_wayland=None,
+        cancellation=None
     ):
         from .linux_confinement import execute_confined
 
@@ -258,6 +259,8 @@ class LinuxKernelAdapter:
             gpu=gpu,
             services=services,
             outbound=outbound,
+            **({"cancellation": cancellation}
+               if cancellation is not None else {}),
             **({"execution_wayland": execution_wayland}
                if execution_wayland is not None else {}),
             **({"resource_identities": resource_identities}
