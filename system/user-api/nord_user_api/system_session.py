@@ -129,6 +129,23 @@ def validate_system_request(component, request):
         if not isinstance(identifier, str) or not valid_identifier(identifier):
             raise SystemSessionError("Invalid application identifier.")
 
+    if operation == "preferences.dock.write":
+        fields.add("pins")
+        pins = request.get("pins")
+
+        if not isinstance(pins, list) or len(pins) > 256:
+            raise SystemSessionError("Invalid Dock preferences.")
+
+        if any(
+            not isinstance(pin, str)
+            or not valid_identifier(pin)
+            for pin in pins
+        ):
+            raise SystemSessionError("Invalid pinned application.")
+
+        if len(set(pins)) != len(pins):
+            raise SystemSessionError("Duplicate pinned application.")
+
     if set(request) != fields:
         raise SystemSessionError("Unexpected request fields.")
 

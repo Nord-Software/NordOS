@@ -79,6 +79,65 @@ class SystemSessionTests(unittest.TestCase):
         dispatch_system_request(self.api, "nord-shell", request)
         self.api.request.assert_called_once_with(request)
 
+    def test_dock_preferences_validation(self):
+        from nord_user_api.system_session import validate_system_request
+
+        for pins in ([], ["nord-write"], ["nord-write", "nord-gallery"]):
+            request = {
+                "version": 1,
+                "operation": "preferences.dock.write",
+                "pins": pins,
+            }
+
+            self.assertEqual(
+                validate_system_request("nord-shell", request),
+                request,
+            )
+
+    def test_invalid_dock_preferences_denied(self):
+        from nord_user_api.system_session import validate_system_request
+
+        for pins in (
+            None,
+            "nord-write",
+            ["../invalid"],
+            ["/bin/sh"],
+            [123],
+            ["nord-write", "nord-write"],
+            [f"app-{i}" for i in range(257)],
+        ):
+            with self.subTest(pins=pins):
+                with self.assertRaises(SystemSessionError):
+                    validate_system_request("nord-shell", {
+                        "version": 1,
+                        "operation": "preferences.dock.write",
+                        "pins": pins,
+                    })
+
+    def test_dock_preference_scope_override_denied(self):
+        from nord_user_api.system_session import validate_system_request
+
+        for field in ("path", "home", "uid", "component", "session"):
+            with self.assertRaises(SystemSessionError):
+                validate_system_request("nord-shell", {
+                    "version": 1,
+                    "operation": "preferences.dock.read",
+                    field: "injected",
+                })
+
+    def test_ordinary_application_preferences_denied(self):
+        from nord_user_api.system_session import validate_system_request
+
+        for operation in (
+            "preferences.dock.read",
+            "preferences.dock.write",
+        ):
+            with self.assertRaises(SystemSessionError):
+                validate_system_request("nord-write", {
+                    "version": 1,
+                    "operation": operation,
+                })
+
     def test_unapproved_operations_denied(self):
         for operation in (
             "applications.install",

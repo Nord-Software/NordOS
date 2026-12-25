@@ -9,6 +9,8 @@ class SystemCapabilityTests(unittest.TestCase):
         for capability in (
             "applications.discover",
             "applications.launch",
+            "preferences.dock.read",
+            "preferences.dock.write",
         ):
             self.assertTrue(
                 component_allows("nord-shell", capability)

@@ -11,6 +11,8 @@ SYSTEM_CAPABILITIES = MappingProxyType({
     "nord-shell": frozenset({
         "applications.discover",
         "applications.launch",
+        "preferences.dock.read",
+        "preferences.dock.write",
     }),
 })
 
