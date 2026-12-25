@@ -6,6 +6,7 @@ from threading import Lock
 from .system_session import (
     SystemSessionError,
     validate_system_request,
+    dispatch_system_request,
 )
 
 
@@ -30,12 +31,21 @@ class SystemDispatcher:
             thread_name_prefix="nord-launch",
         )
 
+        self._preferences = ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="nord-preferences",
+        )
+
         self._lock = Lock()
         self._pending = {}
         self._closed = False
 
     def _execute(self, request):
-        return self._api_factory().request(request)
+        return dispatch_system_request(
+            self._api_factory(),
+            self._component,
+            request,
+        )
 
     def submit(self, request_id, request):
         request = validate_system_request(
@@ -70,7 +80,25 @@ class SystemDispatcher:
 
                 executor = self._discovery
 
-            else:
+            elif operation in (
+                "preferences.dock.read",
+                "preferences.dock.write",
+            ):
+                preferences = [
+                    item for item in active
+                    if item["operation"].startswith(
+                        "preferences.dock."
+                    )
+                ]
+
+                if len(preferences) >= 8:
+                    raise SystemSessionError(
+                        "Preference request capacity reached."
+                    )
+
+                executor = self._preferences
+
+            elif operation == "applications.launch":
                 launches = [
                     item for item in active
                     if item["operation"] == "applications.launch"
@@ -90,6 +118,11 @@ class SystemDispatcher:
                     )
 
                 executor = self._launches
+
+            else:
+                raise SystemSessionError(
+                    "Unsupported system operation."
+                )
 
             future = executor.submit(self._execute, request)
             self._pending[request_id] = request
@@ -115,5 +148,9 @@ class SystemDispatcher:
         )
 
         self._launches.shutdown(
+            wait=False, cancel_futures=True
+        )
+
+        self._preferences.shutdown(
             wait=False, cancel_futures=True
         )

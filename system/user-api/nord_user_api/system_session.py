@@ -13,6 +13,7 @@ from .large_requests import (
 )
 
 from .system_capabilities import component_allows
+from .system_preferences import DockPreferences
 
 
 MAX_REQUEST_BYTES = 65536
@@ -154,9 +155,18 @@ def validate_system_request(component, request):
 
 def dispatch_system_request(user_api, component, request):
     """Authorize a request before delegating execution to the User API."""
-    return user_api.request(
-        validate_system_request(component, request)
-    )
+    request = validate_system_request(component, request)
+    operation = request["operation"]
+
+    if operation == "preferences.dock.read":
+        return DockPreferences(user_api.home).read()
+
+    if operation == "preferences.dock.write":
+        return DockPreferences(user_api.home).write(
+            request["pins"]
+        )
+
+    return user_api.request(request)
 
 
 class SystemSessionBroker:

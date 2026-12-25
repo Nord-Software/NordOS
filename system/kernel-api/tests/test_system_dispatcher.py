@@ -2,6 +2,9 @@
 
 import threading
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from nord_user_api.system_dispatcher import SystemDispatcher
 from nord_user_api.system_session import SystemSessionError
@@ -26,9 +29,15 @@ class SystemDispatcherTests(unittest.TestCase):
         self.release = threading.Event()
         self.instances = []
 
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+
         test = self
 
         class API:
+            home = test.home
+
             def request(self, request):
                 if request["operation"] == "applications.launch":
                     test.started.set()
@@ -68,6 +77,111 @@ class SystemDispatcherTests(unittest.TestCase):
 
         self.release.set()
         self.assertEqual(launch.result(timeout=2), 0)
+
+    def test_preferences_during_launch(self):
+        launch = self.start_launch()
+
+        pins = ["nord-gallery", "nord-write"]
+
+        write = self.dispatcher.submit(2, {
+            "version": 1,
+            "operation": "preferences.dock.write",
+            "pins": pins,
+        })
+
+        self.assertEqual(write.result(timeout=2), pins)
+
+        read = self.dispatcher.submit(3, {
+            "version": 1,
+            "operation": "preferences.dock.read",
+        })
+
+        self.assertEqual(read.result(timeout=2), pins)
+        self.assertFalse(launch.done())
+
+        self.release.set()
+        self.assertEqual(launch.result(timeout=2), 0)
+
+    def test_preferences_execute_in_order(self):
+        first = self.dispatcher.submit(1, {
+            "version": 1,
+            "operation": "preferences.dock.write",
+            "pins": ["nord-write"],
+        })
+
+        second = self.dispatcher.submit(2, {
+            "version": 1,
+            "operation": "preferences.dock.write",
+            "pins": ["nord-gallery"],
+        })
+
+        read = self.dispatcher.submit(3, {
+            "version": 1,
+            "operation": "preferences.dock.read",
+        })
+
+        self.assertEqual(
+            first.result(timeout=2), ["nord-write"]
+        )
+
+        self.assertEqual(
+            second.result(timeout=2), ["nord-gallery"]
+        )
+
+        self.assertEqual(
+            read.result(timeout=2), ["nord-gallery"]
+        )
+
+    def test_preference_capacity_enforced(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_read(preferences):
+            started.set()
+
+            if not release.wait(5):
+                raise TimeoutError("Preference fixture timed out.")
+
+            return []
+
+        request = {
+            "version": 1,
+            "operation": "preferences.dock.read",
+        }
+
+        with patch(
+            "nord_user_api.system_preferences.DockPreferences.read",
+            blocked_read,
+        ):
+            try:
+                futures = [
+                    self.dispatcher.submit(i, request)
+                    for i in range(1, 9)
+                ]
+
+                self.assertTrue(started.wait(2))
+
+                with self.assertRaises(SystemSessionError):
+                    self.dispatcher.submit(9, request)
+
+                discovery = self.dispatcher.submit(10, DISCOVER)
+                self.assertEqual(discovery.result(timeout=2), [])
+
+            finally:
+                release.set()
+
+            for future in futures:
+                self.assertEqual(future.result(timeout=2), [])
+
+    def test_preference_defaults(self):
+        future = self.dispatcher.submit(1, {
+            "version": 1,
+            "operation": "preferences.dock.read",
+        })
+
+        self.assertEqual(
+            future.result(timeout=2), ["nord-write"]
+        )
 
     def test_duplicate_request_denied(self):
         self.start_launch()
