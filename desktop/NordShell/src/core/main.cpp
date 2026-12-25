@@ -230,7 +230,7 @@ int main(int argc, char** argv)
                     0, 0,
                     double(visibleWidth),
                     double(logicalHeight)
-                }, 14);
+                }, 0);
 
             sentWidth = visibleWidth;
             sentHeight = logicalHeight;
