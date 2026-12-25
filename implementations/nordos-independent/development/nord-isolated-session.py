@@ -921,18 +921,104 @@ try:
                 )
                 lock_thread.start()
 
+            # NordShell is protected system infrastructure.
+            # Applications execute through the session User API.
+            shell_account = pwd.getpwnam("nord-shell")
+
+            if shell_account.pw_uid in (
+                0, desktop.pw_uid, authority.pw_uid
+            ):
+                raise RuntimeError("Invalid NordShell identity")
+
+            # Private, ephemeral system component directories.
+            shell_state = base / "shell"
+            shell_state.mkdir(mode=0o700)
+
+            for directory in (
+                shell_state,
+                shell_state / "cache",
+                shell_state / "config",
+                shell_state / "runtime",
+            ):
+                directory.mkdir(mode=0o700, exist_ok=True)
+                os.chown(
+                    directory,
+                    shell_account.pw_uid,
+                    shell_account.pw_gid,
+                )
+
             shell_env = desktop_env.copy()
-            shell_fds = [client.fileno()]
-            if options.live_demo:
-                shell_env["NORD_LIVE_GALLERY_FD"] = str(gallery_tx.fileno())
-                shell_fds.append(gallery_tx.fileno())
-            shell = launch_shell(
-                [SHELL, str(client.fileno())],
-                desktop,
-                shell_env,
-                desktop_groups,
-                pass_fds=tuple(shell_fds),
+            shell_env["XDG_CACHE_HOME"] = str(shell_state / "cache")
+            shell_env["XDG_CONFIG_HOME"] = str(shell_state / "config")
+            shell_env["XDG_RUNTIME_DIR"] = str(shell_state / "runtime")
+            shell_env["HOME"] = shell_account.pw_dir
+            shell_env["USER"] = shell_account.pw_name
+            shell_env["LOGNAME"] = shell_account.pw_name
+
+            api_server, api_client = socket.socketpair(
+                socket.AF_UNIX, socket.SOCK_SEQPACKET
             )
+
+            # Enable credentials before the first request is sent.
+            api_server.setsockopt(
+                socket.SOL_SOCKET, socket.SO_PASSCRED, 1
+            )
+
+            try:
+                shell_fds = [
+                    client.fileno(),
+                    api_client.fileno(),
+                ]
+
+                if options.live_demo:
+                    shell_env["NORD_LIVE_GALLERY_FD"] = str(
+                        gallery_tx.fileno()
+                    )
+                    shell_fds.append(gallery_tx.fileno())
+
+                shell = launch_shell(
+                    [
+                        SHELL,
+                        str(client.fileno()),
+                        str(api_client.fileno()),
+                    ],
+                    shell_account,
+                    shell_env,
+                    (desktop.pw_gid,),
+                    pass_fds=tuple(shell_fds),
+                )
+
+                shell_pidfd = os.pidfd_open(shell.pid)
+
+                try:
+                    system_api = launch(
+                        [
+                            "/usr/libexec/nord-system-user-api",
+                            "--channel-fd", str(api_server.fileno()),
+                            "--shell-pidfd", str(shell_pidfd),
+                            "--shell-pid", str(shell.pid),
+                            "--shell-uid", str(shell_account.pw_uid),
+                            "--shell-gid", str(shell_account.pw_gid),
+                        ],
+                        desktop,
+                        desktop_env,
+                        desktop_groups,
+                        pass_fds=(
+                            api_server.fileno(),
+                            shell_pidfd,
+                        ),
+                    )
+                finally:
+                    os.close(shell_pidfd)
+
+                print(
+                    "PASS: Authenticated NordShell User API connected",
+                    flush=True,
+                )
+
+            finally:
+                api_server.close()
+                api_client.close()
             if options.live_demo:
                 gallery_tx.close()
 
@@ -961,7 +1047,7 @@ try:
 
         print(
             f"Shell PID={shell.pid} "
-            f"UID={desktop.pw_uid}",
+            f"UID={shell_account.pw_uid}",
             flush=True,
         )
 
