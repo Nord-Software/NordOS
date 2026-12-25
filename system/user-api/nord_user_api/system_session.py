@@ -14,6 +14,7 @@ from .large_requests import (
 
 from .system_capabilities import component_allows
 from .system_preferences import DockPreferences
+from .document_catalog import DocumentCatalog
 
 
 MAX_REQUEST_BYTES = 65536
@@ -170,6 +171,9 @@ def dispatch_system_request(
             request["application"],
             cancellation=cancellation,
         )
+
+    if operation == "documents.discover":
+        return DocumentCatalog(user_api.home).discover()
 
     if operation == "preferences.dock.read":
         return DockPreferences(user_api.home).read()

@@ -10,6 +10,7 @@ from types import MappingProxyType
 SYSTEM_CAPABILITIES = MappingProxyType({
     "nord-shell": frozenset({
         "applications.discover",
+        "documents.discover",
         "applications.launch",
         "preferences.dock.read",
         "preferences.dock.write",

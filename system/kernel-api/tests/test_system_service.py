@@ -246,7 +246,7 @@ class SystemServiceTests(unittest.TestCase):
 
     def test_unauthorized_operation(self):
         self.start()
-        self.request(1, "documents.discover")
+        self.request(1, "documents.delete")
 
         reply = self.response()
         self.assertFalse(reply["ok"])

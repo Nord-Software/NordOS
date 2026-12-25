@@ -61,6 +61,7 @@ private:
         ui::PointF position,
         ui::Window& window);
 
+    SystemClient* m_systemClient = nullptr;
     ApplicationCatalog m_catalog;
     DockPins m_pins;
     std::map<std::string, DockItem*> m_pinnedItems;

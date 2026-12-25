@@ -215,7 +215,7 @@ class SystemDispatcherTests(unittest.TestCase):
         with self.assertRaises(SystemSessionError):
             self.dispatcher.submit(1, {
                 "version": 1,
-                "operation": "documents.discover",
+                "operation": "documents.delete",
             })
 
         self.assertEqual(self.instances, [])

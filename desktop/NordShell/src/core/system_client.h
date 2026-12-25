@@ -92,6 +92,29 @@ public:
         return true;
     }
 
+    bool discoverDocuments(Completion completion)
+    {
+        if (!canSubmit() || m_documentsActive)
+            return false;
+
+        const auto id = m_nextId++;
+        m_documentsActive = true;
+
+        const bool submitted = submit(
+            id,
+            SystemRequest::discoverDocuments(id),
+            [this, completion = std::move(completion)]
+            (std::optional<SystemResponse> response) mutable {
+                m_documentsActive = false;
+                completion(std::move(response));
+            });
+
+        if (!submitted)
+            m_documentsActive = false;
+
+        return submitted;
+    }
+
     bool launch(
         std::string_view application,
         Completion completion)
@@ -311,6 +334,7 @@ private:
     int64_t m_discoveryId = 0;
     int m_preferenceTimer = 0;
     int64_t m_preferenceId = 0;
+    bool m_documentsActive = false;
     int64_t m_nextId = 1;
 
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

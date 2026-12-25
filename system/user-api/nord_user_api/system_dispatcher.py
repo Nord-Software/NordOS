@@ -77,7 +77,10 @@ class SystemDispatcher:
 
             active = list(self._pending.values())
 
-            if operation == "applications.discover":
+            if operation in (
+                "applications.discover",
+                "documents.discover",
+            ):
                 if any(
                     item["operation"] == operation
                     for item in active

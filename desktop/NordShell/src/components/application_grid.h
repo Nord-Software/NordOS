@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/application_catalog.h"
+#include "core/system_client.h"
 #include "ui/content_tile.h"
 #include "ui/content_grid.h"
 #include "ui/icon.h"
@@ -182,6 +183,12 @@ public:
         m_apps->setLayoutHints(fullWidth);
         documents->setLayoutHints(fullWidth);
 
+        m_documents = documents;
+
+        m_pictures = dashboard->addChild<ContentSection>(
+            "Pictures", 4, 120., 280., true);
+        m_pictures->setLayoutHints(fullWidth);
+
         // Responsive, adjacent media sections.
 
         auto* media = dashboard->addChild<ContentGrid>(
@@ -194,6 +201,9 @@ public:
 
         auto* videos = media->addChild<ContentSection>(
             "Videos", 2, 110., 280.);
+
+        m_music = music;
+        m_videos = videos;
 
         auto* empty = dashboard->addChild<Label>(
             "No matching items");
@@ -224,7 +234,7 @@ public:
 
             const auto query = lowercase(search->text());
 
-            bool visible[5] = {};
+            bool visible[6] = {};
 
             for (const auto& entry : m_entries) {
                 const bool matchesCategory =
@@ -252,13 +262,14 @@ public:
             documents->setVisible(visible[2]);
             music->setVisible(visible[3]);
             videos->setVisible(visible[4]);
+            m_pictures->setVisible(visible[5]);
 
             media->setVisible(
                 visible[3] || visible[4]);
 
             empty->setVisible(
                 !(showStatus || visible[1] || visible[2] ||
-                  visible[3] || visible[4]));
+                  visible[3] || visible[4] || visible[5]));
         };
 
         m_refresh = [this, refresh] {
@@ -298,6 +309,11 @@ public:
 
         documents->onViewAll = [this, categories] {
             categories->setCurrentIndex(2);
+            m_refresh();
+        };
+
+        m_pictures->onViewAll = [this, categories] {
+            categories->setCurrentIndex(5);
             m_refresh();
         };
 
@@ -383,6 +399,89 @@ public:
         showMessage(std::exchange(m_launchError, {}));
     }
 
+    void refreshDocuments(SystemClient* client)
+    {
+        if (!client)
+            return;
+
+        client->discoverDocuments(
+            [this, lifetime = std::weak_ptr<int>(m_documentLifetime)]
+            (std::optional<SystemResponse> response) {
+                if (lifetime.expired())
+                    return;
+
+                if (response && response->ok
+                    && response->result.isArray())
+                    updateDocuments(response->result);
+            });
+    }
+
+    void updateDocuments(const base::json::Value& records)
+    {
+        using namespace ui;
+
+        std::erase_if(m_entries, [](const Entry& entry) {
+            return entry.category != 1;
+        });
+
+        for (auto* section : {
+                m_documents, m_music, m_videos, m_pictures}) {
+            auto* grid = section->grid();
+
+            while (!grid->children().empty())
+                grid->takeChild(grid->children().back().get());
+        }
+
+        for (const auto& record : records.toArray()) {
+            const auto name = record["name"].toString();
+            const auto location = record["location"].toString();
+
+            if (name.empty() || name.size() > 1024)
+                continue;
+
+            ContentSection* section = nullptr;
+            int category = 0;
+            std::string glyph;
+
+            if (location == "Documents") {
+                section = m_documents;
+                category = 2;
+                glyph = "DOC";
+            } else if (location == "Music") {
+                section = m_music;
+                category = 3;
+                glyph = "\\u266a";
+            } else if (location == "Videos") {
+                section = m_videos;
+                category = 4;
+                glyph = "\\u25b6";
+            } else if (location == "Pictures") {
+                section = m_pictures;
+                category = 5;
+                glyph = "IMG";
+            } else {
+                continue;
+            }
+
+            auto preview =
+                std::make_unique<dashboard_detail::DashboardPreview>(
+                    glyph, 1.5,
+                    std::hash<std::string>{}(name) % 6);
+
+            const auto pigment = preview->pigment();
+
+            auto* tile = section->grid()->addChild<ContentTile>(
+                std::move(preview), name, location);
+
+            tile->setPreviewPigment(pigment);
+            tile->setToolTip(name);
+
+            m_entries.push_back({tile, name, category});
+        }
+
+        m_refresh();
+    }
+
     void focusSearch()
     {
         m_search->setFocus();
@@ -417,10 +516,10 @@ private:
     {
         m_compact = compact;
         m_categories->setItems({
-            "All", compact ? "Apps" : "Applications", "Documents", "Music", "Videos"
+            "All", compact ? "Apps" : "Applications", "Documents", "Music", "Videos", "Pictures"
         });
         m_categories->setItemIcons({
-            "grid", "nord-category-apps", "file", "nord-category-music", "nord-category-videos"
+            "grid", "nord-category-apps", "file", "nord-category-music", "nord-category-videos", "image"
         });
     }
 
@@ -431,6 +530,12 @@ private:
     };
 
     ui::ContentSection* m_apps = nullptr;
+    ui::ContentSection* m_documents = nullptr;
+    ui::ContentSection* m_music = nullptr;
+    ui::ContentSection* m_videos = nullptr;
+    ui::ContentSection* m_pictures = nullptr;
+    std::shared_ptr<int> m_documentLifetime =
+        std::make_shared<int>(0);
     ui::Label* m_status = nullptr;
     std::string m_message;
     std::string m_launchError;
