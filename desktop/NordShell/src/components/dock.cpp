@@ -70,6 +70,7 @@ DockView::DockView(
     using namespace ui;
 
     m_window = &window;
+    m_systemClient = systemClient;
     setClipsChildren(true);
     m_rail = addChild<Column>();
     m_rail->setMargins(Margins::all(10));
@@ -503,6 +504,7 @@ void DockView::setExpanded(bool expanded)
     if (expanded) {
         m_grid->setVisible(true);
         m_grid->resetSearch();
+        m_grid->refreshDocuments(m_systemClient);
 
         if (!m_pins.ready())
             m_pins.refresh();

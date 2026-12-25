@@ -141,7 +141,7 @@ class SystemSessionTests(unittest.TestCase):
     def test_unapproved_operations_denied(self):
         for operation in (
             "applications.install",
-            "documents.discover",
+            "documents.delete",
             "kernel.execute",
             "permissions.modify",
         ):
@@ -285,7 +285,7 @@ class SystemSessionTests(unittest.TestCase):
     def test_broker_enforces_capabilities(self):
         self.client.send(json.dumps({
             "version": 1,
-            "operation": "documents.discover",
+            "operation": "documents.delete",
         }).encode())
 
         with self.assertRaises(SystemSessionError):

@@ -44,6 +44,7 @@ public:
         m_lifetime.reset();
         stopDiscoveryTimer();
         stopPreferenceTimer();
+        stopDocumentTimer();
 
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -86,6 +87,54 @@ public:
                 SystemRequest::discover(id),
                 std::move(completion))) {
             stopDiscoveryTimer();
+            return false;
+        }
+
+        return true;
+    }
+
+    bool discoverDocuments(Completion completion)
+    {
+        if (!canSubmit() || m_documentsActive || !completion)
+            return false;
+
+        const auto id = m_nextId++;
+
+        m_documentTimer = m_loop.startTimer(
+            std::chrono::seconds(10),
+            false,
+            [this, id]() {
+                m_documentTimer = 0;
+
+                auto pending = m_pending.find(id);
+                if (pending == m_pending.end())
+                    return;
+
+                auto completion = std::move(pending->second);
+
+                // Retain the request ID to consume a late response.
+                pending->second =
+                    [](std::optional<SystemResponse>) {};
+
+                m_loop.post(
+                    [lifetime = std::weak_ptr<int>(m_lifetime),
+                     completion = std::move(completion)]() mutable {
+                        if (!lifetime.expired())
+                            completion(std::nullopt);
+                    });
+            });
+
+        if (!m_documentTimer)
+            return false;
+
+        m_documentsActive = true;
+        m_documentId = id;
+
+        if (!submit(
+                id,
+                SystemRequest::discoverDocuments(id),
+                std::move(completion))) {
+            stopDocumentTimer();
             return false;
         }
 
@@ -260,6 +309,9 @@ private:
             if (response->id == m_preferenceId)
                 stopPreferenceTimer();
 
+            if (response->id == m_documentId)
+                stopDocumentTimer();
+
             auto completion = std::move(pending->second);
             m_pending.erase(pending);
 
@@ -282,10 +334,21 @@ private:
         m_discoveryId = 0;
     }
 
+    void stopDocumentTimer()
+    {
+        if (m_documentTimer)
+            m_loop.stopTimer(
+                std::exchange(m_documentTimer, 0));
+
+        m_documentId = 0;
+        m_documentsActive = false;
+    }
+
     void disconnect()
     {
         stopDiscoveryTimer();
         stopPreferenceTimer();
+        stopDocumentTimer();
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
 
@@ -311,6 +374,9 @@ private:
     int64_t m_discoveryId = 0;
     int m_preferenceTimer = 0;
     int64_t m_preferenceId = 0;
+    int m_documentTimer = 0;
+    int64_t m_documentId = 0;
+    bool m_documentsActive = false;
     int64_t m_nextId = 1;
 
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

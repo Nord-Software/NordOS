@@ -8,6 +8,7 @@ class SystemCapabilityTests(unittest.TestCase):
     def test_shell_application_capabilities(self):
         for capability in (
             "applications.discover",
+            "documents.discover",
             "applications.launch",
             "preferences.dock.read",
             "preferences.dock.write",
@@ -20,7 +21,6 @@ class SystemCapabilityTests(unittest.TestCase):
         for capability in (
             "applications.install",
             "applications.remove",
-            "documents.discover",
             "media.discover",
             "subsystems.discover",
             "kernel.execute",

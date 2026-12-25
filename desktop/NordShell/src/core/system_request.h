@@ -22,6 +22,14 @@ public:
         }));
     }
 
+    static std::string discoverDocuments(int64_t id)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "documents.discover"}
+        }));
+    }
+
     static std::string launch(
         int64_t id, std::string_view application)
     {
