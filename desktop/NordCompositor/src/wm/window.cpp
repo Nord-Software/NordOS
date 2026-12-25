@@ -83,6 +83,7 @@ scene::WindowAnimation::Style animationStyleFor(WindowRole role)
     case WindowRole::Osd:
     case WindowRole::Picker:
         return scene::WindowAnimation::Style::Fade;
+    case WindowRole::FloatingPanel:
     case WindowRole::Panel:
     case WindowRole::Dock:
     case WindowRole::Capture:

@@ -1377,7 +1377,7 @@ Window *WindowManager::popupGrabRoot() const
 
 bool WindowManager::isPopupGrabMenuBar(const Window *window) const
 {
-    return window && window->role() == WindowRole::Panel && !m_popupGrabs.empty()
+    return window && (window->role() == WindowRole::Panel || window->role() == WindowRole::FloatingPanel) && !m_popupGrabs.empty()
             && !m_popupGrabs.front()->popupAnchorSurface() && popupGrabRoot() == window;
 }
 
@@ -1394,7 +1394,7 @@ bool WindowManager::isPopupGrabAnchor(compositor::Surface *surface) const
 
 bool WindowManager::pressReachesPopupGrabRoot(const Window *target) const
 {
-    return target && target->role() == WindowRole::Panel && !m_popupGrabs.empty()
+    return target && (target->role() == WindowRole::Panel || target->role() == WindowRole::FloatingPanel) && !m_popupGrabs.empty()
             && m_popupGrabs.front()->popupAnchorSurface() && popupGrabRoot() == target;
 }
 

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <chrono>
 #include "components/dock.h"
+#include "components/system_settings_pill.h"
 #include "core/system_client.h"
 
 #include <algorithm>
@@ -361,6 +362,28 @@ int main(int argc, char** argv)
     }
 
     window.show();
+
+    Window settingsWindow(*trusted);
+
+    if (settingsWindow.setFloatingPanelRole("")) {
+        settingsWindow.setTitle("Nord System Settings");
+        settingsWindow.setUserResizable(false);
+        settingsWindow.setCastsShadow(false);
+        settingsWindow.setBackgroundColor(
+            ColorRecipe([](const ColorProvider&) {
+                return Color::rgb(0x000000).withAlpha(0.0);
+            }));
+
+        settingsWindow.setContentView(
+            std::make_unique<nord::shell::SystemSettingsPill>());
+
+        settingsWindow.resize({240.0, 56.0});
+        settingsWindow.show();
+
+        std::puts("PASS: System Settings Pill ready");
+    } else {
+        std::fputs("WARNING: System Settings Pill unavailable\n", stderr);
+    }
 
     std::puts("PASS: Fixed-buffer animated Dock ready");
     std::fflush(stdout);

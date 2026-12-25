@@ -564,6 +564,46 @@ TEST_F(PrivateShellProtocolTest, DockTasksTrackIndividualWindowsAndRetireStaleTo
         ASSERT_EQ(1u, inventory.size());
         const auto one = inventory.begin()->first;
         EXPECT_EQ("editor", inventory.at(one).first);
+
+        // Floating shell panels must not become application tasks
+        // or steal focus from the active application.
+        ASSERT_GE(cutefish_shell_v1_get_version(c.shell), 7u);
+
+        auto *panel = c.makeToplevel("System Settings", "settings-panel");
+        panel->shellSurface =
+            cutefish_shell_v1_get_shell_surface(c.shell, panel->surface);
+
+        cutefish_shell_surface_v1_set_role(
+            panel->shellSurface,
+            CUTEFISH_SHELL_SURFACE_V1_ROLE_FLOATING_PANEL);
+
+        // The compositor must enforce the no-focus policy.
+        cutefish_shell_surface_v1_set_focus_policy(
+            panel->shellSurface,
+            CUTEFISH_SHELL_SURFACE_V1_FOCUS_POLICY_NORMAL);
+
+        c.map(panel, base::Size(240, 56));
+        c.sync();
+
+        ASSERT_EQ(1u, inventory.size());
+        EXPECT_EQ("editor", inventory.at(one).first);
+
+        check([&] {
+            auto *floating = windowWithRole(wm::WindowRole::FloatingPanel);
+            ASSERT_NE(nullptr, floating);
+
+            EXPECT_EQ(wm::FocusPolicy::NoFocus, floating->focusPolicy());
+            EXPECT_EQ(base::Size(240, 56), floating->bounds().size());
+
+            auto *active = windowManager.activation()->activeWindow();
+            ASSERT_NE(nullptr, active);
+            EXPECT_EQ("editor", active->applicationId());
+        });
+
+        c.destroyWindowObjects(panel);
+        c.sync();
+        ASSERT_EQ(1u, inventory.size());
+
         cutefish_dock_tasks_v1_set_target(tasks, one, 12, 20, 64, 64);
         c.map(dock, base::Size(96, 600));
         ASSERT_EQ(1u, inventory.size());

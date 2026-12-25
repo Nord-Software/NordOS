@@ -18,6 +18,7 @@ target_link_libraries(nord-shell-applications PUBLIC Nord::ToolkitBase)
 add_executable(nord-shell
     src/core/main.cpp
     src/components/dock.cpp
+    src/components/system_settings_pill.cpp
 )
 
 target_link_libraries(nord-shell PRIVATE Nord::Toolkit nord-shell-applications)

@@ -51,6 +51,7 @@ enum class WindowRole {
     Sheet,
     // A chooser, such as the clipboard history; only borrows the keyboard.
     Picker,
+    FloatingPanel,
 };
 
 // A Panel or Dock still receives pointer input; only activation is refused.
