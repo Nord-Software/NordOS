@@ -1,3 +1,4 @@
+#include "ui/softglass_material.h"
 #include "components/dock.h"
 #include "components/dock_item.h"
 #include "components/application_grid.h"
@@ -560,10 +561,12 @@ void DockView::paint(ui::Painter& painter)
 {
     const auto& theme = ui::Theme::current();
 
-    painter.fillRect(
+    ui::paintSoftGlassMaterial(
+        painter,
         {0, 0, m_revealWidth, localRect().height},
-        theme.background.withAlpha(
-            theme.reduceTransparency ? 1.0 : 0.65));
+        0.0,
+        ui::SoftGlassMaterial::Resin,
+        theme);
 }
 
 void DockView::layout()

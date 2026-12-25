@@ -34,6 +34,8 @@ const char* toString(WindowRole role)
         return "desktop";
     case WindowRole::Panel:
         return "panel";
+    case WindowRole::FloatingPanel:
+        return "floating-panel";
     case WindowRole::Dock:
         return "dock";
     case WindowRole::Launchpad:

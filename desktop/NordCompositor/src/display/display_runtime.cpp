@@ -479,6 +479,7 @@ void DisplayRuntime::captureOutgoingFrames()
     for (auto *window : windowManager.windows()) {
         const auto role = window->role();
         if (role != wm::WindowRole::Desktop && role != wm::WindowRole::Panel
+            && role != wm::WindowRole::FloatingPanel
             && role != wm::WindowRole::Dock)
             continue;
         const auto *node = window->rootSurface() ? window->rootSurface()->node() : nullptr;

@@ -41,6 +41,8 @@ std::optional<WindowRole> roleFromWayland(uint32_t role)
         return WindowRole::Desktop;
     case CUTEFISH_SHELL_SURFACE_V1_ROLE_DOCK:
         return WindowRole::Dock;
+    case CUTEFISH_SHELL_SURFACE_V1_ROLE_FLOATING_PANEL:
+        return WindowRole::FloatingPanel;
     default:
         return std::nullopt;
     }
@@ -111,7 +113,8 @@ public:
     {
         m_metadata.role = role;
 
-        if (role == WindowRole::Dock)
+        if (role == WindowRole::Dock
+            || role == WindowRole::FloatingPanel)
             m_metadata.focusPolicy = FocusPolicy::NoFocus;
 
         placeOnOutput();
@@ -122,7 +125,8 @@ public:
     void setFocusPolicy(FocusPolicy policy)
     {
         m_metadata.focusPolicy =
-            m_metadata.role == WindowRole::Dock
+            (m_metadata.role == WindowRole::Dock
+             || m_metadata.role == WindowRole::FloatingPanel)
                 ? FocusPolicy::NoFocus
                 : policy;
 
@@ -231,9 +235,16 @@ public:
         wm::Window* window,
         const base::Rect& oldBounds) override
     {
-        if (window == m_window
-            && window->bounds().width() != oldBounds.width())
+        if (window != m_window)
+            return;
+
+        if (window->bounds().width() != oldBounds.width())
             updateDockReservation();
+
+        if (m_metadata.role == WindowRole::FloatingPanel
+            && (window->bounds().width() != oldBounds.width()
+                || window->bounds().height() != oldBounds.height()))
+            placeOnOutput();
     }
 
     void onWindowDestroying(wm::Window* window) override
@@ -255,8 +266,11 @@ private:
 
         m_window = window;
 
-        if (m_window)
+        if (m_window) {
             m_window->addObserver(this);
+            if (m_metadata.role == WindowRole::FloatingPanel)
+                placeOnOutput();
+        }
     }
 
     void updateDockReservation()
@@ -324,13 +338,31 @@ private:
     void placeOnOutput()
     {
         if (m_metadata.role != WindowRole::Desktop
-            && m_metadata.role != WindowRole::Dock)
+            && m_metadata.role != WindowRole::Dock
+            && m_metadata.role != WindowRole::FloatingPanel)
             return;
+
         const base::Rect output = outputBounds();
-        if (output.isEmpty() || (m_metadata.hasPosition && m_metadata.position == output.topLeft()))
+        if (output.isEmpty())
             return;
+
+        base::Point position = output.topLeft();
+
+        if (m_metadata.role == WindowRole::FloatingPanel) {
+            constexpr int margin = 16;
+            const int width = m_window ? m_window->bounds().width() : 0;
+            const int offset = output.width() - width - margin;
+
+            position = base::Point(
+                output.x() + (offset > margin ? offset : margin),
+                output.y() + margin);
+        }
+
+        if (m_metadata.hasPosition && m_metadata.position == position)
+            return;
+
         const bool placed = m_metadata.hasPosition;
-        m_metadata.position = output.topLeft();
+        m_metadata.position = position;
         m_metadata.hasPosition = true;
         if (placed)
             apply();
@@ -379,7 +411,9 @@ void shellSurfaceSetRole(wl_client*, wl_resource* resource, uint32_t role)
     const std::optional<WindowRole> parsed = roleFromWayland(role);
     if (!parsed
         || (*parsed == WindowRole::Dock
-            && wl_resource_get_version(resource) < 2)) {
+            && wl_resource_get_version(resource) < 2)
+        || (*parsed == WindowRole::FloatingPanel
+            && wl_resource_get_version(resource) < 7)) {
         wl_resource_post_error(resource, CUTEFISH_SHELL_SURFACE_V1_ERROR_INVALID_ROLE,
                                "unknown role %u", role);
         return;

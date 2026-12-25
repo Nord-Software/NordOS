@@ -17,6 +17,8 @@ StackingLayer layerFor(WindowRole role, PanelBehavior behavior)
         return StackingLayer::Normal;
     case WindowRole::Launchpad:
         return StackingLayer::Launchpad;
+    case WindowRole::FloatingPanel:
+        return StackingLayer::Panel;
     case WindowRole::Panel:
         return behavior == PanelBehavior::WindowsCanCover ? StackingLayer::Normal
                                                           : StackingLayer::Panel;

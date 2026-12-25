@@ -36,6 +36,7 @@ bool WmShadowControllerDelegate::shouldShowShadowForWindow(const Window *window)
     switch (window->role()) {
     case WindowRole::Normal:
         break;
+    case WindowRole::FloatingPanel:
     case WindowRole::Dock:
     case WindowRole::Notification:
     case WindowRole::Osd:
