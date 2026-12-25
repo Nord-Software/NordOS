@@ -3,6 +3,9 @@
 import logging
 import socket
 
+from .catalog_watch import CatalogWatch
+from .notifications import CATALOG_DIRECTORY
+from .system_capabilities import component_allows
 from .system_dispatcher import SystemDispatcher
 from .system_session import (
     SystemSessionError,
@@ -10,6 +13,7 @@ from .system_session import (
     receive_authenticated_request,
     validate_system_envelope,
     send_system_response,
+    send_catalog_event,
 )
 
 
@@ -21,6 +25,9 @@ class SystemService:
         expected_pid, expected_uid, expected_gid,
         max_launches=32,
     ):
+        self._api_factory = api_factory
+        self._component = component
+
         self._credentials = {
             "expected_pid": expected_pid,
             "expected_uid": expected_uid,
@@ -38,12 +45,24 @@ class SystemService:
 
         pending = {}
         last_id = 0
+        catalog_watch = None
 
         try:
             configure_channel(channel)
             channel.settimeout(0.1)
 
+            if component_allows(
+                self._component, "applications.discover"
+            ):
+                catalog_watch = CatalogWatch(
+                    self._api_factory().home,
+                    CATALOG_DIRECTORY,
+                )
+
             while session_alive():
+
+                if catalog_watch and catalog_watch.changed():
+                    send_catalog_event(channel)
 
                 for request_id, future in list(pending.items()):
                     if not future.done():
@@ -108,6 +127,9 @@ class SystemService:
             return
 
         finally:
+            if catalog_watch is not None:
+                catalog_watch.close()
+
             self._dispatcher.close()
 
             try:

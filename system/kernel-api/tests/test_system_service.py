@@ -5,6 +5,12 @@ import os
 import socket
 import threading
 import unittest
+import tempfile
+
+from pathlib import Path
+from unittest.mock import patch
+
+from nord_user_api.system_session import configure_channel
 
 from nord_user_api.system_service import SystemService
 
@@ -12,10 +18,31 @@ from nord_user_api.system_service import SystemService
 class SystemServiceTests(unittest.TestCase):
 
     def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+
+        root = Path(temporary.name)
+        self.home = root / "home"
+        self.catalog = root / "catalog"
+
+        self.home.mkdir()
+        self.catalog.mkdir()
+        (self.home / "Applications").mkdir()
+        (self.home / "Games").mkdir()
+
+        notification_path = patch(
+            "nord_user_api.system_service.CATALOG_DIRECTORY",
+            self.catalog,
+        )
+
+        notification_path.start()
+        self.addCleanup(notification_path.stop)
+
         self.server, self.client = socket.socketpair(
             socket.AF_UNIX, socket.SOCK_SEQPACKET
         )
 
+        configure_channel(self.server)
         self.client.settimeout(3)
         self.alive = threading.Event()
         self.alive.set()
@@ -27,6 +54,8 @@ class SystemServiceTests(unittest.TestCase):
         test = self
 
         class API:
+            home = test.home
+
             def request(self, request):
                 test.requests.append(request)
 
@@ -119,6 +148,74 @@ class SystemServiceTests(unittest.TestCase):
         self.assertEqual(reply["id"], 1)
         self.assertTrue(reply["ok"])
         self.assertEqual(reply["result"], 0)
+
+    def synchronize(self):
+        self.request(1, "applications.discover")
+        self.assertTrue(self.response()["ok"])
+
+    def expect_catalog_event(self):
+        self.assertEqual(self.response(), {
+            "version": 1,
+            "event": "applications.changed",
+        })
+
+    def test_registration_notification(self):
+        self.start()
+        self.synchronize()
+
+        pointer = self.home / "Applications" / "example.nord"
+        pointer.write_text("{}")
+
+        self.expect_catalog_event()
+
+        self.request(2, "applications.discover")
+        self.assertEqual(self.response()["id"], 2)
+
+    def test_publication_notification(self):
+        self.start()
+        self.synchronize()
+
+        temporary = self.catalog / ".revision-test"
+        temporary.write_text("{}")
+        temporary.replace(self.catalog / "revision")
+
+        self.expect_catalog_event()
+
+    def test_notification_during_application_execution(self):
+        self.start()
+        self.synchronize()
+
+        self.request(
+            2,
+            "applications.launch",
+            application="org.nord.Write",
+        )
+
+        self.assertTrue(self.started.wait(2))
+
+        pointer = self.home / "Games" / "example.nord"
+        pointer.write_text("{}")
+
+        self.expect_catalog_event()
+
+        self.release.set()
+
+        reply = self.response()
+        self.assertEqual(reply["id"], 2)
+        self.assertTrue(reply["ok"])
+
+    def test_unrelated_files_do_not_notify(self):
+        self.start()
+        self.synchronize()
+
+        (self.home / "document.txt").write_text("example")
+        (self.catalog / ".temporary").write_text("{}")
+
+        self.request(2, "applications.discover")
+
+        reply = self.response()
+        self.assertEqual(reply["id"], 2)
+        self.assertTrue(reply["ok"])
 
     def test_unauthorized_operation(self):
         self.start()
