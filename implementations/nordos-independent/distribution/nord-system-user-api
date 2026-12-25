@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -I
+import sys
+
+library = "/ApplicationSpace/NordOS/System/Libraries"
+
+sys.path.insert(0, library + "/kernel-api")
+sys.path.insert(0, library + "/user-api")
+
+from nord_user_api.system_service_main import main
+
+sys.exit(main())

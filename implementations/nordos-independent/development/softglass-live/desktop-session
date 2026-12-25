@@ -11,7 +11,10 @@ system=/ApplicationSpace/NordOS/System
 art=$system/Resources/Wallpapers/SoftGlass
 install -d -m755 "$art"
 install -m644 "$source"/*.png "$art/"
-install -m755 "$source/nord-shell" "$system/Services/NordShell/nord-shell"
+install -d -m700 /ApplicationSpace/System
+install -d -m755 /ApplicationSpace/System/Services/NordShell
+install -m755 "$source/nord-shell" /ApplicationSpace/System/Services/NordShell/nord-shell
+rm -f "$system/Services/NordShell/nord-shell"
 install -m755 "$source/nord-toolkit-gallery" /ApplicationSpace/NordOS/Applications/NordToolkitGallery/nord-toolkit-gallery
 config=/var/lib/nord-compositor/.config
 install -d -m700 -o nord-compositor -g "$(id -gn nord-compositor)" "$config" "$config/nordos"

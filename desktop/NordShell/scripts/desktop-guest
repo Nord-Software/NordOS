@@ -3,6 +3,176 @@
 set -eu
 if [ -f appspace.uuid ]; then
     python3 -IB appspace_guest.py check "$(cat appspace.uuid)"
+
+    # Provision protected infrastructure independently of
+    # the application execution environments.
+    system=/ApplicationSpace/System
+
+    if [ -L "$system" ]; then
+        echo "Unsafe System subvolume path" >&2
+        exit 1
+    fi
+
+    if [ ! -e "$system" ]; then
+        btrfs subvolume create "$system"
+    fi
+
+    btrfs subvolume show "$system" >/dev/null
+
+    chown 0:0 "$system"
+    chmod 0700 "$system"
+
+    python3 -IB - "$system" <<'VERIFY_SYSTEM'
+import os
+import stat
+import sys
+
+info = os.lstat(sys.argv[1])
+
+if not (
+    stat.S_ISDIR(info.st_mode)
+    and info.st_uid == 0
+    and info.st_gid == 0
+    and stat.S_IMODE(info.st_mode) == 0o700
+):
+    raise SystemExit("Unsafe System subvolume permissions")
+VERIFY_SYSTEM
+
+    echo "PASS: Protected System subvolume provisioned"
+
+    # Convert execution environments on the private staging disk.
+    python3 -IB - <<'MIGRATE_ENVIRONMENTS'
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+root = Path("/ApplicationSpace")
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+def is_subvolume(path):
+    return subprocess.run(
+        ["btrfs", "subvolume", "show", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+for name in ("NordOS", "Linux"):
+    source = root / name
+    temporary = root / ("." + name + "-migration")
+    backup = root / ("." + name + "-original")
+
+    if os.path.lexists(temporary) or os.path.lexists(backup):
+        raise SystemExit("Unexpected incomplete migration")
+
+    info = source.lstat()
+
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != 0
+        or info.st_mode & 0o022
+    ):
+        raise SystemExit("Unsafe execution environment")
+
+    if is_subvolume(source):
+        print("PASS: Execution subvolume verified:", name)
+        continue
+
+    # Preserve the original until the copied environment is validated.
+    run("btrfs", "subvolume", "create", str(temporary))
+
+    import fcntl
+    import shutil
+
+    hardlinks = {}
+
+    def clone_file(src, dst):
+        info = os.lstat(src)
+
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError("Unsupported migration file")
+
+        identity = (info.st_dev, info.st_ino)
+
+        if identity in hardlinks:
+            os.link(hardlinks[identity], dst)
+            return dst
+
+        with open(src, "rb") as original:
+            with open(dst, "xb") as cloned:
+                fcntl.ioctl(
+                    cloned.fileno(),
+                    0x40049409,
+                    original.fileno(),
+                )
+                cloned.flush()
+                os.fsync(cloned.fileno())
+
+        os.chown(dst, info.st_uid, info.st_gid)
+        shutil.copystat(src, dst, follow_symlinks=False)
+
+        hardlinks[identity] = dst
+        return dst
+
+    shutil.copytree(
+        source,
+        temporary,
+        symlinks=True,
+        dirs_exist_ok=True,
+        copy_function=clone_file,
+    )
+
+    # Restore directory and symlink ownership.
+    for directory, folders, files in os.walk(
+        source, followlinks=False
+    ):
+        for original in (
+            Path(directory),
+            *(Path(directory) / n for n in folders + files),
+        ):
+            destination = temporary / original.relative_to(source)
+            info = original.lstat()
+
+            if stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                os.chown(
+                    destination,
+                    info.st_uid,
+                    info.st_gid,
+                    follow_symlinks=False,
+                )
+                shutil.copystat(
+                    original,
+                    destination,
+                    follow_symlinks=False,
+                )
+
+    import runpy
+
+    inventory = runpy.run_path(
+        "/run/nord-preview/appspace_guest.py"
+    )["inventory"]
+
+    if inventory(source) != inventory(temporary):
+        raise SystemExit("Execution environment inventory mismatch")
+
+    os.rename(source, backup)
+    os.rename(temporary, source)
+
+    if not is_subvolume(source):
+        raise SystemExit("Execution subvolume verification failed")
+
+    if inventory(source) != inventory(backup):
+        raise SystemExit("Migrated environment verification failed")
+
+    import shutil
+    shutil.rmtree(backup)
+
+    os.sync()
+
+    print("PASS: Execution subvolume migrated:", name)
+MIGRATE_ENVIRONMENTS
 fi
 if [ -f userspace.uuid ]; then
     python3 -IB appspace_guest.py check-user "$(cat userspace.uuid)"
@@ -67,8 +237,7 @@ if [ -f install-isolated-session ]; then
     fi
     test -d /UserSpace/Home/nordtest/Applications
     /bin/sh ./install-isolated-session
-    install -d -m755 /ApplicationSpace/NordOS/System/Services/NordShell \
-        /ApplicationSpace/NordOS/Applications/NordToolkitGallery
+    install -d -m755 /ApplicationSpace/NordOS/Applications/NordToolkitGallery
     # Normalize public SDK resources before merging them into the system.
     find share -type d -exec chmod 0755 {} +
     find share -type f -exec chmod 0644 {} +
@@ -76,6 +245,108 @@ if [ -f install-isolated-session ]; then
     cp -a libnord-toolkit*.so.1 /usr/lib/
     echo "PASS: Fresh desktop provisioned"
 fi
+
+# Reconcile trusted system identities on every desktop deployment.
+/bin/sh ./provision-shell-identity
+id nord-shell >/dev/null
+echo "PASS: NordShell system account verified"
+
+install -m755 -o root -g root \
+    nord-isolated-session.py \
+    /usr/libexec/nord-isolated-session.py
+
+install -m755 -o root -g root \
+    nord-system-user-api \
+    /usr/libexec/nord-system-user-api
+
+cmp nord-isolated-session.py /usr/libexec/nord-isolated-session.py
+cmp nord-system-user-api /usr/libexec/nord-system-user-api
+
+echo "PASS: Trusted session services refreshed"
+
+# Refresh API packages together on the private staging image.
+python3 -IB - <<'REFRESH_APIS'
+import os
+import shutil
+import stat
+from pathlib import Path
+
+library = Path("/ApplicationSpace/NordOS/System/Libraries")
+staging = Path("api-refresh/system")
+
+packages = []
+
+for api in ("kernel", "user"):
+    name = f"nord_{api}_api"
+    source = staging / f"{api}-api" / name
+    parent = library / f"{api}-api"
+    target = parent / name
+    temporary = parent / f".{name}.refresh"
+    backup = parent / f".{name}.previous"
+
+    for directory in (library, parent, target):
+        info = directory.lstat()
+        assert stat.S_ISDIR(info.st_mode)
+        assert info.st_uid == 0
+        assert not info.st_mode & 0o022
+
+    assert (source / "__init__.py").is_file()
+    assert not os.path.lexists(temporary)
+    assert not os.path.lexists(backup)
+
+    for entry in source.rglob("*"):
+        assert not entry.is_symlink()
+        assert entry.is_dir() or (
+            entry.is_file() and entry.suffix == ".py"
+        )
+
+    shutil.copytree(source, temporary)
+
+    for entry in (temporary, *temporary.rglob("*")):
+        os.chown(entry, 0, 0)
+        entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+    packages.append((target, temporary, backup))
+
+for target, temporary, backup in packages:
+    os.rename(target, backup)
+    os.rename(temporary, target)
+
+# Validate the actual installed packages.
+import sys
+import subprocess
+
+validation = '''
+import sys
+from pathlib import Path
+
+library = Path("/ApplicationSpace/NordOS/System/Libraries")
+
+sys.path.insert(0, str(library / "kernel-api"))
+sys.path.insert(0, str(library / "user-api"))
+
+from nord_kernel_api.execution import ExecutionCancellation
+from nord_kernel_api.adapters.linux_execution import run_execution
+from nord_kernel_api.adapters.linux_confinement import execute_confined
+from nord_kernel_api.adapters.linux_runtime import execute_linux_runtime
+from nord_user_api.system_service_main import main
+from nord_user_api.system_dispatcher import SystemDispatcher
+from nord_user_api.system_preferences import DockPreferences
+from nord_user_api.api import UserAPI
+'''
+
+subprocess.run(
+    [sys.executable, "-IBc", validation],
+    check=True,
+)
+
+for target, temporary, backup in packages:
+    shutil.rmtree(backup)
+
+os.sync()
+print("PASS: Complete Nord API packages refreshed")
+REFRESH_APIS
+
 if [ -f userspace.uuid ]; then
     python3 -IB session_storage_guest.py provision
     if [ -f prepare ]; then
@@ -124,7 +395,11 @@ fi
 
 install -m755 compositor/nord-wayland /usr/bin/nord-wayland
 cp sdk/lib/libnord-toolkit*.so.1.0 /usr/lib/
-install -m755 nord-shell /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+install -d -m700 /ApplicationSpace/System
+install -d -m755 /ApplicationSpace/System/Services/NordShell
+install -m755 nord-shell /ApplicationSpace/System/Services/NordShell/nord-shell
+rm -f /ApplicationSpace/NordOS/System/Services/NordShell/nord-shell
+echo "PASS: NordShell installed in protected System infrastructure"
 # Install Gallery as a discoverable native application.
 gallery=/ApplicationSpace/NordOS/Applications/org.nordos.toolkit-gallery.app
 

@@ -8,6 +8,7 @@ import sys
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from ..api import KernelAPIError
+from .linux_execution import run_execution
 
 
 def execute_confined(
@@ -24,7 +25,8 @@ def execute_confined(
     resource_identities=None,
     virtual_home=None,
     virtual_home_mounts=None,
-    execution_wayland=None
+    execution_wayland=None,
+    cancellation=None
 ):
     if os.geteuid() == 0:
         raise KernelAPIError(
@@ -227,8 +229,9 @@ def execute_confined(
                     command, network
                 )
 
-            result = subprocess.run(
+            result = run_execution(
                 command,
+                cancellation=cancellation,
                 stdin=(
                     request_channel
                     if request_channel is not None

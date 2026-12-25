@@ -25,33 +25,13 @@ case "${1:-start}" in
         ;;
 esac
 
-UID_NUM="$(id -u "$USER")"
-GID_NUM="$(id -g "$USER")"
-HOME_DIR="/UserSpace/Home/$USER"
-CONFIG="$HOME_DIR/.config"
-
-if [ "${1:-start}" = start-test ]; then
-    CONFIG="$HOME_DIR/.nord-wayland-test-config"
-fi
-
 systemctl stop "$UNIT.service" 2>/dev/null || true
-
-mkdir -p "/run/user/$UID_NUM"
-chown "$UID_NUM:$GID_NUM" "/run/user/$UID_NUM"
-chmod 700 "/run/user/$UID_NUM"
+systemctl stop nord-isolated-session.service 2>/dev/null || true
 
 chvt 1
 
 exec systemd-run \
     --unit="$UNIT" \
     --collect \
-    --uid="$USER" \
-    --setenv="HOME=$HOME_DIR" \
-    --setenv="XDG_CONFIG_HOME=$CONFIG" \
-    --setenv="XDG_RUNTIME_DIR=/run/user/$UID_NUM" \
-    --setenv=XDG_SESSION_TYPE=wayland \
-    --setenv=XDG_CURRENT_DESKTOP=NordOS \
-    --setenv=LIBSEAT_BACKEND=seatd \
-    --setenv=WAYLAND_DISPLAY=wayland-0 \
-    /usr/bin/dbus-run-session -- \
-    /usr/bin/python3 /usr/libexec/nord-shell-session.py
+    /usr/bin/python3 -IB /usr/libexec/nord-isolated-session.py \
+    --desktop-user "$USER" --no-gallery --exit-with-shell

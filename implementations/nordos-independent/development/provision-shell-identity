@@ -1,0 +1,92 @@
+#!/bin/sh
+set -eu
+
+test "$(id -u)" -eq 0
+test "$(hostname)" = nordos
+
+# Dedicated, non-interactive NordShell system identity.
+if ! grep -q '^nord-shell:' /etc/group; then
+    addgroup -S nord-shell
+fi
+
+if ! id nord-shell >/dev/null 2>&1; then
+    adduser -S -D -H \
+        -h /nonexistent \
+        -s /usr/sbin/nologin \
+        -G nord-shell \
+        nord-shell
+fi
+
+# System components must not support password authentication.
+if ! grep -q '^nord-shell:[!*]' /etc/shadow; then
+    passwd -l nord-shell
+fi
+
+python3 -I - <<'VERIFY_SHELL'
+import grp
+import os
+import pwd
+from pathlib import Path
+
+shell = pwd.getpwnam("nord-shell")
+group = grp.getgrnam("nord-shell")
+desktop = pwd.getpwnam("nordtest")
+
+assert shell.pw_uid > 0
+assert shell.pw_gid > 0
+
+# Reject aliases and shared primary identities.
+assert [
+    account.pw_name
+    for account in pwd.getpwall()
+    if account.pw_uid == shell.pw_uid
+] == ["nord-shell"]
+
+assert [
+    account.pw_name
+    for account in pwd.getpwall()
+    if account.pw_gid == shell.pw_gid
+] == ["nord-shell"]
+
+assert [
+    entry.gr_name
+    for entry in grp.getgrall()
+    if entry.gr_gid == shell.pw_gid
+] == ["nord-shell"]
+
+assert not set(group.gr_mem) - {"nord-shell"}
+
+# Verify the account is locked.
+entries = [
+    line.split(":")
+    for line in Path("/etc/shadow").read_text().splitlines()
+    if line.startswith("nord-shell:")
+]
+
+assert len(entries) == 1
+assert entries[0][1].startswith(("!", "*"))
+
+assert shell.pw_uid != desktop.pw_uid
+assert shell.pw_gid == group.gr_gid
+assert shell.pw_dir == "/nonexistent"
+assert Path(shell.pw_shell).name == "nologin"
+
+assert set(os.getgrouplist(
+    shell.pw_name, shell.pw_gid
+)) == {shell.pw_gid}
+
+assert shell.pw_gid not in os.getgrouplist(
+    desktop.pw_name, desktop.pw_gid
+)
+
+for name in ("nord-install", "nord-payload", "nord-compositor"):
+    try:
+        account = pwd.getpwnam(name)
+    except KeyError:
+        continue
+
+    assert shell.pw_uid != account.pw_uid
+    assert shell.pw_gid != account.pw_gid
+
+print("PASS: Dedicated NordShell system identity provisioned")
+VERIFY_SHELL

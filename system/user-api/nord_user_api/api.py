@@ -275,12 +275,23 @@ class UserAPI:
         return app
 
     def launch(self, application_id, document=None,
-               appliance=False):
+               appliance=False, *, cancellation=None):
 
         try:
             assert_application_caller()
         except TrustError as error:
             raise APIError(str(error)) from error
+
+        options = {}
+
+        if cancellation is not None:
+            from nord_kernel_api.execution import ExecutionCancellation
+
+            if not isinstance(cancellation, ExecutionCancellation):
+                raise APIError("Invalid execution cancellation token.")
+
+            cancellation.checkpoint()
+            options["cancellation"] = cancellation
 
         app = self.information(application_id)
         backend = self.backends.get(app["environment"])
@@ -299,6 +310,7 @@ class UserAPI:
                 resource_access=True,
                 permission_manager=self.permission_manager,
                 user_api=self,
+                **options,
             )
 
         if app.get("runtime_profile") in ISOLATED_PROFILES:
@@ -309,7 +321,13 @@ class UserAPI:
                 backend,
                 app,
                 document=document,
-                appliance=appliance
+                appliance=appliance,
+                **options,
+            )
+
+        if cancellation is not None:
+            raise APIError(
+                "Cancellable execution requires an isolated runtime."
             )
 
         if document is not None:

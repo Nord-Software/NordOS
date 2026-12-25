@@ -91,8 +91,13 @@ def launch_isolated(
     backend,
     app,
     document=None,
-    appliance=False
+    appliance=False,
+    *,
+    cancellation=None
 ):
+    if cancellation is not None:
+        cancellation.checkpoint()
+
     profile = app.get("runtime_profile")
 
     if profile not in ISOLATED_PROFILES:
@@ -161,6 +166,8 @@ def launch_isolated(
             outbound=outbound,
             execution_identity=identity,
             execution=execution,
+            **({"cancellation": cancellation}
+               if cancellation is not None else {}),
         )
 
     return {

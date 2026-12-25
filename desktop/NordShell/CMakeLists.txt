@@ -30,6 +30,19 @@ option(BUILD_TESTING "Build Nord Shell tests" OFF)
 if(BUILD_TESTING)
     enable_testing()
 
+    add_executable(system-client-test tests/system_client_test.cpp)
+    target_link_libraries(system-client-test PRIVATE nord-shell-applications)
+    add_test(NAME system-client COMMAND system-client-test)
+    set_tests_properties(system-client PROPERTIES TIMEOUT 20)
+
+    add_executable(system-transport-test tests/system_transport_test.cpp)
+    target_link_libraries(system-transport-test PRIVATE nord-shell-applications)
+    add_test(NAME system-transport COMMAND system-transport-test)
+
+    add_executable(system-protocol-test tests/system_protocol_test.cpp)
+    target_link_libraries(system-protocol-test PRIVATE nord-shell-applications)
+    add_test(NAME system-protocol COMMAND system-protocol-test)
+
     add_executable(dock-pins-test tests/dock_pins_test.cpp)
     target_link_libraries(dock-pins-test PRIVATE nord-shell-applications)
     add_test(NAME dock-pins COMMAND dock-pins-test)

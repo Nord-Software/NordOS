@@ -171,6 +171,27 @@ e2fsck -fn guest.raw
 cp "$shell_root/scripts/desktop-guest" start
 cp "$shell_root/scripts/desktop-session" .
 files=(session.tar start desktop-session)
+cp "$dev/provision-shell-identity" .
+files+=(provision-shell-identity)
+
+cp "$dev/nord-isolated-session.py" .
+cp "$dev/../distribution/nord-system-user-api" .
+files+=(nord-isolated-session.py nord-system-user-api)
+
+# Stage complete API packages from the current source tree.
+repo="$(cd "$dev/../../.." && pwd)"
+mkdir -p api-refresh
+
+for api in kernel user; do
+    package="system/$api-api/nord_${api}_api"
+
+    git -C "$repo" ls-files -z -- "$package" |
+        tar -C "$repo" --null -T - -cf - |
+        tar -C api-refresh -xf -
+done
+
+files+=(api-refresh)
+
 
 # Provision credentials exclusively for disposable interactive previews.
 if ! "$prepare"; then
@@ -246,8 +267,8 @@ if [[ "$mode" == foundation || "$mode" == refresh-foundation ]]; then
     done
 fi
 if [[ "$mode" == foundation ]]; then
-    cp "$dev"/{install-isolated-session,nord-isolated-session.py,seatd-authority.conf} .
-    files+=(install-isolated-session nord-isolated-session.py seatd-authority.conf)
+    cp "$dev"/{install-isolated-session,seatd-authority.conf} .
+    files+=(install-isolated-session seatd-authority.conf)
     # Include runtime resources and SONAME links absent from a bare Buildroot image.
     cp -a "$build/sdk/share" .
     cp -a "$build"/sdk/lib/libnord-toolkit{,-base}.so.1 .
@@ -283,11 +304,20 @@ timeout --foreground --kill-after=5s 180s \
     "${qemu[@]}" -display none </dev/null 2>&1 | \
     tee prepare.log "$build/desktop-prepare.log"
 grep -q 'PASS: NordOS desktop prepared' prepare.log
+grep -qF 'PASS: Dedicated NordShell system identity provisioned' prepare.log
+grep -qF 'PASS: NordShell system account verified' prepare.log
+grep -qF 'PASS: Trusted session services refreshed' prepare.log
+grep -qF 'PASS: Complete Nord API packages refreshed' prepare.log
+
 if [[ "$mode" == foundation ]]; then
     grep -qF 'PASS: Fresh desktop provisioned' prepare.log
 fi
 if [[ -n "$uuid" ]]; then
     grep -qF "PASS: Application Space mounted and reflink verified $uuid" prepare.log
+    grep -qF "PASS: Protected System subvolume provisioned" prepare.log
+    for environment in NordOS Linux; do
+        tr -d '\r' < prepare.log | grep -E "PASS: Execution subvolume (migrated|verified): $environment$" >/dev/null
+    done
 fi
 if [[ -n "$user_uuid" ]]; then
     grep -qF "PASS: User Space mounted and reflink verified $user_uuid" prepare.log

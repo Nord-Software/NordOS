@@ -97,6 +97,16 @@ ln -sfn \
     /ApplicationSpace/NordOS/System/Services/nord-user-api \
     "$ROOT/usr/local/bin/nord-user-api"
 
+echo "===== INSTALL SYSTEM USER API SERVICE ====="
+
+SYSTEM_SERVICE="$ROOT/usr/libexec/nord-system-user-api"
+
+install -d -m755 "$ROOT/usr/libexec"
+
+install -m755 "$(dirname "$0")/nord-system-user-api" "$SYSTEM_SERVICE"
+
+chmod 755 "$SYSTEM_SERVICE"
+
 echo "===== ESTABLISH NORDOS IDENTITY ====="
 
 install -d "$ROOT/usr/lib"

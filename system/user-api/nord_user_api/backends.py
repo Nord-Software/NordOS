@@ -370,9 +370,13 @@ class LinuxBackend(ApplicationBackend):
     def launch(
         self, app, document=None,
         appliance=False, *, home=None, resource_access=False,
-        permission_manager=None, user_api=None
+        permission_manager=None, user_api=None,
+        cancellation=None
     ):
         from .runtime import application_data
+
+        if cancellation is not None:
+            cancellation.checkpoint()
 
         app = self.verify_registration(app)
 
@@ -479,6 +483,10 @@ class LinuxBackend(ApplicationBackend):
                 execution.kernel_options()
                 if execution is not None else {}
             )
+
+            if cancellation is not None:
+                cancellation.checkpoint()
+                options["cancellation"] = cancellation
 
             if execution is not None and app["graphical"]:
                 from .graphical_execution import graphical_execution

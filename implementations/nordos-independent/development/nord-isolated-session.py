@@ -18,10 +18,7 @@ from pathlib import Path
 
 COMPOSITOR = "/usr/bin/nord-wayland"
 
-SHELL = (
-    "/ApplicationSpace/NordOS/System/Services/"
-    "NordShell/nord-shell"
-)
+SHELL = "/ApplicationSpace/System/Services/NordShell/nord-shell"
 
 GALLERY = (
     "/ApplicationSpace/NordOS/Applications/"
@@ -190,6 +187,165 @@ def launch(command, account, environment, groups=(), **options):
         group=account.pw_gid,
         extra_groups=list(groups),
         env=environment,
+        cwd="/",
+        **options,
+    )
+
+    processes.append(process)
+    return process
+
+
+def launch_shell(command, account, environment, groups=(), **options):
+    """Establish a private mount namespace before dropping privileges."""
+    bootstrap = """
+import os
+import sys
+import ctypes
+import json
+
+uid = int(sys.argv[1])
+gid = int(sys.argv[2])
+groups = [int(value) for value in sys.argv[3].split(",") if value]
+parent_namespace = int(sys.argv[4])
+desktop_environment = json.loads(sys.argv[5])
+command = sys.argv[6:]
+
+if os.stat("/proc/self/ns/mnt").st_ino == parent_namespace:
+    raise RuntimeError("Shell mount namespace is not isolated")
+
+libc = ctypes.CDLL(None, use_errno=True)
+libc.mount.argtypes = [
+    ctypes.c_char_p, ctypes.c_char_p,
+    ctypes.c_char_p, ctypes.c_ulong, ctypes.c_void_p,
+]
+libc.mount.restype = ctypes.c_int
+
+# Expose only the protected Shell executable in this namespace.
+import stat
+
+source = command[0]
+target = "/run/nord-shell-executable"
+
+info = os.lstat(source)
+if (
+    not stat.S_ISREG(info.st_mode)
+    or info.st_uid != 0
+    or info.st_mode & 0o022
+):
+    raise RuntimeError("Unsafe protected Shell executable")
+
+fd = os.open(
+    target,
+    os.O_CREAT | os.O_NOFOLLOW | os.O_RDONLY,
+    0o000,
+)
+try:
+    info = os.fstat(fd)
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != 0
+        or info.st_nlink != 1
+        or stat.S_IMODE(info.st_mode) != 0
+        or info.st_size != 0
+    ):
+        raise RuntimeError("Unsafe Shell mount target")
+finally:
+    os.close(fd)
+
+def mount(source, target, flags):
+    source = os.fsencode(source) if source else None
+    if libc.mount(source, os.fsencode(target), None, flags, None) != 0:
+        raise OSError(ctypes.get_errno(), "Shell executable mount")
+
+MS_RDONLY = 1
+MS_NOSUID = 2
+MS_NODEV = 4
+MS_REMOUNT = 32
+MS_BIND = 4096
+
+mount(source, target, MS_BIND)
+mount(
+    None, target,
+    MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV,
+)
+
+if not os.statvfs(target).f_flag & os.ST_RDONLY:
+    raise RuntimeError("Shell executable mapping is writable")
+
+print(
+    "PASS: Protected NordShell executable mapped read-only",
+    flush=True,
+)
+
+command[0] = target
+
+# Prevent subsequent execution from acquiring additional privileges.
+if libc.prctl(38, 1, 0, 0, 0) != 0:
+    raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS")
+
+os.setgroups(groups)
+os.setgid(gid)
+os.setuid(uid)
+
+if os.getresuid() != (uid, uid, uid):
+    raise RuntimeError("Shell UID verification failed")
+
+if os.getresgid() != (gid, gid, gid):
+    raise RuntimeError("Shell GID verification failed")
+
+if sorted(os.getgroups()) != sorted(groups):
+    raise RuntimeError("Shell supplementary groups mismatch")
+
+status = {}
+with open("/proc/self/status") as status_file:
+    for line in status_file:
+        key, separator, value = line.partition(":")
+        if separator:
+            status[key] = value.strip()
+
+if status.get("NoNewPrivs") != "1":
+    raise RuntimeError("Shell privilege escalation protection missing")
+
+for capability in ("CapEff", "CapPrm", "CapAmb"):
+    if int(status[capability], 16) != 0:
+        raise RuntimeError("Unexpected Shell capabilities")
+
+print(
+    "PASS: NordShell private namespace and privilege restrictions verified",
+    flush=True,
+)
+
+if os.access(source, os.R_OK) or os.access(source, os.X_OK):
+    raise RuntimeError("Protected Shell source is directly accessible")
+
+if not os.access(target, os.R_OK | os.X_OK):
+    raise RuntimeError("Authorized Shell mapping is inaccessible")
+
+if os.access(target, os.W_OK):
+    raise RuntimeError("Authorized Shell mapping is writable")
+
+print(
+    "PASS: Protected Shell source inaccessible to desktop identity",
+    flush=True,
+)
+
+os.execve(command[0], command, desktop_environment)
+"""
+
+    process = subprocess.Popen(
+        [
+            "/usr/bin/unshare",
+            "--mount",
+            "--propagation", "private",
+            "/usr/bin/python3", "-IBc", bootstrap,
+            str(account.pw_uid),
+            str(account.pw_gid),
+            ",".join(str(group) for group in groups),
+            str(os.stat("/proc/self/ns/mnt").st_ino),
+            __import__("json").dumps(environment),
+            *command,
+        ],
+        env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
         cwd="/",
         **options,
     )
@@ -610,16 +766,18 @@ try:
             )
             os.chmod(execution_control, 0o660)
 
-            subprocess.run(
+            probe = launch_shell(
                 [SHELL, "--probe-untrusted"],
-                user=desktop.pw_uid,
-                group=desktop.pw_gid,
-                extra_groups=[],
-                env=desktop_env,
-                cwd="/",
-                check=True,
-                timeout=20,
+                desktop,
+                desktop_env,
             )
+            try:
+                if probe.wait(timeout=20) != 0:
+                    raise RuntimeError("Untrusted Shell probe failed")
+            finally:
+                if probe.poll() is None:
+                    probe.kill()
+                    probe.wait()
 
             if session_lock_tx is not None:
                 lock_root = Path("/run/nord-session-lock")
@@ -768,7 +926,7 @@ try:
             if options.live_demo:
                 shell_env["NORD_LIVE_GALLERY_FD"] = str(gallery_tx.fileno())
                 shell_fds.append(gallery_tx.fileno())
-            shell = launch(
+            shell = launch_shell(
                 [SHELL, str(client.fileno())],
                 desktop,
                 shell_env,
