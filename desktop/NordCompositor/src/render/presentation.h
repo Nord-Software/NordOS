@@ -159,4 +159,4 @@ private:
     std::vector<PresentationParticipant> m_participants;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

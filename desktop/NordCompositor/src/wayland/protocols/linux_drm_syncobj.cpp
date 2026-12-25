@@ -370,4 +370,4 @@ wl_global* createLinuxDrmSyncobjGlobal(wl_display* display, int drmFd)
                             bind_syncobj_manager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

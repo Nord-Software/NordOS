@@ -253,7 +253,7 @@ TEST_F(WaylandServerTest, FlushDoesNotCrashDuringClientDisconnect)
 }
 
 } // namespace
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 TEST(ClientRect, EdgesStayWithinRangeAndNegativeSizesAreEmpty)
 {

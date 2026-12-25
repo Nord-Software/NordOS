@@ -102,4 +102,4 @@ private:
     std::vector<uint8_t> m_uploadScratch;
     std::optional<bool> m_unpacksRows;
 };
-} // namespace cutefish::render
+} // namespace nord::render

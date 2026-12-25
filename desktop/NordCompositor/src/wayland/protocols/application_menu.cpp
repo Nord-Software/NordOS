@@ -114,4 +114,4 @@ wl_global* createAppMenuGlobal(wl_display* display)
                             nullptr, bindAppMenu);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

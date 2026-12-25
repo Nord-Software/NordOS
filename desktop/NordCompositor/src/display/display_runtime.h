@@ -185,4 +185,4 @@ private:
     base::Timer startupCoverDeadline {core::mainLoop()};
 };
 } // namespace display
-} // namespace cutefish
+} // namespace nord

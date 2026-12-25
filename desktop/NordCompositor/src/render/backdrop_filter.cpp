@@ -701,4 +701,4 @@ void BackdropFilter::draw(Renderer &renderer, const base::RectF &exactLens, int 
         glDisable(GL_SCISSOR_TEST);
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

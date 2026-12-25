@@ -1095,4 +1095,4 @@ void EglRenderer::drawBackgroundBlur(const base::Rect &bounds, int radius, const
             backdropScope, owner);
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

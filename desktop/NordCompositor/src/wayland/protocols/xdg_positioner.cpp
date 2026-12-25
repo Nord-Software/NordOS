@@ -280,4 +280,4 @@ WaylandPositioner::Result WaylandPositioner::calculateBounds(const base::Rect& w
                        std::max(1, y.first.end - y.first.start))};
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

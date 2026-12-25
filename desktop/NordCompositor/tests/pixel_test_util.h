@@ -55,6 +55,6 @@ inline ui::Bitmap readFramebuffer(const base::Size &size)
     return image;
 }
 
-} // namespace cutefish::test
+} // namespace nord::test
 
 #endif // CUTEFISH_TESTS_PIXEL_TEST_UTIL_H_

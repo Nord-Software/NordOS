@@ -38,4 +38,4 @@ private:
     wl_resource *m_resource = nullptr;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

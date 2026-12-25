@@ -356,4 +356,4 @@ void ToplevelEventHandler::onWindowRemoving(Window *window)
         completeDrag(DragResult::WindowDestroyed);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

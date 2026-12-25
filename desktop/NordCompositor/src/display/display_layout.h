@@ -36,4 +36,4 @@ public:
                           int minimumSharedEdge = preferredMinimumSharedEdge);
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

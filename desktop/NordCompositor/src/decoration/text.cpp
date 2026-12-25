@@ -493,4 +493,4 @@ std::string TextRenderer::elideText(std::string_view text, int pixelSize, int ma
     return base::strings::utf16ToUtf8(best);
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

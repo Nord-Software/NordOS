@@ -43,6 +43,6 @@ public:
     virtual void onTouchCancel(Timestamp) { }
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_EVENT_SINK_H_

@@ -137,6 +137,6 @@ private:
     std::vector<base::Subscription> m_managerSignals;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DOCK_LAYOUT_MANAGER_H_

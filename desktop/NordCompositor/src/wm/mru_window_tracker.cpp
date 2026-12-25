@@ -97,4 +97,4 @@ void MruWindowTracker::setActiveWindow(Window *window)
     m_mruWindows.push_back(window);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

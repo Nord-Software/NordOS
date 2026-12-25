@@ -70,4 +70,4 @@ private:
     ImageNode *m_node;
 };
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

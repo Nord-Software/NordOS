@@ -96,6 +96,6 @@ private:
     uint32_t m_leds = 0;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_INPUT_LIBINPUT_BACKEND_H_

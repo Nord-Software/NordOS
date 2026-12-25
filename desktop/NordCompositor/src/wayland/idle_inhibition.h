@@ -43,4 +43,4 @@ private:
     bool m_ignored = false;
     base::WeakPtrFactory<IdleInhibition> m_weakFactory {this};
 };
-} // namespace cutefish::wayland
+} // namespace nord::wayland

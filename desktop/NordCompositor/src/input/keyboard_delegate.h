@@ -45,6 +45,6 @@ public:
     virtual void onKeyboardLayoutUpdated(const std::string& keymap) = 0;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_KEYBOARD_DELEGATE_H_

@@ -54,4 +54,4 @@ void setGaussianClamp(const GlProgram &program, const base::Rect &texels, const 
                 (texels.bottom() - 0.5f) / size.height());
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

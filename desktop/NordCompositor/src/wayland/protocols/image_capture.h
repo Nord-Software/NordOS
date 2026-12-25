@@ -110,4 +110,4 @@ private:
     wl_global *m_copyGlobal = nullptr;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

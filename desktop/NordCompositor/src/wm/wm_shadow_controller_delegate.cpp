@@ -66,4 +66,4 @@ ShadowElevation WmShadowControllerDelegate::elevationForWindow(const Window *win
     return window->isActive() ? ShadowElevation::Active : ShadowElevation::Inactive;
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

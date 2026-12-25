@@ -32,13 +32,13 @@ namespace nord::render {
 
 class DrmSyncobj;
 class Renderer;
-} // namespace cutefish::render
+} // namespace nord::render
 
 namespace nord::scene {
 
 class Node;
 class SurfaceNode;
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 namespace nord::compositor {
 
@@ -535,6 +535,6 @@ private:
     std::deque<std::unique_ptr<CommitRequest>> m_heldCommits;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_SURFACE_H_

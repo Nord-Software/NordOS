@@ -242,4 +242,4 @@ wl_global* createXdgDecorationGlobal(wl_display* display)
                             kZxdgDecorationManagerVersion, nullptr, &bindXdgDecorationManager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

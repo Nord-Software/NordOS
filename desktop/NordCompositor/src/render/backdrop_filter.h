@@ -140,4 +140,4 @@ private:
     Color m_opaqueColor;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

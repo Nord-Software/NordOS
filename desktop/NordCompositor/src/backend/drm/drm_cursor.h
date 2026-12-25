@@ -86,6 +86,6 @@ private:
     bool m_failed = false;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_CURSOR_H_

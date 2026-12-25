@@ -60,6 +60,6 @@ private:
     bool m_flipTimesMarkRefresh = false;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_DEVICE_H_

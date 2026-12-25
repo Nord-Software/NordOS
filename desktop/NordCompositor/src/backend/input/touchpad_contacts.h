@@ -55,6 +55,6 @@ private:
     std::vector<Slot> m_slots;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_INPUT_TOUCHPAD_CONTACTS_H_

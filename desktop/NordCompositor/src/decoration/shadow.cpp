@@ -399,4 +399,4 @@ void paintStretchedShadow(render::Renderer &renderer, const ShadowGeometry &geom
     renderer.drawTextureMappedRects(image, slices, opacity);
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

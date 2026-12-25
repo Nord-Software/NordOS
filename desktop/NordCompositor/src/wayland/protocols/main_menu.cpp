@@ -670,4 +670,4 @@ wl_global *createMainMenuGlobal(wl_display *display, WaylandSeat *seat)
                             bindManager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

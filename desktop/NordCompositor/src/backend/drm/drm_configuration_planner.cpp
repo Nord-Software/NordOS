@@ -70,4 +70,4 @@ DrmConfigurationPlanner::assign(const std::vector<DrmRouteCandidate> &routes,
     return result;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

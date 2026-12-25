@@ -192,4 +192,4 @@ bool KeyboardSettings::setShortcutConvention(const std::string &name)
     return true;
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

@@ -168,6 +168,6 @@ const char* toString(WindowStateType type);
 const char* toString(WindowRole role);
 const char* toString(ResizeEdge edge);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_TYPES_H_

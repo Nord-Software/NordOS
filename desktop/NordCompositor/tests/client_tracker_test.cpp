@@ -126,4 +126,4 @@ TEST_F(ClientTrackerTest, TrackerOutlivedByItsClients)
 }
 
 } // namespace
-} // namespace cutefish::wayland
+} // namespace nord::wayland

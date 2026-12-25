@@ -349,6 +349,6 @@ private:
 };
 
 } // namespace core
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_CORE_COMPOSITOR_SHELL_H_

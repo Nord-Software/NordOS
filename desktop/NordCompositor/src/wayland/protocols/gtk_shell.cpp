@@ -132,4 +132,4 @@ wl_global* createGtkShellGlobal(wl_display* display)
     return wl_global_create(display, &gtk_shell1_interface, kGtkShellVersion, nullptr, bindGtkShell);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

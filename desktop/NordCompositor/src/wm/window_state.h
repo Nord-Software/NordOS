@@ -73,6 +73,6 @@ private:
     std::vector<WindowStateType> m_restoreHistory;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_STATE_H_

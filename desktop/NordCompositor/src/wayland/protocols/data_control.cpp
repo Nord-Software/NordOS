@@ -318,4 +318,4 @@ void DataControlManager::shutdown()
     m_wlr = nullptr;
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

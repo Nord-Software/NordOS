@@ -195,4 +195,4 @@ void ScreenTransitionNode::releaseRenderResources()
     Node::releaseRenderResources();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

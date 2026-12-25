@@ -70,4 +70,4 @@ void ThemePreferences::setDarkMode(bool dark)
     m_theme.setDarkMode(dark);
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

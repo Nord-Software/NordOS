@@ -133,4 +133,4 @@ void ShadowController::onWindowFrameChanged(Window* window)
     handlePossibleShadowVisibilityChange(window);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

@@ -72,4 +72,4 @@ void DeskPreferences::save()
     m_settings.sync();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

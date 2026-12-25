@@ -122,4 +122,4 @@ void Desk::moveWindowToDesk(Window *window, Desk *target)
         root->restore();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

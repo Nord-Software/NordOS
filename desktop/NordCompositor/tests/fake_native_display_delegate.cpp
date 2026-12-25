@@ -43,4 +43,4 @@ void FakeNativeDisplayDelegate::setDisplayPower(const std::vector<display::Displ
     callback({true, false, {}, std::nullopt});
 }
 
-} // namespace cutefish::test
+} // namespace nord::test

@@ -328,4 +328,4 @@ wl_global *createXdgImporterV2Global(wl_display *display)
                             &bindXdgImporter);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

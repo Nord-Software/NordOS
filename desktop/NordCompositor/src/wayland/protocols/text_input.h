@@ -114,4 +114,4 @@ bool validCursorRectangle(int32_t x, int32_t y, int32_t width, int32_t height);
 wl_global *createTextInputV3Global(wl_display *display, InputMethodRelay *relay);
 wl_global *createTextInputV1Global(wl_display *display, InputMethodRelay *relay);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

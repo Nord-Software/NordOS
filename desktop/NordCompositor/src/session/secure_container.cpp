@@ -1153,4 +1153,4 @@ void SecureContainer::rebuildShield(bool crossfade)
     }
 }
 
-} // namespace cutefish::session
+} // namespace nord::session

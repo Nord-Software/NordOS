@@ -34,4 +34,4 @@ void setConfigHomeForTesting(std::string configHome)
     testConfigHome() = std::move(configHome);
 }
 
-} // namespace cutefish
+} // namespace nord

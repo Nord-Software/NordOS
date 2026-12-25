@@ -159,4 +159,4 @@ bool isFunctionKeysym(uint32_t keysym)
     return keysym >= XKB_KEY_F1 && keysym <= XKB_KEY_F24;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

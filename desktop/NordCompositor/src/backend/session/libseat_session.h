@@ -48,6 +48,6 @@ private:
     std::unordered_map<int, int> m_deviceFds;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_SESSION_LIBSEAT_SESSION_H_

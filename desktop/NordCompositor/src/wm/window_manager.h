@@ -34,12 +34,12 @@
 namespace nord::compositor {
 class Compositor;
 class Surface;
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 namespace nord::input {
 class Seat;
 class SessionGate;
-} // namespace cutefish::input
+} // namespace nord::input
 
 namespace nord::display {
 class DisplayManager;
@@ -441,6 +441,6 @@ private:
     base::WeakPtrFactory<WindowManager> m_weakFactory {this};
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_MANAGER_H_

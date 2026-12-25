@@ -178,4 +178,4 @@ void SnapDragController::clearPreview()
         m_manager->compositor()->scheduleRepaint();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

@@ -92,4 +92,4 @@ wl_global* createPresentationGlobal(wl_display* display)
     return wl_global_create(display, &wp_presentation_interface, 1, nullptr, bind);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

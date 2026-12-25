@@ -22,7 +22,7 @@ class XkbTracker;
 namespace nord::wm {
 class WindowCycleController;
 class WindowManager;
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 namespace nord::accelerators {
 
@@ -84,6 +84,6 @@ private:
     Accelerator m_repeatAccelerator;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_FILTER_H_

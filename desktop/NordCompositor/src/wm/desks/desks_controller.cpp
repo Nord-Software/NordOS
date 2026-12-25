@@ -574,4 +574,4 @@ void DesksController::performHitTheWallAnimation(bool goingLeft)
     m_switchNode->hitTheWall(goingLeft, std::move(frames), referenceWidth());
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

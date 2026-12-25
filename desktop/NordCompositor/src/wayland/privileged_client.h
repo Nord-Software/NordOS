@@ -68,6 +68,6 @@ private:
     std::map<const wl_global *, std::function<bool(const wl_client *)>> m_restrictedGlobals;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PRIVILEGED_CLIENT_H_

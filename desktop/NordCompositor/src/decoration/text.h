@@ -41,6 +41,6 @@ private:
     std::unique_ptr<Impl> m_impl;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_TEXT_H_

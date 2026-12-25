@@ -78,4 +78,4 @@ void TouchscreenSettings::setDeviceEnabled(const std::string &name, bool enabled
     notify(disabledDevicesChanged, "disabledDevicesChanged");
     notify(settingsChanged, "settingsChanged");
 }
-} // namespace cutefish::input
+} // namespace nord::input

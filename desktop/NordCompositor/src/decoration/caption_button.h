@@ -39,6 +39,6 @@ private:
     bool m_pressed = false;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_CAPTION_BUTTON_H_

@@ -62,6 +62,6 @@ private:
     ScopedFd m_fd;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_SYNC_FENCE_H_

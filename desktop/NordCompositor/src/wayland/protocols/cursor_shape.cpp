@@ -110,4 +110,4 @@ wl_global* createCursorShapeGlobal(wl_display* display)
                             bindManager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

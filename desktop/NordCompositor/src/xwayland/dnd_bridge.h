@@ -130,4 +130,4 @@ private:
     base::WeakPtrFactory<DndBridge> m_weakFactory {this};
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

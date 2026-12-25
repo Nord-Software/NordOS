@@ -141,4 +141,4 @@ int HotCornerSettings::modifiers(HotCorner corner) const
     return int(m_bindings[indexOf(corner)].modifiers);
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

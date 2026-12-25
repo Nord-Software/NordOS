@@ -183,6 +183,6 @@ private:
     base::WeakPtrFactory<InputManager> m_weakFactory {this};
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_INPUT_MANAGER_H_

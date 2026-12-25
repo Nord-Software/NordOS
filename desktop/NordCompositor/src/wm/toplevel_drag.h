@@ -91,6 +91,6 @@ private:
     base::Subscription m_windowRemoved;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_TOPLEVEL_DRAG_H_

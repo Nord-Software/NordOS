@@ -73,4 +73,4 @@ void ClientTracker::handleClientDestroyed(wl_client* client)
     m_clientDestroyedListeners.erase(it);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -76,6 +76,6 @@ struct OverlayPlan {
 OverlayPlan proposeOverlays(Node& root, const base::Size& outputSize, size_t maxOverlays,
                             double outputScale = 1);
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_OVERLAY_CANDIDATE_H_

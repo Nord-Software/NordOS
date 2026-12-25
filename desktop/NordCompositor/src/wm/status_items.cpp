@@ -350,4 +350,4 @@ void StatusItems::setAppearance(bool dark, uint32_t foreground)
         item->sendAppearance();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

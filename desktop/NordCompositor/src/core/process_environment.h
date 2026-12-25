@@ -12,6 +12,6 @@ namespace nord {
 
 std::vector<std::string> childEnvironment();
 
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_CORE_PROCESS_ENVIRONMENT_H_

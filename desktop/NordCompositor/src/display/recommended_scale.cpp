@@ -66,4 +66,4 @@ compositor::OutputScale recommendedScale(const DisplaySnapshot &display)
                                                                       : pick(kExternal);
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

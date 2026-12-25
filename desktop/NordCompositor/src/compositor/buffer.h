@@ -169,6 +169,6 @@ private:
     render::PixelFormat m_format = render::PixelFormat::Bgrx8888;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_BUFFER_H_

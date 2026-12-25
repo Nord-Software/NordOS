@@ -97,4 +97,4 @@ void OutputCursorRouter::moveCursor(const base::PointF& position)
                 : position - base::PointF(m_targets[target].logicalBounds.topLeft()));
 }
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

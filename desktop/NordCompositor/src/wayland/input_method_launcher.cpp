@@ -217,4 +217,4 @@ void InputMethodLauncher::connectionLost()
     m_restartTimer.start(std::chrono::milliseconds(delay));
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

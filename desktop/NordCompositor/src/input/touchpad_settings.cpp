@@ -214,4 +214,4 @@ void TouchpadSettings::setTwoFingerSecondaryClick(bool enabled)
     save("twoFingerSecondaryClick", enabled);
     notify(twoFingerSecondaryClickChanged, "twoFingerSecondaryClickChanged");
 }
-} // namespace cutefish::input
+} // namespace nord::input

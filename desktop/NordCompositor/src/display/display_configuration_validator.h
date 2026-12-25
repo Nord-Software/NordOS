@@ -28,4 +28,4 @@ public:
                                    const DisplayConfiguration& requested);
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

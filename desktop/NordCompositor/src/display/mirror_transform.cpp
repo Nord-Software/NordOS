@@ -77,4 +77,4 @@ std::optional<base::PointF> MirrorTransform::nativeToLogical(const base::PointF&
                    m_logicalBounds.y() + normalized.y() * m_logicalBounds.height());
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

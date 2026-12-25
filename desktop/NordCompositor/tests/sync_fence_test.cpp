@@ -281,4 +281,4 @@ TEST(BufferSyncTest, TheSameBufferOnTwoSurfacesOwesTwoReleases)
     EXPECT_EQ(second->signalCount, 1);
 }
 
-} // namespace cutefish
+} // namespace nord

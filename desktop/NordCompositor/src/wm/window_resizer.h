@@ -60,6 +60,6 @@ private:
     bool m_movedOrResized = false;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_RESIZER_H_

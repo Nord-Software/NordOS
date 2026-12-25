@@ -615,4 +615,4 @@ void DockLayoutManager::onWindowTransientParentChanged(Window *, Window *)
     update();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

@@ -313,6 +313,6 @@ private:
     mutable OverviewChromeCache m_chromeCache;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_OVERVIEW_NODE_H_

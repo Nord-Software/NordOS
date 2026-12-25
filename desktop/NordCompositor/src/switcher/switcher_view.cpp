@@ -473,4 +473,4 @@ void SwitcherView::releaseRenderResources()
         m_panelTexture->releaseRenderResources();
 }
 
-} // namespace cutefish::switcher
+} // namespace nord::switcher

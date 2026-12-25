@@ -734,4 +734,4 @@ void DndBridge::resetIncoming()
         drag->cancel();
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

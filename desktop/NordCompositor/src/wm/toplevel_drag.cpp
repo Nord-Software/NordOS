@@ -307,4 +307,4 @@ void ToplevelDrag::detach()
     m_surface = nullptr;
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

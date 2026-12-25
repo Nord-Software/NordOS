@@ -53,6 +53,6 @@ WaylandSeat* waylandSeatFromResource(wl_resource* resource);
 
 wl_global* createSeatGlobal(wl_display* display, WaylandSeat* data);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_WL_SEAT_H_

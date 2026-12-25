@@ -706,4 +706,4 @@ void LibinputBackend::processEvent(libinput_event *event)
     }
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

@@ -36,4 +36,4 @@ private:
     wl_global* m_wlr;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

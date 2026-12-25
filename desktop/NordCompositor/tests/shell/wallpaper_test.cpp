@@ -179,7 +179,7 @@ public:
     }
 };
 
-} // namespace cutefish::shell
+} // namespace nord::shell
 
 namespace {
 

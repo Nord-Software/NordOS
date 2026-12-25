@@ -59,6 +59,6 @@ protected:
     virtual ~PointerGestureDelegate() = default;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_GESTURE_DELEGATE_H_

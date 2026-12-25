@@ -497,4 +497,4 @@ wm::Insets DecorationProvider::defaultExtents() const
     return m_theme->metrics().insets();
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

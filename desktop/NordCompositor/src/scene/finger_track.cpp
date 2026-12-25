@@ -103,4 +103,4 @@ double FingerTrack::predictionEnd() const
                                     : newest.timeMs + std::min(kResampleMaxPredictionMs, dt / 2);
 }
 
-} // namespace cutefish::scene::motion
+} // namespace nord::scene::motion

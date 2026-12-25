@@ -289,6 +289,6 @@ private:
     std::vector<TargetAdjustment> m_minimizeAdjustments;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_WINDOW_ANIMATION_H_

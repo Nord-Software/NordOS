@@ -81,4 +81,4 @@ void AcceleratorLaunchpadStateMachine::onPointerButton(bool pressed)
     }
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

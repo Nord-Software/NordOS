@@ -25,6 +25,6 @@ AccelerationPoints accelerationPoints(int dotsPerInch, double speed);
 // the default starred, "400 *800 1600@125"); libinput's 1000 when absent.
 int mouseDpi(const char *property);
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_ACCELERATION_H_

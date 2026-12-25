@@ -20,4 +20,4 @@ void setContinuousCorners(bool continuous)
     s_continuousCorners = continuous;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

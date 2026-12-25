@@ -16,7 +16,7 @@ using LogCategory = base::LogCategory;
 // Applies `rules` (base::logging::setRules syntax) to every category.
 void setLoggingRules(std::string_view rules);
 
-} // namespace cutefish::core
+} // namespace nord::core
 
 extern const nord::core::LogCategory cfWayland;
 extern const nord::core::LogCategory cfSession;

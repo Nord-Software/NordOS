@@ -63,6 +63,6 @@ private:
     bool m_updating = false;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_ACTIVATION_H_

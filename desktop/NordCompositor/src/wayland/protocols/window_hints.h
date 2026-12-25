@@ -18,6 +18,6 @@ wl_global *createWindowHintsGlobal(wl_display *display, wm::WindowManager *windo
 
 void sendInteractiveResize(wl_resource *surface, bool active);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif

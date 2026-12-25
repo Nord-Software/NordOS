@@ -22,6 +22,6 @@ struct TouchpadContact {
 bool isTwoFingerClick(const TouchpadContact &first, const TouchpadContact &second,
                       Timestamp pressTime, const base::SizeF &padSize);
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_TOUCHPAD_CLICK_H_

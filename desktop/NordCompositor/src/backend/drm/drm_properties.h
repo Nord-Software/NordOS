@@ -46,6 +46,6 @@ private:
     std::unordered_map<std::string, Property> m_properties;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_PROPERTIES_H_

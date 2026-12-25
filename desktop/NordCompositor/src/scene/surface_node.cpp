@@ -132,4 +132,4 @@ void SurfaceNode::paintOverChildrenBelow(render::Renderer &renderer, const base:
                                 renderer.suppressBackgroundBlur ? 0 : m_subsurfaceBlurId);
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

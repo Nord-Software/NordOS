@@ -67,6 +67,6 @@ private:
     ScrollData m_scroll;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_GESTURES_WM_GESTURE_HANDLER_H_

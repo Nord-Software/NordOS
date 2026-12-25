@@ -54,4 +54,4 @@ void DmaBufScanoutPolicy::apply(wm::Window* window, bool removed)
     m_manager->setScanoutCandidate(window->rootSurface(), candidate);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

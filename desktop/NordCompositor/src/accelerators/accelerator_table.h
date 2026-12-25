@@ -232,6 +232,6 @@ inline constexpr std::array kActionsBlockedInOverview = {
         AcceleratorAction::HideOtherApplications,
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_TABLE_H_

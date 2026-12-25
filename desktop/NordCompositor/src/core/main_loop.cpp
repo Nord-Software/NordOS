@@ -33,4 +33,4 @@ base::EventLoop *mainLoop()
     return s_instance ? &s_instance->loop() : nullptr;
 }
 
-} // namespace cutefish::core
+} // namespace nord::core

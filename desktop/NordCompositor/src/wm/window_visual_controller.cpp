@@ -150,4 +150,4 @@ void WindowVisualController::onWindowTransientParentChanged(Window *window, Wind
     refresh(window->transientParent());
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

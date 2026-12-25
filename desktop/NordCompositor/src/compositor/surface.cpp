@@ -1373,4 +1373,4 @@ void Surface::notifyMenuChanged()
     }
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

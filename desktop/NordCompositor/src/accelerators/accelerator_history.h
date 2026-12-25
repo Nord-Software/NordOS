@@ -37,6 +37,6 @@ private:
     std::set<uint32_t> m_currentlyPressedKeys;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_HISTORY_H_

@@ -178,4 +178,4 @@ TEST(PlaneAssignmentTest, NoRequestsAssignNoPlanes)
     EXPECT_TRUE(assignPlanes(typicalPlanes(), 0, {}).empty());
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

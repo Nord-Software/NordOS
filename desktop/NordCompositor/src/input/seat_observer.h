@@ -38,6 +38,6 @@ public:
     virtual void onCapabilitiesChanged() {}
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_SEAT_OBSERVER_H_

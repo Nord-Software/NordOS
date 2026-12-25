@@ -22,6 +22,6 @@ enum class ShadowElevation {
 
 const char *toString(ShadowElevation elevation);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_SHADOW_TYPES_H_

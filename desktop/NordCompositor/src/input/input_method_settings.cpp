@@ -344,4 +344,4 @@ bool InputMethodSettings::setInputMethod(const std::string &id)
     return true;
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

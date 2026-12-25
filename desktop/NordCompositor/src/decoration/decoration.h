@@ -127,6 +127,6 @@ private:
     Theme* m_theme = nullptr;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_DECORATION_H_

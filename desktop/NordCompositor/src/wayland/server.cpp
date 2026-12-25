@@ -220,4 +220,4 @@ void Server::onSocketActivated()
     flush();
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

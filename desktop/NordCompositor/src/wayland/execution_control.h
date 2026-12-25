@@ -68,4 +68,4 @@ private:
     std::map<int, std::unique_ptr<Peer>> m_peers;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

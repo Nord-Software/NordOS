@@ -69,4 +69,4 @@ bool validObjectPath(std::string_view path)
     });
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

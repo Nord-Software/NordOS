@@ -101,6 +101,6 @@ inline bool fuzzyEqual(const base::PointF &a, const base::PointF &b)
     return equal(a.x(), b.x()) && equal(a.y(), b.y());
 }
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_TYPES_H_

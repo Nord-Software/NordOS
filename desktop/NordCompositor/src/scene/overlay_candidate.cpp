@@ -242,4 +242,4 @@ OverlayPlan proposeOverlays(Node &root, const base::Size &outputSize, size_t max
     return plan;
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

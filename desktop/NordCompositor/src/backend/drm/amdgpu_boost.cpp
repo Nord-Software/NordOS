@@ -124,4 +124,4 @@ void AmdgpuBoost::run()
     }
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

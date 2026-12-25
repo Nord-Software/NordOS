@@ -196,4 +196,4 @@ void DataOffer::receive(const std::string &mime, int fd)
     source->send(mime, fd);
 }
 
-} // namespace cutefish::clipboard
+} // namespace nord::clipboard

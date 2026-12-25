@@ -54,4 +54,4 @@ private:
 
 wl_global *createXdgActivationGlobal(wl_display *display, WaylandXdgActivation *activation);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

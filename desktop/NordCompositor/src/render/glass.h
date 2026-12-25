@@ -95,6 +95,6 @@ inline bool operator!=(const GlassParams &a, const GlassParams &b)
     return !(a == b);
 }
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_GLASS_H_

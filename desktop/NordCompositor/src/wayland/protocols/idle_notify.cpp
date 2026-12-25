@@ -129,4 +129,4 @@ wl_global *createIdleNotifierGlobal(wl_display *display, IdleInhibition *inhibit
 {
     return wl_global_create(display, &ext_idle_notifier_v1_interface, 1, inhibition, bind);
 }
-} // namespace cutefish::wayland
+} // namespace nord::wayland

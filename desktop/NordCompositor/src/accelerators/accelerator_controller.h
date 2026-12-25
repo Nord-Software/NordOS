@@ -97,6 +97,6 @@ private:
     base::Subscription m_configurationUpdates;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_CONTROLLER_H_

@@ -62,4 +62,4 @@ private:
     std::unique_ptr<DBusExport> m_object;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input

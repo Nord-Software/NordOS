@@ -605,4 +605,4 @@ void InputManager::onKey(Timestamp timestamp, uint32_t physicalCode, bool presse
         m_seat->dispatchKey(timestamp, evdevCode, pressed);
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

@@ -74,6 +74,6 @@ private:
     AcceleratorMap<TargetInfo> m_accelerators;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_MANAGER_H_

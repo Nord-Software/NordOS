@@ -146,4 +146,4 @@ wl_global *createXdgDialogGlobal(wl_display *display)
                             &bindXdgWmDialog);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -375,4 +375,4 @@ std::unique_ptr<LinuxDmabufGlobal> LinuxDmabufGlobal::create(wl_display* display
         new LinuxDmabufGlobal(global, std::move(manager)));
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

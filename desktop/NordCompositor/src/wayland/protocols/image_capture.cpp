@@ -842,4 +842,4 @@ void ImageCaptureManager::discarded(uint64_t generation)
             frame->fail(EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -132,4 +132,4 @@ wl_global *createKeyboardShortcutsInhibitManagerGlobal(wl_display *display, Wayl
                             bind_keyboard_shortcuts_inhibit_manager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

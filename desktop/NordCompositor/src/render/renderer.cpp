@@ -43,4 +43,4 @@ const Renderer::TextureSet& Renderer::cachedTextureSet(const std::string& key,
     return m_textureCache.front().textures;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

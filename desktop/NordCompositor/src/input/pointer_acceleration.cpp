@@ -185,4 +185,4 @@ int mouseDpi(const char *property)
     return dpi > 0 ? dpi : kDefaultDpi;
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

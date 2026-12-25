@@ -191,4 +191,4 @@ wl_global *createStatusItemGlobal(wl_display *display, wm::StatusItems *items)
     return wl_global_create(display, &cutefish_status_item_manager_v1_interface, 1, items, bind);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

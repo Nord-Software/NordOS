@@ -74,4 +74,4 @@ void WindowModalityController::updateModality(Window *window, bool modalChanged)
         activation->activate(active);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

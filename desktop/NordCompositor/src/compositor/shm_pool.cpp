@@ -200,7 +200,7 @@ void ShmPool::handleSigbus(int, siginfo_t *info, void *)
     pool->m_faulted = 1;
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 namespace nord::compositor {
 
@@ -271,4 +271,4 @@ bool ShmPool::writeRows(size_t offset, size_t stride, size_t rows, size_t rowByt
     return true;
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

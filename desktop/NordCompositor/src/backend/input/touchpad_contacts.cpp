@@ -128,4 +128,4 @@ bool TouchpadContacts::clicked() const
     return testBit(keys.data(), BTN_LEFT);
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

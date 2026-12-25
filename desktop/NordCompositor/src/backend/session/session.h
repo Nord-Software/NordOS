@@ -38,6 +38,6 @@ public:
     base::Signal<bool> activeChanged;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_SESSION_SESSION_H_

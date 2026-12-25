@@ -80,6 +80,6 @@ base::Point clientToLogical(const base::Point& point, double scale);
 // Logical surface coordinates in a scaled client's units.
 base::PointF logicalToClient(const base::PointF& point, double scale);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SERVER_UTIL_H_

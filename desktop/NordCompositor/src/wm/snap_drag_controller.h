@@ -65,6 +65,6 @@ private:
     scene::SnapPreviewNode *m_preview = nullptr;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_SNAP_DRAG_CONTROLLER_H_

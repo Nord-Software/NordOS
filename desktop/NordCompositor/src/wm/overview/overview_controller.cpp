@@ -1217,4 +1217,4 @@ void OverviewController::onWindowDeskChanged(Window *)
         rebuild(true);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

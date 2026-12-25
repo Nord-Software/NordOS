@@ -130,6 +130,6 @@ private:
     bool m_hasLocation = false;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_POINTER_H_

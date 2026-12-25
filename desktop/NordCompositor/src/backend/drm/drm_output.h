@@ -41,7 +41,7 @@ namespace nord::render {
 class EglRenderer;
 class EglRenderTarget;
 class Renderer;
-} // namespace cutefish::render
+} // namespace nord::render
 
 namespace nord::backend {
 
@@ -404,6 +404,6 @@ private:
     base::WeakPtrFactory<DrmOutput> m_weakFactory {this};
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_OUTPUT_H_

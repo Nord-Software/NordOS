@@ -260,4 +260,4 @@ void PointerConstraints::onSurfaceDestroying(compositor::Surface *surface)
         activeChanged();
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

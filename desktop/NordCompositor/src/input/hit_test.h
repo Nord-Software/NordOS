@@ -14,7 +14,7 @@
 namespace nord::compositor {
 class Compositor;
 class Surface;
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 namespace nord::scene {
 class Node;
@@ -49,6 +49,6 @@ scene::Node *inputRootFor(compositor::Compositor *compositor, const SessionGate 
 // `location` is in output coordinates. Ignores input regions, so a grab can report points outside the surface.
 base::PointF locationInSurface(const compositor::Surface *surface, const base::PointF &location);
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_HIT_TEST_H_

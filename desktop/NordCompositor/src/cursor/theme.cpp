@@ -279,4 +279,4 @@ int defaultSize()
     return 24;
 }
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

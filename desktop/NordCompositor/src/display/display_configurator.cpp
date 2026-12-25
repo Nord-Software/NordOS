@@ -116,4 +116,4 @@ void DisplayConfigurator::run(const HardwareSnapshot &hardware, uint64_t revisio
             });
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

@@ -160,5 +160,5 @@ private:
     unsigned m_failures = 0;
     Stats m_stats;
 };
-} // namespace cutefish::render
+} // namespace nord::render
 #endif

@@ -315,4 +315,4 @@ void PanelTexture::releaseRenderResources()
     }
 }
 
-} // namespace cutefish::toolkit
+} // namespace nord::toolkit

@@ -128,4 +128,4 @@ void WmGestureHandler::onGestureEnd(input::Timestamp timestamp, bool)
         m_overview->endSwipe(milliseconds(timestamp));
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

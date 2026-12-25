@@ -18,6 +18,6 @@ std::string preferencesFile(std::string_view process);
 // Empty restores the user's.
 void setConfigHomeForTesting(std::string configHome);
 
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_CORE_PREFERENCES_H_

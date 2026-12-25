@@ -12,4 +12,4 @@ struct wl_global;
 namespace nord::wayland {
 struct WaylandSeat;
 wl_global *createPointerConstraintsGlobal(wl_display *display, WaylandSeat *seat);
-} // namespace cutefish::wayland
+} // namespace nord::wayland

@@ -72,6 +72,6 @@ public:
     virtual Insets defaultExtents() const = 0;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_FRAME_H_

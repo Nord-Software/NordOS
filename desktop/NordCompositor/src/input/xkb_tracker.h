@@ -94,6 +94,6 @@ private:
     std::string m_layoutName;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_XKB_TRACKER_H_

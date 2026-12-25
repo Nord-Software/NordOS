@@ -250,6 +250,6 @@ private:
     uint64_t m_framesAtRelease = 0;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render
 
 #endif // CUTEFISH_RENDER_EGL_RENDERER_H_

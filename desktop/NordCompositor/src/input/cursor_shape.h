@@ -45,4 +45,4 @@ enum class CursorShape {
     ZoomOut
 };
 
-} // namespace cutefish::input
+} // namespace nord::input

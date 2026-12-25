@@ -471,4 +471,4 @@ wl_global *createXdgOutputManagerGlobal(wl_display *display)
     return wl_global_create(display, &zxdg_output_manager_v1_interface, 3, nullptr, bindManager);
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

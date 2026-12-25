@@ -31,6 +31,6 @@ enum class StackingLayer {
 StackingLayer layerFor(WindowRole role, PanelBehavior behavior);
 StackingLayer layerFor(const Window *window);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_STACKING_H_

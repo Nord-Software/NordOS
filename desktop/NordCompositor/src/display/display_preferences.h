@@ -32,4 +32,4 @@ private:
     std::string m_path;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

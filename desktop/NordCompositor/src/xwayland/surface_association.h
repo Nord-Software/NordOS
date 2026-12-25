@@ -46,4 +46,4 @@ private:
     uint64_t m_lastWindowSerial = 0;
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

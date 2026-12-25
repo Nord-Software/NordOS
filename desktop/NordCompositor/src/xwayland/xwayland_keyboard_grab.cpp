@@ -118,4 +118,4 @@ void XwaylandKeyboardGrab::bind(wl_client* client, void* data, uint32_t version,
     wl_resource_set_implementation(resource, &managerImplementation, self->m_seat, nullptr);
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

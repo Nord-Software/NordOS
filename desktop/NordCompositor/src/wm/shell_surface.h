@@ -361,6 +361,6 @@ private:
     bool m_popupMapped = false;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_SHELL_SURFACE_H_

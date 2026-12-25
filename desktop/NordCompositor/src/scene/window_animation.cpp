@@ -576,4 +576,4 @@ void WindowAnimation::outline(render::Renderer &renderer, const WindowVisualStat
                        sample.opacity);
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

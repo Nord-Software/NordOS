@@ -309,4 +309,4 @@ void WindowCycleController::onWindowRemoved(Window *window)
         showView();
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

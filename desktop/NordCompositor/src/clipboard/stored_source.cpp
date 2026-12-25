@@ -97,4 +97,4 @@ void StoredSource::send(const std::string &mime, int fd)
     new Writer(*core::mainLoop(), fd, it->second);
 }
 
-} // namespace cutefish::clipboard
+} // namespace nord::clipboard

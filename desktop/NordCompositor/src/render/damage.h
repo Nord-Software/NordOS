@@ -185,4 +185,4 @@ private:
     std::deque<base::Rect> m_history;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

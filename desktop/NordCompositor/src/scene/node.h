@@ -224,6 +224,6 @@ private:
     float m_alpha = 1.0f;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_NODE_H_

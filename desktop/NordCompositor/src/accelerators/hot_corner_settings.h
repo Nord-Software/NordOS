@@ -78,4 +78,4 @@ private:
     std::unique_ptr<input::DBusExport> m_object;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

@@ -34,6 +34,6 @@ struct PlaneAssignment {
 std::vector<PlaneAssignment> assignPlanes(const std::vector<DrmPlane>& planes, int crtcIndex,
                                           const std::vector<PlaneRequest>& requests);
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_PLANE_ASSIGNMENT_H_

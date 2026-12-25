@@ -193,4 +193,4 @@ std::unique_ptr<wm::WindowShadow> ShadowProvider::createShadow(wm::Window *windo
     return std::make_unique<Shadow>(window, m_theme);
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

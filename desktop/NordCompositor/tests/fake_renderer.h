@@ -172,6 +172,6 @@ public:
     std::vector<render::ShadowLobe> lastShadowLobes;
 };
 
-} // namespace cutefish::testsupport
+} // namespace nord::testsupport
 
 #endif // CUTEFISH_TESTS_FAKE_RENDERER_H_

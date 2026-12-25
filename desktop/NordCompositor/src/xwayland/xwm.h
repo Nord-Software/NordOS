@@ -181,4 +181,4 @@ private:
     base::WeakPtrFactory<Xwm> m_weakFactory {this};
 };
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

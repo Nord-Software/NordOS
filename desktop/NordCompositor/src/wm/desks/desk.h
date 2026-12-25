@@ -65,6 +65,6 @@ private:
     bool m_active = false;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_DESKS_DESK_H_

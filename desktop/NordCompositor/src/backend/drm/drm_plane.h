@@ -38,6 +38,6 @@ struct DrmPlane {
     static std::vector<std::string> requiredProperties();
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_DRM_PLANE_H_

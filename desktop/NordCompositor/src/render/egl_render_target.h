@@ -65,4 +65,4 @@ private:
     PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC m_swapBuffersWithDamage = nullptr;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

@@ -150,4 +150,4 @@ void EglRenderTarget::invalidate()
     m_damageHistory.reset();
     m_damageValid = false;
 }
-} // namespace cutefish::render
+} // namespace nord::render

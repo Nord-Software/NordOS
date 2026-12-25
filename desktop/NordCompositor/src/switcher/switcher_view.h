@@ -24,7 +24,7 @@
 namespace nord::render {
 class Renderer;
 class Texture;
-} // namespace cutefish::render
+} // namespace nord::render
 
 namespace nord::toolkit {
 class PanelTexture;
@@ -37,7 +37,7 @@ class EmbeddedWindow;
 namespace nord::decoration {
 class ShadowNode;
 class Theme;
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 namespace nord::scene {
 class Node;
@@ -125,6 +125,6 @@ private:
     base::Subscription m_windowAdded;
 };
 
-} // namespace cutefish::switcher
+} // namespace nord::switcher
 
 #endif // CUTEFISH_SWITCHER_SWITCHER_VIEW_H_

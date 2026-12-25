@@ -52,4 +52,4 @@ private:
     uint64_t m_revision = 0;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

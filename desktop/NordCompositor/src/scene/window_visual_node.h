@@ -108,4 +108,4 @@ private:
     mutable bool m_dimFading = false;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene

@@ -23,4 +23,4 @@ private:
     std::set<std::string> m_ambiguous;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

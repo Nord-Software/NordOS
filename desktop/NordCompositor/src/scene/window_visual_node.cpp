@@ -136,4 +136,4 @@ void WindowVisualNode::render(render::Renderer &renderer) const
     }
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

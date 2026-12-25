@@ -155,4 +155,4 @@ void WallpaperNode::renderMapped(render::Renderer &renderer, const base::RectF &
     paintInto(renderer, target, true);
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

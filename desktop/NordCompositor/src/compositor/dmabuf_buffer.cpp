@@ -69,4 +69,4 @@ std::vector<render::SyncFence> DmaBufBuffer::implicitFences() const
     return fences;
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

@@ -57,4 +57,4 @@ void DockPreferences::reload()
     m_manager.setDockTransitionsAbovePanels(m_settings.boolValue("Dock/MinimizedArea", true));
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

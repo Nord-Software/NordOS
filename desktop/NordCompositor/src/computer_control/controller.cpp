@@ -598,4 +598,4 @@ void Control::stroke(const input::KeyStroke &stroke)
         send(*it, false);
 }
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control

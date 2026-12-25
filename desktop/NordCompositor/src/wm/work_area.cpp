@@ -82,4 +82,4 @@ base::Rect ExclusiveZones::apply(const base::Rect& outputBounds, const std::stri
     return area;
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

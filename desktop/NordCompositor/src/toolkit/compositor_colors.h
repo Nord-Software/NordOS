@@ -40,6 +40,6 @@ void addCompositorColors(ui::ColorMixer &mixer, const ui::Theme &theme);
 // Added before main by every program that names one of the colours.
 [[maybe_unused]] inline const bool compositorColorsAdded = (ui::ColorProvider::addMixer(addCompositorColors), true);
 
-} // namespace cutefish::toolkit
+} // namespace nord::toolkit
 
 #endif // CUTEFISH_TOOLKIT_COMPOSITOR_COLORS_H_

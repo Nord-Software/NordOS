@@ -111,6 +111,6 @@ public:
     base::Signal<int32_t> activationRequested;
 };
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 #endif // CUTEFISH_COMPOSITOR_MENU_MODEL_H_

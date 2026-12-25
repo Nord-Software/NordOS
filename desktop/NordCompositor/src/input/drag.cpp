@@ -782,4 +782,4 @@ void DragController::onSurfaceCommit(compositor::Surface *surface)
         leave();
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

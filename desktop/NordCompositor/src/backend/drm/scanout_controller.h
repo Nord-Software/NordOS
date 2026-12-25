@@ -138,6 +138,6 @@ private:
     uint64_t m_importFailures = 0;
 };
 
-} // namespace cutefish::backend
+} // namespace nord::backend
 
 #endif // CUTEFISH_BACKEND_DRM_SCANOUT_CONTROLLER_H_

@@ -249,4 +249,4 @@ void Compositor::scheduleRepaint(bool decoration)
     repaintNeeded(decoration);
 }
 
-} // namespace cutefish::compositor
+} // namespace nord::compositor

@@ -382,6 +382,6 @@ private:
     std::vector<WindowObserver *> m_observers;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_H_

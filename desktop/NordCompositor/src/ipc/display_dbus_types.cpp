@@ -106,4 +106,4 @@ std::vector<Placement> toWire(const std::vector<display::DisplayPlacement>& plac
     return result;
 }
 
-} // namespace cutefish::display::ipc
+} // namespace nord::display::ipc

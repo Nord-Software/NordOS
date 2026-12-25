@@ -22,4 +22,4 @@ private:
     void *m_dupNativeFence = nullptr;
     void *m_waitSyncServer = nullptr;
 };
-} // namespace cutefish::render
+} // namespace nord::render

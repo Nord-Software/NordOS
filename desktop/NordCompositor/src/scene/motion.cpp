@@ -209,4 +209,4 @@ Spring settlingSpring(double time, double from, double target, double velocity, 
     return spring;
 }
 
-} // namespace cutefish::scene::motion
+} // namespace nord::scene::motion

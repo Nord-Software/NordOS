@@ -273,4 +273,4 @@ bool SessionController::allowsActivation() const
     return !isBlocked();
 }
 
-} // namespace cutefish::session
+} // namespace nord::session

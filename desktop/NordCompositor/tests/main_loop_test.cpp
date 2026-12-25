@@ -88,4 +88,4 @@ TEST(MainLoopTest, RunForReturnsAfterItsTime)
 }
 
 } // namespace
-} // namespace cutefish
+} // namespace nord

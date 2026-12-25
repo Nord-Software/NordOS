@@ -47,4 +47,4 @@ private:
     DisplayRotation m_rotation = DisplayRotation::Normal;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

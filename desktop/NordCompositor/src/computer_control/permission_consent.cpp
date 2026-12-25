@@ -156,4 +156,4 @@ void PermissionConsent::prompt(const std::shared_ptr<Request> &request, const st
             owner);
 }
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control

@@ -13,13 +13,13 @@
 namespace nord::session {
 class ScreenSaverService;
 class SessionController;
-} // namespace cutefish::session
+} // namespace nord::session
 
 namespace nord::wm {
 class Window;
 class WindowCycleController;
 class WindowManager;
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 namespace nord::accelerators {
 
@@ -90,6 +90,6 @@ void keyboardBrightnessDown(const CommandContext &context);
 void keyboardBrightnessUp(const CommandContext &context);
 
 } // namespace commands
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_COMMANDS_H_

@@ -736,4 +736,4 @@ void Seat::onKey(Timestamp timestamp, uint32_t evdevCode, bool pressed)
         dispatchKey(timestamp, evdevCode, pressed);
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

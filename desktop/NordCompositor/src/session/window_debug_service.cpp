@@ -293,4 +293,4 @@ bool WindowDebugService::Key(uint32_t code, bool pressed)
     return true;
 }
 
-} // namespace cutefish::session
+} // namespace nord::session

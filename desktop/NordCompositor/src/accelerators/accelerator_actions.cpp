@@ -98,4 +98,4 @@ std::optional<AcceleratorAction> acceleratorActionFromName(std::string_view name
     return std::nullopt;
 }
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators

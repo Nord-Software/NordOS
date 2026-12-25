@@ -298,7 +298,7 @@ TEST_F(OverlayCandidateTest, DisjointBackgroundBlurDoesNotBlockUnrelatedOverlay)
     EXPECT_TRUE(propose().overlays.empty());
 }
 
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 TEST_F(OverlayCandidateTest, CroppingAndRotationFallBackAndResetRestoresPromotion)
@@ -375,7 +375,7 @@ TEST_F(OverlayCandidateTest, WindowVisualEffectsBlockOnlyTheirSubtreeAndRestoreE
     EXPECT_EQ(propose().primary.node, surface);
 }
 
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 TEST_F(OverlayCandidateTest, AnimationBelowFullscreenMustAdvanceThroughComposition)
@@ -401,7 +401,7 @@ TEST_F(OverlayCandidateTest, ATranslucentWindowIsComposited)
     animation->setOpacity(1);
     EXPECT_EQ(propose().primary.node, surface);
 }
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 TEST_F(OverlayCandidateTest, AMinimizeOfAHiddenWindowStillNeedsComposition)
@@ -419,7 +419,7 @@ TEST_F(OverlayCandidateTest, AMinimizeOfAHiddenWindowStillNeedsComposition)
     animation->finish();
     EXPECT_TRUE(propose().hasDirectScanout());
 }
-} // namespace cutefish
+} // namespace nord
 
 namespace nord {
 TEST_F(OverlayCandidateTest, InvertedDmaBufRequiresComposition)
@@ -435,4 +435,4 @@ TEST_F(OverlayCandidateTest, OpacityAboveOneCannotBeReproducedByScanout)
     surface->setAlpha(1.5f);
     EXPECT_TRUE(propose().isEmpty());
 }
-} // namespace cutefish
+} // namespace nord

@@ -60,4 +60,4 @@ bool HardwareSnapshot::isValid() const
     return true;
 }
 
-} // namespace cutefish::display
+} // namespace nord::display

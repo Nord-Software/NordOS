@@ -42,4 +42,4 @@ private:
     PowerHandler m_power;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

@@ -201,4 +201,4 @@ bool GlTextureUploader::update(Texture *texture, const uint8_t *pixels, int stri
     return true;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

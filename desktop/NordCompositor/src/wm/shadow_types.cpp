@@ -29,4 +29,4 @@ const char *toString(ShadowElevation elevation)
     return "";
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

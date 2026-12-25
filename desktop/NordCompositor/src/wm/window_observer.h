@@ -51,6 +51,6 @@ public:
     virtual void onWindowDestroying(Window* window) { }
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_OBSERVER_H_

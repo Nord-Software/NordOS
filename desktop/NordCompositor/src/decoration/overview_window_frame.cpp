@@ -90,4 +90,4 @@ scene::OverviewWindowFrame overviewWindowFrame(const Theme *theme)
     return frame;
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

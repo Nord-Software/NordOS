@@ -66,6 +66,6 @@ private:
     base::WeakPtrFactory<QuitAll> m_weakFactory {this};
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_QUIT_ALL_H_

@@ -264,4 +264,4 @@ void DeskRemovalAnimation::onDeskSwitchAnimationFinishedInternal()
     m_controller->removeDeskInternal(removed, /*deskSwitched=*/true);
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

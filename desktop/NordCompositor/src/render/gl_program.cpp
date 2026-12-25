@@ -144,4 +144,4 @@ std::string clippedFragment(const char *body, const char *extensions)
             + shaders::clipped_main;
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

@@ -148,6 +148,6 @@ private:
 };
 
 } // namespace wayland
-} // namespace cutefish
+} // namespace nord
 
 #endif // CUTEFISH_WAYLAND_PROTOCOL_GLOBALS_H_

@@ -1040,4 +1040,4 @@ void OverviewDeskBarNode::releaseRenderResources()
     Node::releaseRenderResources();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

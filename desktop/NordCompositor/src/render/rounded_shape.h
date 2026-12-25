@@ -77,4 +77,4 @@ struct RoundedShape {
     friend bool operator==(const RoundedShape &, const RoundedShape &) = default;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

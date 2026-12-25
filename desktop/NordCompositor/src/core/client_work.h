@@ -23,6 +23,6 @@ private:
     static inline int s_depth = 0;
 };
 
-} // namespace cutefish::core
+} // namespace nord::core
 
 #endif // CUTEFISH_CORE_CLIENT_WORK_H_

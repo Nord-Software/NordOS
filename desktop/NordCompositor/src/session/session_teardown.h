@@ -59,6 +59,6 @@ private:
     std::function<void()> m_captureAbort;
 };
 
-} // namespace cutefish::session
+} // namespace nord::session
 
 #endif // CUTEFISH_SESSION_SESSION_TEARDOWN_H_

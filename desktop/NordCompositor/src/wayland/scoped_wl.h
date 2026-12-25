@@ -32,6 +32,6 @@ struct WlDisplayDeleter {
 
 using ScopedWlDisplay = std::unique_ptr<wl_display, WlDisplayDeleter>;
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_SCOPED_WL_H_

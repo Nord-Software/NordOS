@@ -794,4 +794,4 @@ bool SelectionBridge::event(xcb_generic_event_t *generic)
     return false;
 }
 
-} // namespace cutefish::xwayland
+} // namespace nord::xwayland

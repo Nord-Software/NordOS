@@ -14,4 +14,4 @@ namespace nord::display {
 // Snapped to the steps Settings offers.
 compositor::OutputScale recommendedScale(const DisplaySnapshot &display);
 
-} // namespace cutefish::display
+} // namespace nord::display

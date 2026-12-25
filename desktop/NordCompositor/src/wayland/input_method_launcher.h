@@ -18,7 +18,7 @@
 namespace nord::base {
 class EventLoop;
 class Process;
-} // namespace cutefish::base
+} // namespace nord::base
 
 namespace nord::wayland {
 
@@ -78,4 +78,4 @@ private:
     int m_failures = 0;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

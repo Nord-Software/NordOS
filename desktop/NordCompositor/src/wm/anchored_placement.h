@@ -14,6 +14,6 @@ namespace nord::wm {
 base::Rect placeAtAnchor(const base::Size &size, const compositor::PlacementAnchor &anchor,
                          const base::Rect &workArea);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_ANCHORED_PLACEMENT_H_

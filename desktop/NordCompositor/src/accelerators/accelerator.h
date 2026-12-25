@@ -125,7 +125,7 @@ uint32_t positionalUsKeysym(uint32_t evdevCode, uint32_t layoutKeysym);
 bool isModifierKeysym(uint32_t keysym);
 bool isFunctionKeysym(uint32_t keysym);
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 namespace std {
 template<>

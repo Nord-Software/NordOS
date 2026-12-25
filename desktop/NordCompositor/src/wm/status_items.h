@@ -20,7 +20,7 @@
 namespace nord::compositor {
 class SubSurface;
 class Surface;
-} // namespace cutefish::compositor
+} // namespace nord::compositor
 
 namespace nord::wm {
 
@@ -158,6 +158,6 @@ private:
     base::Subscription m_popupGrabsChanged;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_STATUS_ITEMS_H_

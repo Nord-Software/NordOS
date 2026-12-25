@@ -29,6 +29,6 @@ private:
     static bool wouldCreateCycle(const Window *child, const Window *parent);
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_TRANSIENT_MANAGER_H_

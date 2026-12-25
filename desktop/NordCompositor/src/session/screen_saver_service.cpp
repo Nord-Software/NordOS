@@ -183,4 +183,4 @@ void ScreenSaverService::onSessionStateChanged(SessionState state)
             request.reply();
     }
 }
-} // namespace cutefish::session
+} // namespace nord::session

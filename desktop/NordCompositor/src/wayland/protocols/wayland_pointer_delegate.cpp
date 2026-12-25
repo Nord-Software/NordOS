@@ -206,4 +206,4 @@ void WaylandPointerDelegate::onPointerFrame()
     wl_client_flush(client());
 }
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

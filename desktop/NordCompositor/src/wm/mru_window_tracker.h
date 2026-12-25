@@ -50,6 +50,6 @@ private:
     WindowList m_mruWindows;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_MRU_WINDOW_TRACKER_H_

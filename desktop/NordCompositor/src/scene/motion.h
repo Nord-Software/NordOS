@@ -88,6 +88,6 @@ private:
 
 Spring settlingSpring(double time, double from, double target, double velocity, double response);
 
-} // namespace cutefish::scene::motion
+} // namespace nord::scene::motion
 
 #endif // CUTEFISH_SCENE_MOTION_H_

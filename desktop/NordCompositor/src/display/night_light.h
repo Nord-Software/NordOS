@@ -55,4 +55,4 @@ private:
     std::chrono::milliseconds m_duration {0};
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

@@ -15,6 +15,6 @@ namespace nord::wayland {
 
 wl_global *createStatusItemGlobal(wl_display *display, wm::StatusItems *items);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif

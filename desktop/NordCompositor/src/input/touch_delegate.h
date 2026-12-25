@@ -48,6 +48,6 @@ protected:
     virtual ~TouchDelegate() = default;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_TOUCH_DELEGATE_H_

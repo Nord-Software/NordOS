@@ -11,4 +11,4 @@ namespace nord::wayland {
 
 wl_global* createCursorShapeGlobal(wl_display* display);
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland

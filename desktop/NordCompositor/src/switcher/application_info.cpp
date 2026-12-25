@@ -187,4 +187,4 @@ const std::unordered_map<std::string, std::string> &ApplicationInfoCache::wmClas
     return *m_wmClasses;
 }
 
-} // namespace cutefish::switcher
+} // namespace nord::switcher

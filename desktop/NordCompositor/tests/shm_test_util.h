@@ -34,6 +34,6 @@ inline std::shared_ptr<compositor::ShmPool> makePool(size_t size)
     return fd < 0 ? nullptr : compositor::ShmPool::create(fd, static_cast<int32_t>(size));
 }
 
-} // namespace cutefish::testsupport
+} // namespace nord::testsupport
 
 #endif // CUTEFISH_TESTS_SHM_TEST_UTIL_H_

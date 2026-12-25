@@ -21,4 +21,4 @@ size_t FakeDrmDevice::countCommits(bool testOnly) const
     return count;
 }
 
-} // namespace cutefish::testing
+} // namespace nord::testing

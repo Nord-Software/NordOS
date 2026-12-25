@@ -35,4 +35,4 @@ private:
     base::FileWatch m_watch;
 };
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

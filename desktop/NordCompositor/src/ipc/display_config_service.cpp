@@ -297,4 +297,4 @@ std::string DisplayConfigService::reject(DisplayErrorCode code, const std::strin
     return token;
 }
 
-} // namespace cutefish::display::ipc
+} // namespace nord::display::ipc

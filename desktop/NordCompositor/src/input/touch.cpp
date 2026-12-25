@@ -99,4 +99,4 @@ void Touch::cancelAllTouches()
     m_surfaceCounts.clear();
 }
 
-} // namespace cutefish::input
+} // namespace nord::input

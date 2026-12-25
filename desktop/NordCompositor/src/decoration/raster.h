@@ -48,6 +48,6 @@ void fillRoundedRect(Image& image, const base::RectF& rect, double radius, const
 void fillContinuousRoundedRect(Image& image, const base::RectF& rect, double radius,
                                const render::Color& color, const Corners& corners = Corners::all());
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration
 
 #endif // CUTEFISH_DECORATION_RASTER_H_

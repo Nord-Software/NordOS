@@ -1395,4 +1395,4 @@ void DrmOutput::moveCursor(const base::PointF &position)
         m_cursor->move(position.toPoint());
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

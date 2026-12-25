@@ -48,4 +48,4 @@ private:
     std::vector<int> m_activeTargets;
 };
 
-} // namespace cutefish::cursor
+} // namespace nord::cursor

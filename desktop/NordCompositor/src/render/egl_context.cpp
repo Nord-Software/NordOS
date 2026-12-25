@@ -230,4 +230,4 @@ ScopedEglCurrent::~ScopedEglCurrent()
         eglMakeCurrent(m_owner.display(), EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 }
 
-} // namespace cutefish::render
+} // namespace nord::render

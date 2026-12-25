@@ -49,4 +49,4 @@ public:
     base::Signal<uint64_t> hardwareInvalidated;
 };
 
-} // namespace cutefish::display
+} // namespace nord::display

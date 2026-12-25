@@ -43,4 +43,4 @@ std::string fragmentPrecisionDefines();
 
 std::string clippedFragment(const char *body, const char *extensions = "");
 
-} // namespace cutefish::render
+} // namespace nord::render

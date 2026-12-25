@@ -27,4 +27,4 @@ bool CaptionButton::setPressed(bool pressed)
     return true;
 }
 
-} // namespace cutefish::decoration
+} // namespace nord::decoration

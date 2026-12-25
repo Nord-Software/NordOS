@@ -9,7 +9,7 @@
 
 namespace nord::base {
 class EventLoop;
-} // namespace cutefish::base
+} // namespace nord::base
 
 namespace nord::core {
 
@@ -34,6 +34,6 @@ private:
 // Null when no MainLoop exists.
 base::EventLoop *mainLoop();
 
-} // namespace cutefish::core
+} // namespace nord::core
 
 #endif // CUTEFISH_CORE_MAIN_LOOP_H_

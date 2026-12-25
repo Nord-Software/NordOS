@@ -43,6 +43,6 @@ private:
     std::function<bool()> m_anyKeysPressed;
 };
 
-} // namespace cutefish::accelerators
+} // namespace nord::accelerators
 
 #endif // CUTEFISH_ACCELERATORS_ACCELERATOR_LAUNCHPAD_STATE_MACHINE_H_

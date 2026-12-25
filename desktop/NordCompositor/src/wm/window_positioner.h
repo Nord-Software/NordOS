@@ -24,6 +24,6 @@ base::Rect boundsForNewWindow(const Window *window, base::Rect bounds);
 
 } // namespace window_positioner
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_POSITIONER_H_

@@ -327,4 +327,4 @@ void DemoController::buildScript()
     });
 }
 
-} // namespace cutefish::wm
+} // namespace nord::wm

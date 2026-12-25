@@ -42,6 +42,6 @@ public:
     virtual std::unique_ptr<WindowShadow> createShadow(Window* window) = 0;
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_WINDOW_SHADOW_H_

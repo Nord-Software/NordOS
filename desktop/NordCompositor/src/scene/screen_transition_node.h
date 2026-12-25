@@ -92,6 +92,6 @@ private:
     mutable int64_t m_animationStarted = -1;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_SCREEN_TRANSITION_NODE_H_

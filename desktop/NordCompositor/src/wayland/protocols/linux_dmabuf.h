@@ -53,6 +53,6 @@ private:
     std::unique_ptr<DmaBufFeedbackManager> m_feedbackManager;
 };
 
-} // namespace cutefish::wayland
+} // namespace nord::wayland
 
 #endif // CUTEFISH_WAYLAND_PROTOCOLS_LINUX_DMABUF_H_

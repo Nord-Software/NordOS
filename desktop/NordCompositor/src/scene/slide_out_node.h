@@ -48,6 +48,6 @@ private:
     mutable std::vector<Slide> m_slides;
 };
 
-} // namespace cutefish::scene
+} // namespace nord::scene
 
 #endif // CUTEFISH_SCENE_SLIDE_OUT_NODE_H_

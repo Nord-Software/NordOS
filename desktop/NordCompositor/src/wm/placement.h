@@ -34,6 +34,6 @@ public:
                          const base::Rect &workArea);
 };
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_PLACEMENT_H_

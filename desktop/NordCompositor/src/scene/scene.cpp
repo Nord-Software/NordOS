@@ -84,4 +84,4 @@ void Scene::render(render::Renderer &renderer) const
         m_root->collectRetired();
 }
 
-} // namespace cutefish::scene
+} // namespace nord::scene

@@ -54,4 +54,4 @@ private:
     bool m_registered = false;
     bool m_active;
 };
-} // namespace cutefish::session
+} // namespace nord::session

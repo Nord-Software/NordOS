@@ -115,4 +115,4 @@ private:
     std::vector<unsigned int> m_framebuffers;
 };
 
-} // namespace cutefish::render
+} // namespace nord::render

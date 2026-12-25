@@ -28,4 +28,4 @@ void IdleInhibition::setIgnored(bool ignored)
     if (inhibited() != wasInhibited)
         inhibitedChanged();
 }
-} // namespace cutefish::wayland
+} // namespace nord::wayland

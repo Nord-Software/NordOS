@@ -40,4 +40,4 @@ std::optional<GpuBoostPolicy::Time> GpuBoostPolicy::releaseTime() const
     return m_holdUntil;
 }
 
-} // namespace cutefish::backend
+} // namespace nord::backend

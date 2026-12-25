@@ -16,6 +16,6 @@ namespace nord::wm::overview {
 std::vector<base::RectF> spreadLayout(const std::vector<base::Rect> &windows, const base::Rect &area, int gap,
                                  double deviceScale);
 
-} // namespace cutefish::wm::overview
+} // namespace nord::wm::overview
 
 #endif // CUTEFISH_WM_OVERVIEW_OVERVIEW_LAYOUT_H_

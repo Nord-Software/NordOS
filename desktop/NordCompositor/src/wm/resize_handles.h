@@ -30,6 +30,6 @@ ResizeEdge resizeEdgeFor(const render::RoundedShape& shape, const base::Rect& fr
 ResizeEdge serverResizeEdgeAt(const Window& window, const decoration::WindowVisualStyle& style,
                               const base::PointF& location, bool touch);
 
-} // namespace cutefish::wm
+} // namespace nord::wm
 
 #endif // CUTEFISH_WM_RESIZE_HANDLES_H_

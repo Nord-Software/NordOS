@@ -182,4 +182,4 @@ void RememberedApps::save()
         m_object->emitSignal("changed");
 }
 
-} // namespace cutefish::computer_control
+} // namespace nord::computer_control

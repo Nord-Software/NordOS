@@ -1411,4 +1411,4 @@ void CompositorShell::onKeyboardLayoutUpdated()
     }
 }
 
-} // namespace cutefish::core
+} // namespace nord::core

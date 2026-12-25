@@ -113,6 +113,6 @@ private:
     bool m_secondaryClick = false;
 };
 
-} // namespace cutefish::input
+} // namespace nord::input
 
 #endif // CUTEFISH_INPUT_KEY_TRANSLATOR_H_
