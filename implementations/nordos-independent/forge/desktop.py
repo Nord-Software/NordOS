@@ -176,6 +176,7 @@ def smoke(directory, log):
     markers = [
         *markers,
         b"PASS: NordShell private namespace and privilege restrictions verified",
+        b"PASS: Authenticated NordShell User API connected",
         b"PASS: Protected NordShell executable mapped read-only",
         b"PASS: Protected Shell source inaccessible to desktop identity",
     ]
