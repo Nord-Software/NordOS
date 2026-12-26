@@ -3,6 +3,7 @@
 #include "base/json.h"
 
 #include <cstdint>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -75,6 +76,35 @@ public:
             {"version", 1},
             {"operation", "preferences.dock.write"},
             {"pins", std::move(entries)}
+        }));
+    }
+
+    static std::string readAudioOutput(int64_t id)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "audio.output.read"}
+        }));
+    }
+
+    static std::string setAudioVolume(int64_t id, double volume)
+    {
+        if (!std::isfinite(volume) || volume < 0. || volume > 1.)
+            throw std::invalid_argument("Invalid output volume");
+
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "audio.output.volume.set"},
+            {"volume", volume}
+        }));
+    }
+
+    static std::string setAudioMuted(int64_t id, bool muted)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "audio.output.mute.set"},
+            {"muted", muted}
         }));
     }
 

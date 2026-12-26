@@ -93,6 +93,34 @@ int main()
         require(rejected);
     }
 
+    auto volume = Value::parse(
+        SystemRequest::setAudioVolume(8, 0.65));
+
+    require(volume.has_value());
+    require((*volume)["request"]["operation"].toString()
+        == "audio.output.volume.set");
+    require((*volume)["request"]["volume"].toDouble() == 0.65);
+
+    auto mute = Value::parse(
+        SystemRequest::setAudioMuted(9, true));
+
+    require(mute.has_value());
+    require((*mute)["request"]["muted"].toBool());
+
+    auto audio = SystemResponse::decode(
+        R"({"version":1,"id":8,"ok":true,"result":{"volume":0.65,"muted":true}})");
+
+    require(audio.has_value());
+    auto state = audio->audioOutputState();
+    require(state.has_value());
+    require(state->volume == 0.65 && state->muted);
+
+    auto malformed = SystemResponse::decode(
+        R"({"version":1,"id":8,"ok":true,"result":{"volume":true,"muted":false}})");
+
+    require(malformed.has_value());
+    require(!malformed->audioOutputState().has_value());
+
     auto success = SystemResponse::decode(
         R"({"version":1,"id":1,"ok":true,"result":[]})");
 

@@ -375,7 +375,7 @@ int main(int argc, char** argv)
             }));
 
         settingsWindow.setContentView(
-            std::make_unique<nord::shell::SystemSettingsPill>());
+            std::make_unique<nord::shell::SystemSettingsPill>(systemClient.get()));
 
         settingsWindow.resize({240.0, 56.0});
         settingsWindow.show();

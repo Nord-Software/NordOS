@@ -24,6 +24,9 @@ public:
     using Completion =
         std::function<void(std::optional<SystemResponse>)>;
 
+    using AudioCompletion =
+        std::function<void(std::optional<AudioOutputState>)>;
+
     SystemClient(int fd, base::EventLoop& loop)
         : m_transport(fd), m_loop(loop)
     {
@@ -45,6 +48,7 @@ public:
         stopDiscoveryTimer();
         stopPreferenceTimer();
         stopDocumentTimer();
+        stopAudioTimer();
 
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -184,7 +188,91 @@ public:
             std::move(completion));
     }
 
+    bool readAudioOutput(AudioCompletion completion)
+    {
+        if (!canSubmit() || m_audioId || !completion)
+            return false;
+
+        const auto id = m_nextId++;
+        return submitAudio(
+            id, SystemRequest::readAudioOutput(id), std::move(completion));
+    }
+
+    bool setAudioVolume(double volume, AudioCompletion completion)
+    {
+        if (!canSubmit() || m_audioId || !completion
+            || !std::isfinite(volume) || volume < 0. || volume > 1.)
+            return false;
+
+        const auto id = m_nextId++;
+        return submitAudio(
+            id, SystemRequest::setAudioVolume(id, volume),
+            std::move(completion));
+    }
+
+    bool setAudioMuted(bool muted, AudioCompletion completion)
+    {
+        if (!canSubmit() || m_audioId || !completion)
+            return false;
+
+        const auto id = m_nextId++;
+        return submitAudio(
+            id, SystemRequest::setAudioMuted(id, muted),
+            std::move(completion));
+    }
+
 private:
+    bool submitAudio(
+        int64_t id, std::string packet, AudioCompletion completion)
+    {
+        m_audioTimer = m_loop.startTimer(
+            std::chrono::seconds(16), false,
+            [this, id]() {
+                m_audioTimer = 0;
+                auto pending = m_pending.find(id);
+
+                if (pending == m_pending.end())
+                    return;
+
+                auto callback = std::move(pending->second);
+                pending->second = [](std::optional<SystemResponse>) {};
+
+                // Audio failure must not disconnect the Shell.
+                m_loop.post(
+                    [lifetime = std::weak_ptr<int>(m_lifetime),
+                     callback = std::move(callback)]() mutable {
+                        if (!lifetime.expired())
+                            callback(std::nullopt);
+                    });
+            });
+
+        if (!m_audioTimer)
+            return false;
+
+        m_audioId = id;
+
+        if (!submit(id, std::move(packet),
+                [completion = std::move(completion)](
+                    std::optional<SystemResponse> response) {
+                    completion(response
+                        ? response->audioOutputState()
+                        : std::nullopt);
+                })) {
+            stopAudioTimer();
+            return false;
+        }
+
+        return true;
+    }
+
+    void stopAudioTimer()
+    {
+        if (m_audioTimer)
+            m_loop.stopTimer(std::exchange(m_audioTimer, 0));
+
+        m_audioId = 0;
+    }
+
     bool submitPreference(
         int64_t id,
         std::string packet,
@@ -227,7 +315,7 @@ private:
     {
         return connected()
             && m_nextId <= 2147483647
-            && m_pending.size() < 34;
+            && m_pending.size() < 36;
     }
 
     bool submit(
@@ -312,6 +400,9 @@ private:
             if (response->id == m_documentId)
                 stopDocumentTimer();
 
+            if (response->id == m_audioId)
+                stopAudioTimer();
+
             auto completion = std::move(pending->second);
             m_pending.erase(pending);
 
@@ -349,6 +440,7 @@ private:
         stopDiscoveryTimer();
         stopPreferenceTimer();
         stopDocumentTimer();
+        stopAudioTimer();
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
 
@@ -377,6 +469,8 @@ private:
     int m_documentTimer = 0;
     int64_t m_documentId = 0;
     bool m_documentsActive = false;
+    int m_audioTimer = 0;
+    int64_t m_audioId = 0;
     int64_t m_nextId = 1;
 
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

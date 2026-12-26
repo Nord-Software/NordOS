@@ -321,6 +321,41 @@ int main()
         require(!called, "Suppress callback after destruction");
     }
 
+    // Audio operates independently of application execution.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+
+        bool completed = false;
+        bool launched = false;
+
+        require(client.launch("nord-write", [&](auto response) {
+            launched = response.has_value() && response->ok;
+        }), "Submit application launch");
+
+        require(client.readAudioOutput([&](auto state) {
+            require(state.has_value(), "Audio state received");
+            require(state->volume == 0.65 && !state->muted,
+                "Correct audio state");
+            completed = true;
+        }), "Submit audio request");
+
+        channel.respond(
+            R"({"version":1,"id":2,"ok":true,"result":{"volume":0.65,"muted":false}})");
+
+        loop.dispatch();
+
+        require(completed && !launched, "Independent audio execution");
+        require(client.connected(), "Audio preserves connection");
+
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":0})");
+
+        loop.dispatch();
+        require(launched, "Application launch preserved");
+    }
+
     // Discovery deadlines must invalidate an unresponsive channel.
     {
         EventLoop loop;

@@ -10,12 +10,35 @@
 
 namespace nord::shell {
 
+struct AudioOutputState final
+{
+    double volume;
+    bool muted;
+};
+
 struct SystemResponse final
 {
     int64_t id;
     bool ok;
     base::json::Value result;
     std::string error;
+
+    std::optional<AudioOutputState> audioOutputState() const
+    {
+        if (!ok || !result.isObject() || result.size() != 2
+            || !result["volume"].isNumber()
+            || !result["muted"].isBool())
+            return std::nullopt;
+
+        const double volume = result["volume"].toDouble();
+
+        if (!std::isfinite(volume) || volume < 0.)
+            return std::nullopt;
+
+        return AudioOutputState{
+            volume, result["muted"].toBool()
+        };
+    }
 
     static std::optional<SystemResponse> decode(
         std::string_view packet)
