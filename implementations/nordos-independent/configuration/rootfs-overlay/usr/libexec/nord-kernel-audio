@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -I
+
+import sys
+
+sys.path.insert(
+    0, "/ApplicationSpace/NordOS/System/Libraries/kernel-api"
+)
+
+from nord_kernel_api.audio_service import main
+
+sys.exit(main())
