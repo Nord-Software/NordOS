@@ -7,6 +7,13 @@ A component identifier alone does not establish authority.
 from types import MappingProxyType
 
 
+AUDIO_OPERATIONS = frozenset({
+    "audio.output.read",
+    "audio.output.volume.set",
+    "audio.output.mute.set",
+})
+
+
 SYSTEM_CAPABILITIES = MappingProxyType({
     "nord-shell": frozenset({
         "applications.discover",
@@ -14,6 +21,7 @@ SYSTEM_CAPABILITIES = MappingProxyType({
         "applications.launch",
         "preferences.dock.read",
         "preferences.dock.write",
+        *AUDIO_OPERATIONS,
     }),
 })
 
