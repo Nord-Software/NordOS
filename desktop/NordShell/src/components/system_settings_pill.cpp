@@ -144,7 +144,7 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
     m_volumeLabel = panel->amount;
 
     m_knob->onMoved = [this](double value) {
-        if (!m_audioState)
+        if (!m_audioState || !m_knob->isEnabled())
             return;
 
         m_pendingVolume = value;
@@ -157,6 +157,9 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
             return;
 
         m_pendingMute = muted;
+        m_knob->setEnabled(!muted);
+        m_volumeLabel->setText(
+            muted ? "Muted" : volumeText(m_knob->value()));
         submitAudio();
     };
 
@@ -281,8 +284,10 @@ void SystemSettingsPill::completeAudio(
 void SystemSettingsPill::updateAudioPresentation()
 {
     const bool available = m_audioState.has_value();
+    const bool muted = available
+        && m_pendingMute.value_or(m_audioState->muted);
 
-    m_knob->setEnabled(available);
+    m_knob->setEnabled(available && !muted);
     m_mute->setEnabled(available);
 
     if (!available) {
@@ -297,10 +302,11 @@ void SystemSettingsPill::updateAudioPresentation()
     m_knob->setValue(
         std::clamp(m_pendingVolume.value_or(state.volume), 0., 1.));
 
-    m_mute->setChecked(m_pendingMute.value_or(state.muted));
+    m_mute->setChecked(muted);
 
     m_volumeLabel->setText(
-        volumeText(m_pendingVolume.value_or(state.volume)));
+        muted ? "Muted"
+              : volumeText(m_pendingVolume.value_or(state.volume)));
 
     m_icons[2]->setIconName(
         state.muted || state.volume == 0.
