@@ -135,6 +135,11 @@ class LinuxKernelAdapter:
 
         return identifier
 
+    def bluetooth_state(self):
+        from .linux_bluetooth import bluetooth_state
+
+        return bluetooth_state()
+
     def network_state(self):
         from .linux_network_state import network_state
 

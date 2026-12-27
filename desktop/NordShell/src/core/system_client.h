@@ -50,6 +50,7 @@ public:
         stopDocumentTimer();
         stopAudioTimer();
         stopStatus(m_battery);
+        stopStatus(m_bluetooth);
         stopStatus(m_network);
 
         if (m_watch)
@@ -193,6 +194,12 @@ public:
     bool readBatteryState(Completion completion)
     {
         return readStatus(m_battery, SystemRequest::readBatteryState,
+            std::move(completion));
+    }
+
+    bool readBluetoothState(Completion completion)
+    {
+        return readStatus(m_bluetooth, SystemRequest::readBluetoothState,
             std::move(completion));
     }
 
@@ -476,6 +483,9 @@ private:
             if (response->id == m_battery.id)
                 stopStatus(m_battery);
 
+            if (response->id == m_bluetooth.id)
+                stopStatus(m_bluetooth);
+
             if (response->id == m_network.id)
                 stopStatus(m_network);
 
@@ -521,6 +531,7 @@ private:
         stopDocumentTimer();
         stopAudioTimer();
         stopStatus(m_battery);
+        stopStatus(m_bluetooth);
         stopStatus(m_network);
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
@@ -551,6 +562,7 @@ private:
     int64_t m_documentId = 0;
     bool m_documentsActive = false;
     StatusRequest m_battery;
+    StatusRequest m_bluetooth;
     StatusRequest m_network;
     int m_audioTimer = 0;
     int64_t m_audioId = 0;

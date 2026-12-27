@@ -1,3 +1,4 @@
+#include "components/bluetooth_presentation.h"
 #include "components/network_presentation.h"
 #include "core/system_request.h"
 #include "core/system_response.h"
@@ -18,6 +19,49 @@ void require(bool condition)
 
 int main()
 {
+    {
+        const auto packet = Value::parse(SystemRequest::readBluetoothState(8));
+        require(packet && (*packet)["id"].toInt() == 8);
+        const auto& body = (*packet)["request"];
+        require(body.size() == 2 && body["version"].toInt() == 1);
+        require(body["operation"].toString() == "bluetooth.state.read");
+
+        auto decode = [](const char* json) {
+            const auto value = Value::parse(json);
+            require(value.has_value());
+            return SystemResponse{8, true, *value, {}}.bluetoothState();
+        };
+        const auto missing = decode(R"({"adapters":null,"powered":null})");
+        require(missing && !missing->adapters);
+        require(bluetoothPresentation(missing).summary == "Unavailable");
+        require(bluetoothPresentation(missing).detail
+                != bluetoothPresentation(std::nullopt).detail);
+        const auto empty = decode(R"({"adapters":0,"powered":null})");
+        require(bluetoothPresentation(empty).summary == "No adapter");
+        const auto unknown = decode(R"({"adapters":1,"powered":null})");
+        require(bluetoothPresentation(unknown).summary == "Detected");
+        const auto off = decode(R"({"adapters":1,"powered":false})");
+        require(bluetoothPresentation(off).summary == "Off");
+        require(!bluetoothPresentation(off).illuminated);
+        const auto on = decode(R"({"adapters":2,"powered":true})");
+        require(on && on->adapters == 2 && on->powered == true);
+        require(bluetoothPresentation(on).summary == "On");
+        require(bluetoothPresentation(on).illuminated);
+        for (const auto* invalid : {
+            R"({"adapters":1})",
+            R"({"adapters":-1,"powered":null})",
+            R"({"adapters":1.5,"powered":true})",
+            R"({"adapters":65537,"powered":true})",
+            R"({"adapters":true,"powered":true})",
+            R"({"adapters":0,"powered":false})",
+            R"({"adapters":null,"powered":true})",
+            R"({"adapters":1,"powered":1})",
+            R"({"adapters":1,"powered":true,"address":"extra"})"
+        }) {
+            require(!decode(invalid));
+        }
+    }
+
     {
         const auto network = Value::parse(SystemRequest::readNetworkState(7));
         require(network.has_value());
