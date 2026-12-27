@@ -12,6 +12,12 @@
 
 namespace nord::shell {
 
+struct BluetoothState final
+{
+    std::optional<int> adapters;
+    std::optional<bool> powered;
+};
+
 enum class NetworkLink { Absent, Down, Dormant, Up, Unknown };
 
 struct NetworkState final
@@ -46,6 +52,32 @@ struct SystemResponse final
     bool ok;
     base::json::Value result;
     std::string error;
+
+    std::optional<BluetoothState> bluetoothState() const
+    {
+        if (!ok || !result.isObject() || result.size() != 2
+            || !result.contains("adapters") || !result.contains("powered"))
+            return std::nullopt;
+
+        BluetoothState state;
+        const auto& count = result["adapters"];
+        if (!count.isNull()) {
+            if (!count.isNumber())
+                return std::nullopt;
+            const double n = count.toDouble();
+            if (!std::isfinite(n) || n < 0 || n > 65536 || std::floor(n) != n)
+                return std::nullopt;
+            state.adapters = static_cast<int>(n);
+        }
+
+        const auto& power = result["powered"];
+        if (!power.isNull()) {
+            if (!power.isBool() || state.adapters.value_or(0) == 0)
+                return std::nullopt;
+            state.powered = power.toBool();
+        }
+        return state;
+    }
 
     std::optional<NetworkState> networkState() const
     {

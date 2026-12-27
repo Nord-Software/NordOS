@@ -17,6 +17,7 @@ from nord_kernel_api.api import KernelAPI
 from .system_capabilities import (
     AUDIO_OPERATIONS,
     BATTERY_OPERATIONS,
+    BLUETOOTH_OPERATIONS,
     NETWORK_OPERATIONS,
     component_allows,
 )
@@ -202,6 +203,9 @@ def dispatch_system_request(
         return DockPreferences(user_api.home).write(
             request["pins"]
         )
+
+    if operation in BLUETOOTH_OPERATIONS:
+        return KernelAPI().bluetooth_state()
 
     if operation in NETWORK_OPERATIONS:
         return KernelAPI().network_state()

@@ -48,6 +48,40 @@ struct Channel {
 
 int main()
 {
+    // Bluetooth must not hold up other status updates on this channel.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+        int replies = 0;
+        bool network = false;
+        auto bluetooth = [&](auto response) {
+            require(response && response->bluetoothState(), "Read adapter state");
+            require(response->bluetoothState()->powered == false, "Powered off");
+            ++replies;
+        };
+        require(client.readBluetoothState(bluetooth), "Submit Bluetooth request");
+        require(!client.readBluetoothState(bluetooth), "Block duplicate read");
+        require(client.readNetworkState([&](auto response) {
+            network = response && response->networkState().has_value();
+        }), "Submit independent network read");
+        channel.respond(
+            R"({"version":1,"id":2,"ok":true,"result":{"wifi":"up","ethernet":"down"}})");
+        loop.dispatch();
+        require(network && replies == 0, "Network replied first");
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":{"adapters":1,"powered":false}})");
+        loop.dispatch();
+        require(replies == 1, "Bluetooth completed once");
+        bool failed = false;
+        require(client.readBluetoothState([&](auto response) {
+            failed = !response.has_value();
+        }), "Request Bluetooth again");
+        channel.disconnect();
+        loop.dispatch();
+        require(failed && !client.connected(), "Report closed channel");
+    }
+
     // Each controls operation has its own in-flight slot and deadline.
     {
         EventLoop loop;

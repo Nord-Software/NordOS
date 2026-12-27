@@ -29,6 +29,11 @@ public:
     void paint(ui::Painter& painter) override;
 
 private:
+    bool togglePopup(ui::DropDownPopup& popup);
+    void toggleBluetoothPopup();
+    void refreshBluetooth();
+    void showBluetooth(std::optional<BluetoothState> state);
+
     void toggleNetworkPopup();
     void refreshNetwork();
     void showNetwork(std::optional<NetworkState> state);
@@ -48,6 +53,11 @@ private:
 
     base::EventLoop* m_statusLoop = nullptr;
     int m_statusRefreshTimer = 0;
+
+    ui::DropDownPopup m_bluetoothPopup;
+    ui::Label* m_bluetoothSummary = nullptr;
+    ui::Label* m_bluetoothDetail = nullptr;
+    bool m_bluetoothBusy = false;
 
     ui::DropDownPopup m_networkPopup;
     ui::Label* m_networkSummary = nullptr;

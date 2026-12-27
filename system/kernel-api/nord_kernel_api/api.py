@@ -105,6 +105,10 @@ class KernelAPI:
 
         return self._adapter.mounted_device_id(mountpoint)
 
+    def bluetooth_state(self):
+        """Return read-only local Bluetooth adapter status."""
+        return self._adapter.bluetooth_state()
+
     def network_state(self):
         """Read local link availability without obtaining network controls."""
         return self._adapter.network_state()

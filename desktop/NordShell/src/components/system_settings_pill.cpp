@@ -1,4 +1,5 @@
 #include "components/system_settings_pill.h"
+#include "components/bluetooth_presentation.h"
 #include "components/network_presentation.h"
 
 #include "ui/painter.h"
@@ -48,6 +49,39 @@ protected:
 private:
     std::function<void()> m_clicked;
     bool m_pressed = false;
+};
+
+class BluetoothPanel final : public ui::View
+{
+public:
+    BluetoothPanel()
+    {
+        title = addChild<ui::Label>("Bluetooth");
+        title->setFontSize(16);
+        title->setWeight(600);
+        summary = addChild<ui::Label>("Checking…");
+        summary->setFontSize(24);
+        summary->setWeight(600);
+        detail = addChild<ui::Label>("");
+        for (auto* label : {title, summary, detail})
+            label->setVerticallyCentered(true);
+    }
+
+    ui::SizeF sizeHint() const override { return {280, 126}; }
+
+    ui::Label* summary;
+    ui::Label* detail;
+
+protected:
+    void layout() override
+    {
+        title->setGeometry({16, 12, 248, 28});
+        summary->setGeometry({16, 42, 248, 38});
+        detail->setGeometry({16, 84, 248, 26});
+    }
+
+private:
+    ui::Label* title;
 };
 
 class NetworkPanel final : public ui::View
@@ -256,7 +290,8 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
 
     m_icons[0] = addChild<SettingsIcon>(
         "nord-network-idle", [this] { toggleNetworkPopup(); });
-    m_icons[1] = addChild<ui::Icon>("nord-settings-bluetooth", 24.0);
+    m_icons[1] = addChild<SettingsIcon>(
+        "nord-settings-bluetooth", [this] { toggleBluetoothPopup(); });
     m_icons[2] = addChild<SettingsIcon>(
         "audio-volume-high", [this] { toggleVolumePopup(); });
     m_icons[3] = addChild<SettingsIcon>(
@@ -265,6 +300,10 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
         icon->setRecessed(true);
         icon->setIllumination(0.0);
     }
+
+    auto* bluetooth = m_bluetoothPopup.setContent<BluetoothPanel>();
+    m_bluetoothSummary = bluetooth->summary;
+    m_bluetoothDetail = bluetooth->detail;
 
     auto* network = m_networkPopup.setContent<NetworkPanel>();
     m_networkSummary = network->summary;
@@ -311,6 +350,7 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
     updateBatteryPresentation();
     refreshBattery();
     refreshNetwork();
+    refreshBluetooth();
 
     m_statusLoop = base::EventLoop::current();
 
@@ -320,6 +360,7 @@ SystemSettingsPill::SystemSettingsPill(SystemClient* client)
             [this] {
                 refreshBattery();
                 refreshNetwork();
+                refreshBluetooth();
             });
     }
 }
@@ -343,19 +384,7 @@ void SystemSettingsPill::layout()
     const double cell = (bounds.width - 24.0) / m_icons.size();
 
     for (std::size_t i = 0; i < m_icons.size(); ++i) {
-        if (i == 0 || i == 2 || i == 3) {
-            m_icons[i]->setGeometry({
-                12.0 + cell * i, 0., cell, bounds.height
-            });
-            continue;
-        }
-
-        m_icons[i]->setGeometry({
-            12.0 + cell * i + (cell - 24.0) / 2.0,
-            (bounds.height - 24.0) / 2.0,
-            24.0,
-            24.0
-        });
+        m_icons[i]->setGeometry({12.0 + cell * i, 0., cell, bounds.height});
     }
 }
 
@@ -371,17 +400,58 @@ void SystemSettingsPill::paint(ui::Painter& painter)
 }
 
 
-void SystemSettingsPill::toggleNetworkPopup()
+bool SystemSettingsPill::togglePopup(ui::DropDownPopup& popup)
 {
-    if (m_networkPopup.isOpen()) {
-        m_networkPopup.close();
-        return;
+    if (popup.isOpen()) {
+        popup.close();
+        return false;
     }
 
-    m_volumePopup.close();
-    m_batteryPopup.close();
-    m_networkPopup.popupFor(this, 8.);
-    refreshNetwork();
+    for (auto* other : {&m_networkPopup, &m_bluetoothPopup,
+                        &m_volumePopup, &m_batteryPopup}) {
+        if (other != &popup && other->isOpen())
+            other->close();
+    }
+    popup.popupFor(this, 8.);
+    return true;
+}
+
+void SystemSettingsPill::toggleBluetoothPopup()
+{
+    if (togglePopup(m_bluetoothPopup))
+        refreshBluetooth();
+}
+
+void SystemSettingsPill::refreshBluetooth()
+{
+    if (m_bluetoothBusy)
+        return;
+
+    m_bluetoothBusy = m_client && m_client->readBluetoothState(
+        [this, lifetime = std::weak_ptr<int>(m_lifetime)]
+        (std::optional<SystemResponse> response) {
+            if (lifetime.expired())
+                return;
+            m_bluetoothBusy = false;
+            showBluetooth(response ? response->bluetoothState() : std::nullopt);
+        });
+    if (!m_bluetoothBusy)
+        showBluetooth(std::nullopt);
+}
+
+void SystemSettingsPill::showBluetooth(std::optional<BluetoothState> state)
+{
+    const auto display = bluetoothPresentation(state);
+    m_icons[1]->setIllumination(display.illuminated ? 1.0 : 0.0);
+    m_icons[1]->setToolTip("Bluetooth · " + display.summary);
+    m_bluetoothSummary->setText(display.summary);
+    m_bluetoothDetail->setText(display.detail);
+}
+
+void SystemSettingsPill::toggleNetworkPopup()
+{
+    if (togglePopup(m_networkPopup))
+        refreshNetwork();
 }
 
 void SystemSettingsPill::refreshNetwork()
@@ -413,28 +483,14 @@ void SystemSettingsPill::showNetwork(std::optional<NetworkState> state)
 
 void SystemSettingsPill::toggleVolumePopup()
 {
-    if (m_volumePopup.isOpen()) {
-        m_volumePopup.close();
-        return;
-    }
-
-    m_networkPopup.close();
-    m_batteryPopup.close();
-    m_volumePopup.popupFor(this, 8.);
-    refreshAudio();
+    if (togglePopup(m_volumePopup))
+        refreshAudio();
 }
 
 void SystemSettingsPill::toggleBatteryPopup()
 {
-    if (m_batteryPopup.isOpen()) {
-        m_batteryPopup.close();
-        return;
-    }
-
-    m_networkPopup.close();
-    m_volumePopup.close();
-    m_batteryPopup.popupFor(this, 8.);
-    refreshBattery();
+    if (togglePopup(m_batteryPopup))
+        refreshBattery();
 }
 
 void SystemSettingsPill::refreshBattery()
