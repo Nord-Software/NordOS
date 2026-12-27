@@ -1,16 +1,84 @@
+import os
+import socket
+import sys
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from nord_kernel_api import KernelAPI
+from nord_user_api import system_service_main as entry
 from nord_user_api.api import UserAPI, APIError
-from nord_user_api.system_capabilities import AUDIO_OPERATIONS
+from nord_user_api.system_capabilities import AUDIO_OPERATIONS, SHELL_CONTROLS
 from nord_user_api.system_dispatcher import SystemDispatcher
 from nord_user_api.system_session import (
     SystemSessionError,
     dispatch_system_request,
     validate_system_request,
 )
+
+
+class WorkerIsolationTests(unittest.TestCase):
+    def setUp(self):
+        # Only simulate process startup. Never change the test runner's
+        # dumpability, and give the entry point its own descriptors to close.
+        server, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.enterContext(client)
+        self.enterContext(server)
+        pidfd = os.pidfd_open(os.getpid())
+        self.argv = [
+            "nord-system-user-api", "--channel-fd", str(server.fileno()),
+            "--shell-pidfd", str(pidfd), "--shell-pid", str(os.getpid()),
+            "--shell-uid", "108", "--shell-gid", "118",
+        ]
+        self.enterContext(patch.object(sys, "argv", self.argv))
+        self.enterContext(patch.object(os, "getuid", return_value=1000))
+        self.enterContext(patch.object(os, "geteuid", return_value=1000))
+        self.service = self.enterContext(patch.object(entry, "SystemService"))
+        self.libc = self.enterContext(patch.object(entry.ctypes, "CDLL")).return_value
+        self.libc.prctl.return_value = 0
+        self.server = server
+        self.pidfd = pidfd
+
+    def run_worker(self, *extra):
+        self.argv.extend(extra)
+        self.server.detach()
+        return entry.main()
+
+    def test_document_worker_does_not_restrict_portal_inspection(self):
+        self.assertEqual(self.run_worker(), 0)
+        self.libc.prctl.assert_not_called()
+        factory, role = self.service.call_args.args
+        self.assertTrue(callable(factory))
+        self.assertEqual(role, "nord-shell")
+        self.assertIsNone(self.service.call_args.kwargs["audio_api"])
+
+    def test_hardware_worker_cannot_create_an_application_session(self):
+        backend, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with backend, client:
+            self.assertEqual(self.run_worker(
+                "--controls", "--audio-fd", str(client.detach())
+            ), 0)
+        self.libc.prctl.assert_called_once_with(entry.PR_SET_DUMPABLE, 0, 0, 0, 0)
+        self.assertEqual(self.service.call_args.args, (None, SHELL_CONTROLS))
+        self.assertIsNotNone(self.service.call_args.kwargs["audio_api"])
+
+    def test_document_worker_refuses_hardware_descriptor(self):
+        self.addCleanup(os.close, self.pidfd)
+        backend, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with backend, client, redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.argv.extend(["--audio-fd", str(client.fileno())])
+            entry.main()
+        self.service.assert_not_called()
+
+    def test_controls_require_process_protection(self):
+        self.addCleanup(os.close, self.pidfd)
+        self.libc.prctl.return_value = -1
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.argv.append("--controls")
+            entry.main()
+        self.service.assert_not_called()
 
 
 class SystemAudioTests(unittest.TestCase):
@@ -36,7 +104,7 @@ class SystemAudioTests(unittest.TestCase):
     def dispatch(self, operation, **fields):
         return dispatch_system_request(
             self.user_api,
-            "nord-shell",
+            SHELL_CONTROLS,
             self.request(operation, **fields),
             audio_api=self.audio,
         )
@@ -73,6 +141,25 @@ class SystemAudioTests(unittest.TestCase):
 
         self.adapter.set_audio_output_muted.assert_not_called()
 
+    def test_controls_and_desktop_operations_are_disjoint(self):
+        for request in (
+            self.request("audio.output.read"),
+            self.request("audio.output.volume.set", volume=0.25),
+            self.request("audio.output.mute.set", muted=False),
+        ):
+            with self.assertRaises(SystemSessionError):
+                validate_system_request("nord-shell", request)
+
+        for request in (
+            self.request("applications.launch", application="org.nordos.Write"),
+            self.request("applications.discover"),
+            self.request("documents.discover"),
+            self.request("preferences.dock.read"),
+            self.request("preferences.dock.write", pins=[]),
+        ):
+            with self.assertRaises(SystemSessionError):
+                validate_system_request(SHELL_CONTROLS, request)
+
     def test_unknown_component_denied(self):
         for operation in AUDIO_OPERATIONS:
             with self.assertRaises(SystemSessionError):
@@ -88,7 +175,7 @@ class SystemAudioTests(unittest.TestCase):
         with self.assertRaises(SystemSessionError):
             dispatch_system_request(
                 self.user_api,
-                "nord-shell",
+                SHELL_CONTROLS,
                 self.request("audio.output.read"),
             )
 
@@ -102,8 +189,8 @@ class SystemAudioTests(unittest.TestCase):
 
     def test_dispatcher_integration(self):
         dispatcher = SystemDispatcher(
-            lambda: self.user_api,
-            "nord-shell",
+            None,
+            SHELL_CONTROLS,
             audio_api=self.audio,
         )
 

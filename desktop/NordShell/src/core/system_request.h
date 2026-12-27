@@ -79,6 +79,22 @@ public:
         }));
     }
 
+    static std::string readNetworkState(int64_t id)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "network.state.read"}
+        }));
+    }
+
+    static std::string readBatteryState(int64_t id)
+    {
+        return encode(id, base::json::Value::object({
+            {"version", 1},
+            {"operation", "battery.state.read"}
+        }));
+    }
+
     static std::string readAudioOutput(int64_t id)
     {
         return encode(id, base::json::Value::object({

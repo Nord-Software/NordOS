@@ -5,6 +5,7 @@ import array
 import json
 import math
 import os
+import select
 import socket
 import struct
 from threading import Lock
@@ -152,8 +153,8 @@ def execute_request(api, request):
 
 
 def serve_audio(channel, *, expected_pid, expected_uid, expected_gid,
-                api=None):
-    """Serve only requests from the supervisor-selected User API process."""
+                shell_pidfd, api=None):
+    """Only the designated User API peer may act for this live Shell."""
 
     identity = (expected_pid, expected_uid, expected_gid)
 
@@ -161,13 +162,42 @@ def serve_audio(channel, *, expected_pid, expected_uid, expected_gid,
         raise KernelAPIError("Invalid audio client identity.")
 
     configure_channel(channel)
+    if shell_pidfd < 3 or shell_pidfd == channel.fileno():
+        raise KernelAPIError("Invalid audio session descriptor.")
+
+    lifetime = select.poll()
+    lifetime.register(shell_pidfd, select.POLLIN)
+    ready = select.poll()
+    ready.register(shell_pidfd, select.POLLIN)
+    ready.register(channel, select.POLLIN)
 
     if api is None:
         api = KernelAPI()
 
+    from .adapters.linux_volume_feedback import VolumeFeedback
+
+    feedback = VolumeFeedback()
+    try:
+        _serve(channel, identity, shell_pidfd, ready, lifetime, api, feedback)
+    finally:
+        feedback.cancel()
+
+
+def _serve(channel, identity, shell_pidfd, ready, lifetime, api, feedback):
     descriptor_size = array.array("i").itemsize
 
     while True:
+        # End the session even if the controls worker is idle. Revocation
+        # takes priority over a request queued at the same time.
+        events = dict(ready.poll(feedback.timeout_ms()))
+        if not events:
+            if lifetime.poll(0):
+                return
+            feedback.on_idle()
+            continue
+        if shell_pidfd in events or events.get(channel.fileno()) != select.POLLIN:
+            return
+
         packet, ancillary, flags, _ = channel.recvmsg(
             MAX_PACKET + 1,
             socket.CMSG_SPACE(CREDENTIALS.size)
@@ -211,10 +241,15 @@ def serve_audio(channel, *, expected_pid, expected_uid, expected_gid,
             return
 
         try:
-            result = execute_request(api, json.loads(packet))
+            request = json.loads(packet)
+            if lifetime.poll(0):
+                return
+            result = execute_request(api, request)
+            feedback.observe(request, result)
             response = encode({"ok": True, "result": result})
 
         except (KernelAPIError, ValueError, RecursionError):
+            feedback.cancel()
             response = encode({"ok": False})
 
         if channel.send(response) != len(response):
@@ -225,6 +260,7 @@ def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--channel-fd", type=int, required=True)
+    parser.add_argument("--shell-pidfd", type=int, required=True)
     parser.add_argument("--peer-pid", type=int, required=True)
     parser.add_argument("--peer-uid", type=int, required=True)
     parser.add_argument("--peer-gid", type=int, required=True)
@@ -234,14 +270,17 @@ def main():
     if os.getuid() == 0 or os.geteuid() == 0:
         parser.error("Audio service must not run as root.")
 
-    if args.channel_fd < 3:
-        parser.error("Invalid inherited channel.")
+    descriptors = (args.channel_fd, args.shell_pidfd)
+    if min(descriptors) < 3 or len(set(descriptors)) != len(descriptors):
+        parser.error("Invalid inherited audio descriptors.")
 
-    os.set_inheritable(args.channel_fd, False)
+    for descriptor in descriptors:
+        os.set_inheritable(descriptor, False)
 
     with socket.socket(fileno=args.channel_fd) as channel:
         serve_audio(
             channel,
+            shell_pidfd=args.shell_pidfd,
             expected_pid=args.peer_pid,
             expected_uid=args.peer_uid,
             expected_gid=args.peer_gid,

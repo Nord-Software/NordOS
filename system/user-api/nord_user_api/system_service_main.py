@@ -6,12 +6,14 @@ import os
 import select
 import socket
 
-from nord_kernel_api.audio_service import KernelAudioClient
-
 from .api import UserAPI
 from .native_authorizer import NativeAuthorizer
+from .system_capabilities import SHELL_CONTROLS
 from .system_service import SystemService
 from .system_session import configure_channel
+
+
+PR_SET_DUMPABLE = 4
 
 
 def main():
@@ -20,6 +22,7 @@ def main():
     )
 
     parser.add_argument("--channel-fd", type=int, required=True)
+    parser.add_argument("--controls", action="store_true")
     parser.add_argument("--audio-fd", type=int)
     parser.add_argument("--shell-pidfd", type=int, required=True)
     parser.add_argument("--shell-pid", type=int, required=True)
@@ -40,6 +43,8 @@ def main():
     descriptors = (args.channel_fd, args.shell_pidfd)
 
     if args.audio_fd is not None:
+        if not args.controls:
+            parser.error("Hardware channels require the controls worker.")
         descriptors += (args.audio_fd,)
 
     if min(descriptors) < 3 or len(set(descriptors)) != len(descriptors):
@@ -49,19 +54,17 @@ def main():
         os.set_inheritable(descriptor, False)
 
     audio_api = None
-
-    if args.audio_fd is not None:
+    if args.controls:
+        # Only this process holds hardware capabilities. The session worker
+        # must remain visible to the document portal under /proc/<pid>/root.
         libc = ctypes.CDLL(None, use_errno=True)
+        if libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+            parser.error("Cannot protect the controls worker.")
 
-        # Protect the inherited capability from same-UID process inspection.
-        if libc.prctl(4, 0, 0, 0, 0) != 0:
-            os.close(args.audio_fd)
-            print("WARNING: System audio channel protection unavailable.",
-                  flush=True)
-        else:
-            audio_api = KernelAudioClient(
-                socket.socket(fileno=args.audio_fd)
-            )
+        if args.audio_fd is not None:
+            from nord_kernel_api.audio_service import KernelAudioClient
+
+            audio_api = KernelAudioClient(socket.socket(fileno=args.audio_fd))
 
     monitor = select.poll()
     monitor.register(
@@ -80,8 +83,8 @@ def main():
             configure_channel(channel)
 
             service = SystemService(
-                api_factory,
-                "nord-shell",
+                None if args.controls else api_factory,
+                SHELL_CONTROLS if args.controls else "nord-shell",
                 expected_pid=args.shell_pid,
                 expected_uid=args.shell_uid,
                 expected_gid=args.shell_gid,

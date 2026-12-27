@@ -14,6 +14,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 COMPOSITOR = "/usr/bin/nord-wayland"
@@ -229,6 +230,65 @@ def audio_identity(shell_account):
         return None
 
     return account, group.gr_gid
+
+
+def authenticated_pair(stack):
+    server, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    stack.enter_context(server)
+    stack.enter_context(client)
+    # The Shell can send immediately, before the service starts.
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+    return server, client
+
+
+def launch_controls(channel, shell_args, shell_pidfd, identity):
+    """Keep read-only controls available without an audio service."""
+    environment = {
+        "PATH": "/usr/bin:/usr/sbin:/bin:/sbin",
+        "HOME": "/nonexistent",
+        "LANG": "C",
+    }
+    with ExitStack() as stack:
+        fds = (channel.fileno(), shell_pidfd)
+        audio_args = []
+        if identity is not None:
+            server, client = authenticated_pair(stack)
+            audio_args = ["--audio-fd", str(client.fileno())]
+            fds += (client.fileno(),)
+
+        controls = launch(
+            [
+                "/usr/libexec/nord-system-user-api",
+                "--controls",
+                "--channel-fd", str(channel.fileno()),
+                *audio_args,
+                *shell_args,
+            ],
+            desktop,
+            environment,
+            pass_fds=fds,
+            stdin=subprocess.DEVNULL,
+        )
+        if identity is None:
+            return
+
+        audio_account, pipewire_gid = identity
+        launch(
+            [
+                "/usr/libexec/nord-kernel-audio",
+                "--channel-fd", str(server.fileno()),
+                "--shell-pidfd", str(shell_pidfd),
+                "--peer-pid", str(controls.pid),
+                "--peer-uid", str(desktop.pw_uid),
+                "--peer-gid", str(desktop.pw_gid),
+            ],
+            audio_account,
+            dict(environment, PIPEWIRE_RUNTIME_DIR="/run/pipewire"),
+            (pipewire_gid,),
+            pass_fds=(server.fileno(), shell_pidfd),
+            stdin=subprocess.DEVNULL,
+        )
+        print("PASS: Private Kernel API audio service launched", flush=True)
 
 
 def launch_shell(command, account, environment, groups=(), **options):
@@ -991,20 +1051,19 @@ try:
             shell_env["USER"] = shell_account.pw_name
             shell_env["LOGNAME"] = shell_account.pw_name
 
-            api_server, api_client = socket.socketpair(
-                socket.AF_UNIX, socket.SOCK_SEQPACKET
-            )
+            with ExitStack() as channels:
+                api_server, api_client = authenticated_pair(channels)
+                shell_fds = [client.fileno(), api_client.fileno()]
+                command = [SHELL, str(client.fileno()), str(api_client.fileno())]
 
-            # Enable credentials before the first request is sent.
-            api_server.setsockopt(
-                socket.SOL_SOCKET, socket.SO_PASSCRED, 1
-            )
-
-            try:
-                shell_fds = [
-                    client.fileno(),
-                    api_client.fileno(),
-                ]
+                try:
+                    controls_server, controls_client = authenticated_pair(channels)
+                except OSError as error:
+                    print(f"WARNING: System controls unavailable: {error}", flush=True)
+                    controls_server = None
+                else:
+                    shell_fds.append(controls_client.fileno())
+                    command.append(str(controls_client.fileno()))
 
                 if options.live_demo:
                     shell_env["NORD_LIVE_GALLERY_FD"] = str(
@@ -1013,11 +1072,7 @@ try:
                     shell_fds.append(gallery_tx.fileno())
 
                 shell = launch_shell(
-                    [
-                        SHELL,
-                        str(client.fileno()),
-                        str(api_client.fileno()),
-                    ],
+                    command,
                     shell_account,
                     shell_env,
                     (desktop.pw_gid,),
@@ -1025,97 +1080,35 @@ try:
                 )
 
                 shell_pidfd = os.pidfd_open(shell.pid)
-
-                audio_server = None
-                audio_client = None
-
-                try:
-                    api_command = [
+                channels.callback(os.close, shell_pidfd)
+                shell_args = [
+                    "--shell-pidfd", str(shell_pidfd),
+                    "--shell-pid", str(shell.pid),
+                    "--shell-uid", str(shell_account.pw_uid),
+                    "--shell-gid", str(shell_account.pw_gid),
+                ]
+                launch(
+                    [
                         "/usr/libexec/nord-system-user-api",
                         "--channel-fd", str(api_server.fileno()),
-                        "--shell-pidfd", str(shell_pidfd),
-                        "--shell-pid", str(shell.pid),
-                        "--shell-uid", str(shell_account.pw_uid),
-                        "--shell-gid", str(shell_account.pw_gid),
-                    ]
-
-                    api_fds = [api_server.fileno(), shell_pidfd]
-                    identity = audio_identity(shell_account)
-
-                    if identity is not None:
-                        audio_account, pipewire_gid = identity
-
-                        audio_server, audio_client = socket.socketpair(
-                            socket.AF_UNIX, socket.SOCK_SEQPACKET
-                        )
-
-                        audio_server.setsockopt(
-                            socket.SOL_SOCKET, socket.SO_PASSCRED, 1
-                        )
-
-                        api_command.extend([
-                            "--audio-fd", str(audio_client.fileno()),
-                        ])
-                        api_fds.append(audio_client.fileno())
-
-                    system_api = launch(
-                        api_command,
-                        desktop,
-                        desktop_env,
-                        desktop_groups,
-                        pass_fds=tuple(api_fds),
-                    )
-
-                    if audio_server is not None:
-                        try:
-                            launch(
-                                [
-                                    "/usr/libexec/nord-kernel-audio",
-                                    "--channel-fd", str(audio_server.fileno()),
-                                    "--peer-pid", str(system_api.pid),
-                                    "--peer-uid", str(desktop.pw_uid),
-                                    "--peer-gid", str(desktop.pw_gid),
-                                ],
-                                audio_account,
-                                {
-                                    "PATH": "/usr/bin:/usr/sbin:/bin:/sbin",
-                                    "HOME": "/nonexistent",
-                                    "LANG": "C",
-                                    "PIPEWIRE_RUNTIME_DIR": "/run/pipewire",
-                                },
-                                (pipewire_gid,),
-                                pass_fds=(audio_server.fileno(),),
-                                stdin=subprocess.DEVNULL,
-                            )
-
-                            print(
-                                "PASS: Private Kernel API audio service launched",
-                                flush=True,
-                            )
-
-                        except OSError as error:
-                            print(
-                                f"WARNING: Audio service unavailable: {error}",
-                                flush=True,
-                            )
-
-                finally:
-                    if audio_server is not None:
-                        audio_server.close()
-
-                    if audio_client is not None:
-                        audio_client.close()
-
-                    os.close(shell_pidfd)
-
-                print(
-                    "PASS: Authenticated NordShell User API connected",
-                    flush=True,
+                        *shell_args,
+                    ],
+                    desktop,
+                    desktop_env,
+                    desktop_groups,
+                    pass_fds=(api_server.fileno(), shell_pidfd),
                 )
+                print("PASS: Authenticated NordShell User API connected", flush=True)
 
-            finally:
-                api_server.close()
-                api_client.close()
+                if controls_server is not None:
+                    try:
+                        launch_controls(
+                            controls_server, shell_args, shell_pidfd,
+                            audio_identity(shell_account),
+                        )
+                    except OSError as error:
+                        print(f"WARNING: System controls unavailable: {error}", flush=True)
+
             if options.live_demo:
                 gallery_tx.close()
 

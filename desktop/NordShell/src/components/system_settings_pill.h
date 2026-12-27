@@ -22,11 +22,21 @@ class SystemSettingsPill final : public ui::View
 public:
     explicit SystemSettingsPill(SystemClient* client = nullptr);
 
+    ~SystemSettingsPill() override;
+
     ui::SizeF sizeHint() const override;
     void layout() override;
     void paint(ui::Painter& painter) override;
 
 private:
+    void toggleNetworkPopup();
+    void refreshNetwork();
+    void showNetwork(std::optional<NetworkState> state);
+
+    void toggleBatteryPopup();
+    void refreshBattery();
+    void updateBatteryPresentation();
+
     void toggleVolumePopup();
     void refreshAudio();
     void submitAudio();
@@ -35,6 +45,24 @@ private:
 
     SystemClient* m_client = nullptr;
     std::array<ui::Icon*, 4> m_icons{};
+
+    base::EventLoop* m_statusLoop = nullptr;
+    int m_statusRefreshTimer = 0;
+
+    ui::DropDownPopup m_networkPopup;
+    ui::Label* m_networkSummary = nullptr;
+    ui::Label* m_wifiStatus = nullptr;
+    ui::Label* m_ethernetStatus = nullptr;
+    bool m_networkBusy = false;
+
+    ui::DropDownPopup m_batteryPopup;
+    ui::Label* m_batteryAmount = nullptr;
+    ui::Label* m_batteryStatus = nullptr;
+    ui::Label* m_batteryTime = nullptr;
+    ui::Label* m_externalPower = nullptr;
+
+    std::optional<BatteryState> m_batteryState;
+    bool m_batteryBusy = false;
 
     ui::DropDownPopup m_volumePopup;
     ui::RotaryKnob* m_knob = nullptr;

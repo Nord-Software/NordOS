@@ -12,7 +12,14 @@ from .large_requests import (
     send_large_response,
 )
 
-from .system_capabilities import AUDIO_OPERATIONS, component_allows
+from nord_kernel_api.api import KernelAPI
+
+from .system_capabilities import (
+    AUDIO_OPERATIONS,
+    BATTERY_OPERATIONS,
+    NETWORK_OPERATIONS,
+    component_allows,
+)
 from .system_preferences import DockPreferences
 from .document_catalog import DocumentCatalog
 
@@ -195,6 +202,12 @@ def dispatch_system_request(
         return DockPreferences(user_api.home).write(
             request["pins"]
         )
+
+    if operation in NETWORK_OPERATIONS:
+        return KernelAPI().network_state()
+
+    if operation in BATTERY_OPERATIONS:
+        return KernelAPI().battery_state()
 
     if operation in AUDIO_OPERATIONS:
         if audio_api is None:

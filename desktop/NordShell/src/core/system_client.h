@@ -49,6 +49,8 @@ public:
         stopPreferenceTimer();
         stopDocumentTimer();
         stopAudioTimer();
+        stopStatus(m_battery);
+        stopStatus(m_network);
 
         if (m_watch)
             m_loop.unwatch(m_watch);
@@ -188,6 +190,18 @@ public:
             std::move(completion));
     }
 
+    bool readBatteryState(Completion completion)
+    {
+        return readStatus(m_battery, SystemRequest::readBatteryState,
+            std::move(completion));
+    }
+
+    bool readNetworkState(Completion completion)
+    {
+        return readStatus(m_network, SystemRequest::readNetworkState,
+            std::move(completion));
+    }
+
     bool readAudioOutput(AudioCompletion completion)
     {
         if (!canSubmit() || m_audioId || !completion)
@@ -222,6 +236,65 @@ public:
     }
 
 private:
+    struct StatusRequest {
+        int timer = 0;
+        int64_t id = 0;
+    };
+
+    void stopStatus(StatusRequest& status)
+    {
+        if (status.timer)
+            m_loop.stopTimer(std::exchange(status.timer, 0));
+        status.id = 0;
+    }
+
+    bool readStatus(StatusRequest& status,
+        std::string (*encode)(int64_t), Completion completion)
+    {
+        if (!canSubmit() || status.id || !completion)
+            return false;
+
+        const auto id = m_nextId++;
+
+        status.timer = m_loop.startTimer(
+            std::chrono::seconds(5), false,
+            [this, id, &status]() {
+                status.timer = 0;
+
+                auto pending = m_pending.find(id);
+                if (pending == m_pending.end())
+                    return;
+
+                // Keep one bounded slot until the late reply is consumed.
+                // Other status reads and audio have independent deadlines.
+                auto callback = std::move(pending->second);
+                pending->second =
+                    [](std::optional<SystemResponse>) {};
+
+                m_loop.post(
+                    [lifetime = std::weak_ptr<int>(m_lifetime),
+                     callback = std::move(callback)]() mutable {
+                        if (!lifetime.expired())
+                            callback(std::nullopt);
+                    });
+            });
+
+        if (!status.timer)
+            return false;
+
+        status.id = id;
+
+        if (!submit(
+                id,
+                encode(id),
+                std::move(completion))) {
+            stopStatus(status);
+            return false;
+        }
+
+        return true;
+    }
+
     bool submitAudio(
         int64_t id, std::string packet, AudioCompletion completion)
     {
@@ -400,6 +473,12 @@ private:
             if (response->id == m_documentId)
                 stopDocumentTimer();
 
+            if (response->id == m_battery.id)
+                stopStatus(m_battery);
+
+            if (response->id == m_network.id)
+                stopStatus(m_network);
+
             if (response->id == m_audioId)
                 stopAudioTimer();
 
@@ -441,6 +520,8 @@ private:
         stopPreferenceTimer();
         stopDocumentTimer();
         stopAudioTimer();
+        stopStatus(m_battery);
+        stopStatus(m_network);
         if (m_watch)
             m_loop.unwatch(std::exchange(m_watch, 0));
 
@@ -469,6 +550,8 @@ private:
     int m_documentTimer = 0;
     int64_t m_documentId = 0;
     bool m_documentsActive = false;
+    StatusRequest m_battery;
+    StatusRequest m_network;
     int m_audioTimer = 0;
     int64_t m_audioId = 0;
     int64_t m_nextId = 1;

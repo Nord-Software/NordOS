@@ -5,7 +5,10 @@ from threading import Lock
 
 from nord_kernel_api.execution import ExecutionCancellation
 
-from .system_capabilities import AUDIO_OPERATIONS
+from .system_capabilities import (
+    AUDIO_OPERATIONS,
+    STATUS_OPERATIONS,
+)
 
 from .system_session import (
     SystemSessionError,
@@ -46,6 +49,13 @@ class SystemDispatcher:
             thread_name_prefix="nord-audio",
         )
 
+        # Only one read per operation can be active. A slow driver must
+        # leave room for each other kind of status request.
+        self._status = ThreadPoolExecutor(
+            max_workers=len(STATUS_OPERATIONS),
+            thread_name_prefix="nord-status",
+        )
+
         self._lock = Lock()
         self._pending = {}
         self._cancellations = {}
@@ -57,7 +67,7 @@ class SystemDispatcher:
             cancellation.checkpoint()
 
         return dispatch_system_request(
-            self._api_factory(),
+            self._api_factory() if self._api_factory is not None else None,
             self._component,
             request,
             cancellation=cancellation,
@@ -117,6 +127,11 @@ class SystemDispatcher:
                     )
 
                 executor = self._preferences
+
+            elif operation in STATUS_OPERATIONS:
+                if any(item["operation"] == operation for item in active):
+                    raise SystemSessionError("Status request already active.")
+                executor = self._status
 
             elif operation in AUDIO_OPERATIONS:
                 audio = [
@@ -207,6 +222,10 @@ class SystemDispatcher:
         )
 
         self._audio.shutdown(
+            wait=False, cancel_futures=True
+        )
+
+        self._status.shutdown(
             wait=False, cancel_futures=True
         )
 
