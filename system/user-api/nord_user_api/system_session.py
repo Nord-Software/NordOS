@@ -12,7 +12,14 @@ from .large_requests import (
     send_large_response,
 )
 
-from .system_capabilities import component_allows
+from nord_kernel_api.api import KernelAPI
+
+from .system_capabilities import (
+    AUDIO_OPERATIONS,
+    BATTERY_OPERATIONS,
+    NETWORK_OPERATIONS,
+    component_allows,
+)
 from .system_preferences import DockPreferences
 from .document_catalog import DocumentCatalog
 
@@ -148,6 +155,19 @@ def validate_system_request(component, request):
         if len(set(pins)) != len(pins):
             raise SystemSessionError("Duplicate pinned application.")
 
+    if operation == "audio.output.volume.set":
+        fields.add("volume")
+        volume = request.get("volume")
+
+        if type(volume) not in (int, float) or not 0.0 <= volume <= 1.0:
+            raise SystemSessionError("Invalid output volume.")
+
+    if operation == "audio.output.mute.set":
+        fields.add("muted")
+
+        if type(request.get("muted")) is not bool:
+            raise SystemSessionError("Invalid output mute state.")
+
     if set(request) != fields:
         raise SystemSessionError("Unexpected request fields.")
 
@@ -155,7 +175,7 @@ def validate_system_request(component, request):
 
 
 def dispatch_system_request(
-    user_api, component, request, *, cancellation=None
+    user_api, component, request, *, cancellation=None, audio_api=None
 ):
     """Authorize a request before delegating execution to the User API."""
     request = validate_system_request(component, request)
@@ -183,6 +203,26 @@ def dispatch_system_request(
             request["pins"]
         )
 
+    if operation in NETWORK_OPERATIONS:
+        return KernelAPI().network_state()
+
+    if operation in BATTERY_OPERATIONS:
+        return KernelAPI().battery_state()
+
+    if operation in AUDIO_OPERATIONS:
+        if audio_api is None:
+            raise SystemSessionError("System audio service unavailable.")
+
+        if operation == "audio.output.volume.set":
+            if not audio_api.set_audio_output_volume(request["volume"]):
+                raise SystemSessionError("Volume adjustment failed.")
+
+        if operation == "audio.output.mute.set":
+            if not audio_api.set_audio_output_muted(request["muted"]):
+                raise SystemSessionError("Mute adjustment failed.")
+
+        return audio_api.audio_output_state()
+
     return user_api.request(request)
 
 
@@ -195,13 +235,15 @@ class SystemSessionBroker:
 
     def __init__(
         self, user_api, component, *,
-        expected_pid, expected_uid, expected_gid
+        expected_pid, expected_uid, expected_gid,
+        audio_api=None
     ):
         self._user_api = user_api
         self._component = component
         self._pid = expected_pid
         self._uid = expected_uid
         self._gid = expected_gid
+        self._audio_api = audio_api
 
     def handle_next(self, channel):
         request = receive_authenticated_request(
@@ -215,6 +257,7 @@ class SystemSessionBroker:
             self._user_api,
             self._component,
             request,
+            audio_api=self._audio_api,
         )
 
 

@@ -5,6 +5,11 @@ from threading import Lock
 
 from nord_kernel_api.execution import ExecutionCancellation
 
+from .system_capabilities import (
+    AUDIO_OPERATIONS,
+    STATUS_OPERATIONS,
+)
+
 from .system_session import (
     SystemSessionError,
     validate_system_request,
@@ -15,11 +20,12 @@ from .system_session import (
 class SystemDispatcher:
     """Keep discovery responsive during application execution."""
 
-    def __init__(self, api_factory, component, *, max_launches=32):
+    def __init__(self, api_factory, component, *, max_launches=32, audio_api=None):
         if type(max_launches) is not int or max_launches < 1:
             raise ValueError("Invalid launch capacity.")
 
         self._api_factory = api_factory
+        self._audio_api = audio_api
         self._component = component
         self._max_launches = max_launches
 
@@ -38,6 +44,18 @@ class SystemDispatcher:
             thread_name_prefix="nord-preferences",
         )
 
+        self._audio = ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="nord-audio",
+        )
+
+        # Only one read per operation can be active. A slow driver must
+        # leave room for each other kind of status request.
+        self._status = ThreadPoolExecutor(
+            max_workers=len(STATUS_OPERATIONS),
+            thread_name_prefix="nord-status",
+        )
+
         self._lock = Lock()
         self._pending = {}
         self._cancellations = {}
@@ -49,10 +67,11 @@ class SystemDispatcher:
             cancellation.checkpoint()
 
         return dispatch_system_request(
-            self._api_factory(),
+            self._api_factory() if self._api_factory is not None else None,
             self._component,
             request,
             cancellation=cancellation,
+            audio_api=self._audio_api,
         )
 
     def submit(self, request_id, request):
@@ -108,6 +127,24 @@ class SystemDispatcher:
                     )
 
                 executor = self._preferences
+
+            elif operation in STATUS_OPERATIONS:
+                if any(item["operation"] == operation for item in active):
+                    raise SystemSessionError("Status request already active.")
+                executor = self._status
+
+            elif operation in AUDIO_OPERATIONS:
+                audio = [
+                    item for item in active
+                    if item["operation"] in AUDIO_OPERATIONS
+                ]
+
+                if len(audio) >= 8:
+                    raise SystemSessionError(
+                        "Audio request capacity reached."
+                    )
+
+                executor = self._audio
 
             elif operation == "applications.launch":
                 launches = [
@@ -181,6 +218,14 @@ class SystemDispatcher:
         )
 
         self._preferences.shutdown(
+            wait=False, cancel_futures=True
+        )
+
+        self._audio.shutdown(
+            wait=False, cancel_futures=True
+        )
+
+        self._status.shutdown(
             wait=False, cancel_futures=True
         )
 

@@ -7,6 +7,31 @@ A component identifier alone does not establish authority.
 from types import MappingProxyType
 
 
+BATTERY_OPERATIONS = frozenset({
+    "battery.state.read",
+})
+
+
+NETWORK_OPERATIONS = frozenset({
+    "network.state.read",
+})
+
+
+STATUS_OPERATIONS = BATTERY_OPERATIONS | NETWORK_OPERATIONS
+
+
+AUDIO_OPERATIONS = frozenset({
+    "audio.output.read",
+    "audio.output.volume.set",
+    "audio.output.mute.set",
+})
+
+
+# The supervisor chooses the role for each authenticated Shell socket.
+# Privileged controls never share an endpoint with app and document requests.
+SHELL_CONTROLS = "nord-shell-controls"
+
+
 SYSTEM_CAPABILITIES = MappingProxyType({
     "nord-shell": frozenset({
         "applications.discover",
@@ -15,6 +40,7 @@ SYSTEM_CAPABILITIES = MappingProxyType({
         "preferences.dock.read",
         "preferences.dock.write",
     }),
+    SHELL_CONTROLS: AUDIO_OPERATIONS | STATUS_OPERATIONS,
 })
 
 

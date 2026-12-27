@@ -48,6 +48,43 @@ struct Channel {
 
 int main()
 {
+    // Each controls operation has its own in-flight slot and deadline.
+    {
+        EventLoop loop;
+        Channel channel;
+        SystemClient client(channel.endpoints[0], loop);
+        int replies = 0;
+        bool battery = false;
+        bool audio = false;
+        auto network = [&](auto response) {
+            require(response && response->networkState(), "Read network links");
+            require(response->networkState()->wifi == NetworkLink::Up, "Wi-Fi up");
+            ++replies;
+        };
+        require(client.readNetworkState(network), "Request network state");
+        require(!client.readNetworkState(network), "Reject overlapping read");
+        require(client.readBatteryState([&](auto response) {
+            battery = response && response->batteryState().has_value();
+        }), "Concurrent battery request");
+        require(client.readAudioOutput([&](auto state) {
+            audio = state.has_value();
+        }), "Concurrent audio request");
+        channel.respond(
+            R"({"version":1,"id":3,"ok":true,"result":{"volume":0.4,"muted":false}})");
+        channel.respond(
+            R"({"version":1,"id":2,"ok":true,"result":{"external_power":null,"batteries":[]}})");
+        loop.dispatch();
+        require(audio && battery && replies == 0, "Other controls complete first");
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":{"wifi":"up","ethernet":"down"}})");
+        loop.dispatch();
+        require(replies == 1 && client.readNetworkState(network), "Repeat after success");
+        channel.respond(
+            R"({"version":1,"id":4,"ok":true,"result":{"wifi":"up","ethernet":"absent"}})");
+        loop.dispatch();
+        require(replies == 2 && client.connected(), "Read twice");
+    }
+
     // Responses may arrive in a different order than requests.
     {
         EventLoop loop;
@@ -319,6 +356,47 @@ int main()
         loop.dispatch();
 
         require(!called, "Suppress callback after destruction");
+    }
+
+    // Each authenticated channel starts at request 1. Losing the controls
+    // worker must leave application execution on the other channel intact.
+    {
+        EventLoop loop;
+        Channel channel;
+        Channel audio;
+        SystemClient client(channel.endpoints[0], loop);
+        SystemClient controls(audio.endpoints[0], loop);
+
+        bool completed = false;
+        bool launched = false;
+
+        require(client.launch("nord-write", [&](auto response) {
+            launched = response.has_value() && response->ok;
+        }), "Submit application launch");
+
+        require(controls.readAudioOutput([&](auto state) {
+            require(state.has_value(), "Audio state received");
+            require(state->volume == 0.65 && !state->muted,
+                "Correct audio state");
+            completed = true;
+        }), "Submit audio request");
+
+        audio.respond(
+            R"({"version":1,"id":1,"ok":true,"result":{"volume":0.65,"muted":false}})");
+
+        loop.dispatch();
+
+        require(completed && !launched, "Independent audio execution");
+        audio.disconnect();
+        loop.dispatch();
+        require(!controls.connected(), "Controls disconnected");
+        require(client.connected(), "Desktop session remains connected");
+
+        channel.respond(
+            R"({"version":1,"id":1,"ok":true,"result":0})");
+
+        loop.dispatch();
+        require(launched, "Application launch preserved");
     }
 
     // Discovery deadlines must invalidate an unresponsive channel.

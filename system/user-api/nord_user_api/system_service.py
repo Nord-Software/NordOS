@@ -25,6 +25,7 @@ class SystemService:
         expected_pid, expected_uid, expected_gid,
         max_launches=32,
         shutdown_timeout=60.0,
+        audio_api=None,
     ):
         self._api_factory = api_factory
         self._component = component
@@ -41,6 +42,7 @@ class SystemService:
             api_factory,
             component,
             max_launches=max_launches,
+            audio_api=audio_api,
         )
 
     def serve(self, channel, *, session_alive):

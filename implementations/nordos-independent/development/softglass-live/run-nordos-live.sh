@@ -14,6 +14,24 @@ video=(-display gtk -device virtio-vga,xres=1280,yres=800)
 if [[ "${NORD_GL:-auto}" != 0 && -r /dev/dri/renderD128 && -w /dev/dri/renderD128 ]]; then
     video=(-display gtk,gl=on -device virtio-vga-gl,xres=1440,yres=900)
 fi
+# Expose audio hardware without requiring a particular host audio service.
+audio_backend=none
+audio_drivers="$(qemu-system-x86_64 -audiodev help 2>&1 || true)"
+
+if grep -qx pipewire <<<"$audio_drivers" &&
+   [[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ]]; then
+    audio_backend=pipewire
+elif grep -qx pa <<<"$audio_drivers" &&
+     [[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native" ]]; then
+    audio_backend=pa
+fi
+
+audio=(
+    -audiodev "$audio_backend,id=nordaudio"
+    -device ich9-intel-hda
+    -device hda-output,audiodev=nordaudio
+)
+
 exec qemu-system-x86_64 -name "NordOS • SoftGlass Live" -machine q35 "${cpu[@]}" \
-    -smp 4 -m 4096 -boot order=d -cdrom "$iso" "${video[@]}" \
+    -smp 4 -m 4096 -boot order=d -cdrom "$iso" "${video[@]}" "${audio[@]}" \
     -device qemu-xhci -device usb-tablet -nic none -monitor none -no-reboot

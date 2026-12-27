@@ -135,6 +135,11 @@ class LinuxKernelAdapter:
 
         return identifier
 
+    def network_state(self):
+        from .linux_network_state import network_state
+
+        return network_state()
+
     def network_service(self):
         from .linux_network import NetworkService
 
@@ -179,6 +184,11 @@ class LinuxKernelAdapter:
             ) from error
 
         return result.stdout.strip()
+
+    def battery_state(self):
+        from .linux_battery import battery_state
+
+        return battery_state()
 
     def audio_output_state(self):
         response = self._audio_control(

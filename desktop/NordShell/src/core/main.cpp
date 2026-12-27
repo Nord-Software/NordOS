@@ -28,36 +28,25 @@ int main(int argc, char** argv)
 
     int fd = -1;
     int systemFd = -1;
+    int controlsFd = -1;
 
     if (!probe) {
-        if (argc != 2 && argc != 3)
+        const auto parseFd = [](const char* text, int& descriptor) {
+            const auto* end = text + std::strlen(text);
+            const auto result = std::from_chars(text, end, descriptor);
+            return result.ec == std::errc{} && result.ptr == end
+                && descriptor >= 3
+                && fcntl(descriptor, F_SETFD, FD_CLOEXEC) == 0;
+        };
+
+        if (argc < 2 || argc > 4 || !parseFd(argv[1], fd))
             return 1;
-
-        if (argc == 3) {
-            const char* end =
-                argv[2] + std::strlen(argv[2]);
-
-            const auto result =
-                std::from_chars(argv[2], end, systemFd);
-
-            if (result.ec != std::errc{}
-                || result.ptr != end
-                || systemFd < 3
-                || fcntl(systemFd, F_SETFD, FD_CLOEXEC) < 0)
-                return 1;
-        }
-
-        const char* end = argv[1] + std::strlen(argv[1]);
-        const auto result = std::from_chars(argv[1], end, fd);
-
-        if (result.ec != std::errc{} || result.ptr != end
-            || fd < 3
-            || fcntl(fd, F_SETFD, FD_CLOEXEC) < 0)
+        if (argc >= 3 && (!parseFd(argv[2], systemFd) || systemFd == fd))
+            return 1;
+        if (argc == 4 && (!parseFd(argv[3], controlsFd)
+            || controlsFd == fd || controlsFd == systemFd))
             return 1;
     }
-
-    if (systemFd >= 0 && systemFd == fd)
-        return 1;
 
     argc = 1;
     argv[1] = nullptr;
@@ -96,6 +85,17 @@ int main(int argc, char** argv)
                 "System User API unavailable: %s\\n",
                 error.what());
             return 1;
+        }
+    }
+
+    std::unique_ptr<nord::shell::SystemClient> controlsClient;
+    if (controlsFd >= 0) {
+        try {
+            controlsClient = std::make_unique<nord::shell::SystemClient>(
+                controlsFd, app.loop());
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "System controls unavailable: %s\n",
+                error.what());
         }
     }
 
@@ -375,7 +375,7 @@ int main(int argc, char** argv)
             }));
 
         settingsWindow.setContentView(
-            std::make_unique<nord::shell::SystemSettingsPill>());
+            std::make_unique<nord::shell::SystemSettingsPill>(controlsClient.get()));
 
         settingsWindow.resize({240.0, 56.0});
         settingsWindow.show();

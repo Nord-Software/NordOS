@@ -186,12 +186,18 @@ class SystemServiceTests(unittest.TestCase):
             "event": "applications.changed",
         })
 
+    def publish_pointer(self, directory):
+        # Publish a single registration. Writing the final name directly
+        # can deliver CREATE and CLOSE_WRITE in separate notification batches.
+        temporary = self.home / directory / ".example.tmp"
+        temporary.write_text("{}")
+        temporary.replace(temporary.with_name("example.nord"))
+
     def test_registration_notification(self):
         self.start()
         self.synchronize()
 
-        pointer = self.home / "Applications" / "example.nord"
-        pointer.write_text("{}")
+        self.publish_pointer("Applications")
 
         self.expect_catalog_event()
 
@@ -220,8 +226,7 @@ class SystemServiceTests(unittest.TestCase):
 
         self.assertTrue(self.started.wait(2))
 
-        pointer = self.home / "Games" / "example.nord"
-        pointer.write_text("{}")
+        self.publish_pointer("Games")
 
         self.expect_catalog_event()
 

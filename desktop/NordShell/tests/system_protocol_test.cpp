@@ -1,3 +1,4 @@
+#include "components/network_presentation.h"
 #include "core/system_request.h"
 #include "core/system_response.h"
 
@@ -17,6 +18,44 @@ void require(bool condition)
 
 int main()
 {
+    {
+        const auto network = Value::parse(SystemRequest::readNetworkState(7));
+        require(network.has_value());
+        require((*network)["id"].toInt() == 7);
+        const auto& body = (*network)["request"];
+        require(body.size() == 2 && body["version"].toInt() == 1);
+        require(body["operation"].toString() == "network.state.read");
+
+        auto decode = [](const char* json) {
+            auto value = Value::parse(json);
+            require(value.has_value());
+            return SystemResponse{7, true, *value, {}}.networkState();
+        };
+        auto empty = decode(R"({"wifi":"absent","ethernet":"absent"})");
+        require(empty && empty->wifi == NetworkLink::Absent);
+        require(std::string_view(networkPresentation(empty).summary) == "No adapters");
+        require(std::string_view(networkPresentation(std::nullopt).summary) == "Unavailable");
+        auto wired = decode(R"({"wifi":"down","ethernet":"up"})");
+        require(wired && wired->ethernet == NetworkLink::Up);
+        require(std::string_view(networkPresentation(wired).summary) == "Ethernet linked");
+        auto wifi = decode(R"({"wifi":"up","ethernet":"unknown"})");
+        require(wifi && wifi->ethernet == NetworkLink::Unknown);
+        require(std::string_view(networkPresentation(wifi).summary) == "Wi-Fi linked");
+        auto waiting = decode(R"({"wifi":"dormant","ethernet":"down"})");
+        require(waiting && waiting->wifi == NetworkLink::Dormant);
+        require(std::string_view(networkPresentation(waiting).wifi) == "Waiting");
+        for (const auto* invalid : {
+            R"({"wifi":"up"})",
+            R"({"wifi":"up","ethernet":false})",
+            R"({"wifi":null,"ethernet":"absent"})",
+            R"({"wifi":"online","ethernet":"up"})",
+            R"({"wifi":"down","ethernet":"up","ssid":"extra"})",
+            R"({"wifi":"up","other":"up"})",
+            R"([])"
+        })
+            require(!decode(invalid));
+    }
+
     auto discovery = Value::parse(SystemRequest::discover(1));
 
     require(discovery.has_value());
@@ -91,6 +130,91 @@ int main()
         }
 
         require(rejected);
+    }
+
+    auto volume = Value::parse(
+        SystemRequest::setAudioVolume(8, 0.65));
+
+    require(volume.has_value());
+    require((*volume)["request"]["operation"].toString()
+        == "audio.output.volume.set");
+    require((*volume)["request"]["volume"].toDouble() == 0.65);
+
+    auto mute = Value::parse(
+        SystemRequest::setAudioMuted(9, true));
+
+    require(mute.has_value());
+    require((*mute)["request"]["muted"].toBool());
+
+    auto audio = SystemResponse::decode(
+        R"({"version":1,"id":8,"ok":true,"result":{"volume":0.65,"muted":true}})");
+
+    require(audio.has_value());
+    auto state = audio->audioOutputState();
+    require(state.has_value());
+    require(state->volume == 0.65 && state->muted);
+
+    auto malformed = SystemResponse::decode(
+        R"({"version":1,"id":8,"ok":true,"result":{"volume":true,"muted":false}})");
+
+    require(malformed.has_value());
+    require(!malformed->audioOutputState().has_value());
+
+    auto batteryRequest = Value::parse(
+        SystemRequest::readBatteryState(10));
+
+    require(batteryRequest.has_value());
+    require((*batteryRequest)["request"]["operation"].toString()
+        == "battery.state.read");
+
+    auto batteryResponse = SystemResponse::decode(
+        R"({"version":1,"id":10,"ok":true,"result":{"external_power":true,"batteries":[{"id":"BAT1","percentage":96,"status":"not_charging","remaining_seconds":null}]}})");
+
+    require(batteryResponse.has_value());
+
+    auto battery = batteryResponse->batteryState();
+
+    require(battery.has_value());
+    require(battery->externalPower.value_or(false));
+    require(battery->batteries.size() == 1);
+    require(battery->batteries[0].percentage == 96);
+    require(battery->batteries[0].status == "not_charging");
+    require(!battery->batteries[0].remainingSeconds.has_value());
+
+    auto desktop = SystemResponse::decode(
+        R"({"version":1,"id":11,"ok":true,"result":{"external_power":null,"batteries":[]}})");
+
+    require(desktop.has_value());
+    require(desktop->batteryState().has_value());
+    require(desktop->batteryState()->batteries.empty());
+    require(!desktop->batteryState()->externalPower.has_value());
+
+    auto discharging = SystemResponse::decode(
+        R"({"version":1,"id":12,"ok":true,"result":{"external_power":false,"batteries":[{"id":"BAT0","percentage":50,"status":"discharging","remaining_seconds":7200}]}})");
+
+    require(discharging.has_value());
+    require(discharging->batteryState().has_value());
+    require(discharging->batteryState()->externalPower == false);
+    require(discharging->batteryState()->batteries[0]
+        .remainingSeconds == 7200);
+
+    for (const auto* invalidBattery : {
+        R"({"external_power":true,"batteries":[{"id":"BAT0","percentage":101,"status":"full","remaining_seconds":null}]})",
+        R"({"external_power":true,"batteries":[{"id":"BAT0","percentage":50.5,"status":"charging","remaining_seconds":null}]})",
+        R"({"external_power":true,"batteries":[{"id":"BAT0","percentage":50,"status":"invalid","remaining_seconds":null}]})",
+        R"({"external_power":true,"batteries":[{"id":"BAT0","percentage":50,"status":"charging","remaining_seconds":-1}]})",
+        R"({"external_power":1,"batteries":[]})",
+        R"({"external_power":true,"batteries":{}})",
+        R"({"external_power":true,"batteries":[{"id":"BAT0","percentage":50,"status":"charging"}]})"
+    }) {
+        auto value = Value::parse(invalidBattery);
+        require(value.has_value());
+
+        SystemResponse invalid{
+            13, true, *value, {}
+        };
+
+        require(!invalid.batteryState().has_value());
     }
 
     auto success = SystemResponse::decode(
