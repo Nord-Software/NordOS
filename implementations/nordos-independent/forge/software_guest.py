@@ -91,14 +91,32 @@ def check_discovery(version):
 
 
 @contextmanager
-def inbox_files(inbox, source, name):
-    """Save the shared publisher.pem and restore it on every ordinary exit."""
+def inbox_files(inbox, source, name, *, reuse_matching=False):
+    """Stage private inputs, or reuse a complete verified set for a catalog trial."""
     info = inbox.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,
             "Missing or unsafe Thor Inbox")
+    inputs = (("package.npkg", name), ("package.npkg.sig", name + ".sig"),
+              ("publisher.pem", "publisher.pem"))
+    if reuse_matching and any(os.path.lexists(inbox / dst) for _, dst in inputs[:2]):
+        from nord_thor.system_install import protected_input
+
+        # Removing an installed app can leave its original delivery in the Inbox.
+        # Compare against the authenticated transfer without replacing or adopting
+        # any existing file for cleanup. The launcher revalidates the offer.
+        for src, dst in inputs:
+            target = inbox / dst
+            require(os.path.lexists(target), f"Incomplete Thor Inbox delivery: missing {dst}")
+            conflict = f"Conflicting Thor Inbox input: {dst}"
+            with protected_input(target).open("rb") as existing, (source / src).open("rb") as verified:
+                while block := verified.read(1024 * 1024):
+                    require(existing.read(len(block)) == block, conflict)
+                require(not existing.read(1), conflict)
+        yield
+        return
+
     with tempfile.TemporaryDirectory(dir=inbox) as tmp, ExitStack() as restore:
-        for src, dst in (("package.npkg", name), ("package.npkg.sig", name + ".sig"),
-                         ("publisher.pem", "publisher.pem")):
+        for src, dst in inputs:
             target = inbox / dst
             if os.path.lexists(target):
                 require(dst == "publisher.pem" and stat.S_ISREG(target.lstat().st_mode),

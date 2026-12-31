@@ -337,9 +337,11 @@ if [[ -n "$user_uuid" ]]; then python3 -IB "$storage" export-user "$out" "$user_
     if [[ -n "$uuid" ]]; then echo "ApplicationSpaceUUID $uuid"; fi
     if [[ -n "$user_uuid" ]]; then echo "UserSpaceUUID $user_uuid"; fi
     for project in NordOS NordToolkit NordThor NordHeimdall; do
-        if git -C "$projects/$project" rev-parse --verify HEAD >/dev/null 2>&1; then
-            rev="$(git -C "$projects/$project" rev-parse HEAD)"
-            if [[ -n "$(git -C "$projects/$project" status --porcelain)" ]]; then rev+="-dirty"; fi
+        repo="$projects/$project"
+        if [[ "$project" == NordOS ]]; then repo="$os"; fi
+        if git -C "$repo" rev-parse --verify HEAD >/dev/null 2>&1; then
+            rev="$(git -C "$repo" rev-parse HEAD)"
+            if [[ -n "$(git -C "$repo" status --porcelain)" ]]; then rev+="-dirty"; fi
             printf '%s %s\n' "$project" "$rev"
         fi
     done

@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--channel-fd", type=int, required=True)
     parser.add_argument("--controls", action="store_true")
     parser.add_argument("--audio-fd", type=int)
+    parser.add_argument("--catalog-fd", type=int)
     parser.add_argument("--shell-pidfd", type=int, required=True)
     parser.add_argument("--shell-pid", type=int, required=True)
     parser.add_argument("--shell-uid", type=int, required=True)
@@ -41,6 +42,11 @@ def main():
         parser.error("Shell and User API identities must be distinct.")
 
     descriptors = (args.channel_fd, args.shell_pidfd)
+
+    if args.catalog_fd is not None:
+        if args.controls:
+            parser.error("Catalog access belongs to the application worker.")
+        descriptors += (args.catalog_fd,)
 
     if args.audio_fd is not None:
         if not args.controls:
@@ -75,8 +81,14 @@ def main():
     def session_alive():
         return not monitor.poll(0)
 
+    catalog = None
+    if args.catalog_fd is not None:
+        from .software_catalog import SoftwareCatalog
+
+        catalog = SoftwareCatalog(socket.socket(fileno=args.catalog_fd))
+
     def api_factory():
-        return UserAPI(authorizer=NativeAuthorizer())
+        return UserAPI(authorizer=NativeAuthorizer(), software_catalog=catalog)
 
     try:
         with socket.socket(fileno=args.channel_fd) as channel:
@@ -99,6 +111,8 @@ def main():
         if audio_api is not None:
             audio_api.close()
 
+        if catalog is not None:
+            catalog.channel.close()
         os.close(args.shell_pidfd)
 
     return 0 if service.shutdown_complete else 1

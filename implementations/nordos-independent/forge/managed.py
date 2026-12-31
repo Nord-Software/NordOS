@@ -99,6 +99,14 @@ def payload(work, thor, args):
             phase = "check" if args.check_only else "install"
         snapshot, name, report = snapshot_inputs(work, thor, args, args.publisher)
         request, inputs = package_inputs(thor, snapshot, name, report, args)
+        if getattr(args, "test_apptorv", False):
+            require(phase == "install" and args.admin and
+                    "nord-software" not in request["manifest"]["applications"],
+                    "AppTorv needs a different target application and a separate administrator")
+            if "replace" in request:
+                require(request["replace"] == request["artifact"],
+                        "A disposable reinstall requires the installed artifact")
+            request["testAppTorv"] = True
         files.extend(inputs)
         print(f"Verified {name} ({args.sha256}) for {USER}", flush=True)
     return phase, request, files
@@ -286,6 +294,11 @@ def run(desktop, args):
         if phase == "configure":
             require(sys.stdin.isatty() and sys.stdout.isatty(), "Use an interactive terminal")
             print(f"Create {args.admin} for PAM approvals. {USER} keeps its current privileges.")
+        elif request.get("testAppTorv"):
+            if request.get("replace"):
+                print("First approve removal in the disposable copy. The active desktop stays unchanged.")
+            print("Open AppTorv from the Dashboard, choose Catalog and click Install.")
+            print(f"Approve Install and Publish as {args.admin}. Close the Dock when finished.")
         elif phase == "install":
             print(f"Review Install and Publish as {args.admin} for {USER} in QEMU.")
         if "libraries" in request:
@@ -312,5 +325,10 @@ def run(desktop, args):
         if phase == "enroll":
             require(hashlib.sha256(read_trust(work, policy_path)).hexdigest() == request["policyAfter"],
                     "Guest policy changed after enrollment")
+        if getattr(args, "test_apptorv", False):
+            require(request.get("testAppTorv") and original(desktop, old) == before,
+                    "AppTorv trial did not preserve its source")
+            print("PASS: AppTorv installation verified after reboot. Copy discarded.")
+            return
         promote(desktop, work, old, before)
     print("PASS: Verified after reboot. Use forge rollback to restore the previous desktop.")
