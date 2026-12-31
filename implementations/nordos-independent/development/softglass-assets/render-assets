@@ -16,13 +16,46 @@ fi
 "${cxx[@]}" render.cpp -l:libEGL.so.1 -l:libGLESv2.so.2 -o "$work/render"
 export EGL_PLATFORM=surfaceless
 render() {
-    "$work/render" "$1" "$2" "$3" | magick -size "${1}x${2}" -depth 8 rgba:- -strip "PNG32:$dest/$4.png"
+    local image="$dest/$4.png" alpha
+    if ! "$work/render" "$1" "$2" "$3" | magick -size "${1}x${2}" -depth 8 rgba:- -strip "PNG32:$image"; then
+        echo "SoftGlass: failed to render $4.png (${1}x${2})" >&2
+        return 1
+    fi
+    if [[ $3 == -1 || $3 == 7 ]]; then
+        # The full wallpaper and sky must cover every pixel.
+        alpha="$(magick identify -format '%[opaque]' "$image")" || return 1
+        if [[ ${alpha,,} != true ]]; then
+            echo "SoftGlass: $4.png should be opaque but has transparent pixels" >&2
+            return 1
+        fi
+    else
+        # Each foreground pane has a clear corner and a visible center.
+        alpha="$(magick identify -format '%[fx:p{0,0}.a] %[fx:p{w/2,h/2}.a>0]' "$image")" || return 1
+        if [[ $alpha != '0 1' ]]; then
+            echo "SoftGlass: $4.png needs a transparent corner and visible center (got $alpha)" >&2
+            return 1
+        fi
+    fi
 }
-render 1920 1200 -1 mountain
-render 1680 1020 7 7
-for i in {0..6}; do
-    widths=(1950 1014 864 732 918 858 852)
-    heights=(1200 1200 1278 1230 1272 1476 1476)
-    render "${widths[i]}" "${heights[i]}" "$i" "$i"
-    test "$(magick identify -format '%[fx:p{0,0}.a]' "$dest/$i.png")" = 0
-done
+
+render_assets() {
+    local i
+    local widths=(1950 1014 864 732 918 858 852)
+    local heights=(1200 1200 1278 1230 1272 1476 1476)
+    render 1920 1200 -1 mountain || return 1
+    render 1680 1020 7 7 || return 1
+    for i in {0..6}; do
+        render "${widths[i]}" "${heights[i]}" "$i" "$i" || return 1
+    done
+}
+
+# Bake the entire set with one renderer. Some host GPUs return incomplete
+# pbuffer readbacks. Limit the Mesa selection to this offline render.
+mesa=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+if [[ -r "$mesa" ]]; then
+    if __EGL_VENDOR_LIBRARY_FILENAMES="$mesa" LIBGL_ALWAYS_SOFTWARE=1 render_assets; then
+        exit 0
+    fi
+    echo "SoftGlass: Mesa software rendering failed, retrying with the host renderer" >&2
+fi
+render_assets

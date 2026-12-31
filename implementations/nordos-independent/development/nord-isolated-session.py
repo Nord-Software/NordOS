@@ -12,6 +12,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import ExitStack
@@ -46,6 +47,10 @@ mode.add_argument(
     "--review-installations", action="store_true",
     help="Review pending Heimdall requests for this session using PAM",
 )
+mode.add_argument(
+    "--catalog-package", action="append", nargs=3, metavar=("FILE", "PUBLISHER", "SHA256"),
+    help="Offer a pinned local package to AppTorv for one protected review",
+)
 mode.add_argument("--review-request", help="Review one Heimdall request and end the session")
 mode.add_argument(
     "--broker-preview", action="store_true",
@@ -64,15 +69,16 @@ if options.live_demo and not (
 if options.dependency_preview and not options.no_gallery:
     parser.error("Use --no-gallery with the dependency preview")
 previewing = options.broker_preview or options.dependency_preview
-if (options.review_request is None) != (options.installation_admin is None):
-    parser.error("--review-request and --installation-admin must be used together")
-if options.review_request is not None and (
-    not re.fullmatch("[0-9a-f]{32}", options.review_request)
+delegated = options.review_request is not None or options.catalog_package is not None
+if delegated != (options.installation_admin is not None):
+    parser.error("A single review or AppTorv session requires a separate --installation-admin")
+if delegated and (
+    (options.review_request is not None and not re.fullmatch("[0-9a-f]{32}", options.review_request))
     or not re.fullmatch("[A-Za-z_][A-Za-z0-9_.-]{0,63}", options.installation_admin)
     or not options.no_gallery
 ):
     parser.error("A single review requires --no-gallery and valid request and administrator identities")
-reviewing = options.review_installations or options.review_request is not None
+reviewing = options.review_installations or delegated
 if options.launch_application is not None and not re.fullmatch(
     r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", options.launch_application
 ):
@@ -100,20 +106,31 @@ if reviewing:
     groups = os.getgrouplist(desktop.pw_name, desktop.pw_gid)
     if request_group <= 0 or admin_group <= 0 or request_group == admin_group or request_group not in groups:
         raise SystemExit("This desktop cannot submit installation requests.")
-    if options.review_request is not None:
+    if delegated:
         administrator = pwd.getpwnam(options.installation_admin)
         if (administrator.pw_uid in (0, desktop.pw_uid, authority.pw_uid)
                 or administrator.pw_gid == 0 or admin_group in groups
                 or administrator.pw_name != options.installation_admin
                 or admin_group not in os.getgrouplist(administrator.pw_name, administrator.pw_gid)):
             raise SystemExit("Expected a separate installation administrator.")
-        review_args = ["--request-id", options.review_request,
-                       "--administrator-uid", str(administrator.pw_uid)]
+        review_args = ["--administrator-uid", str(administrator.pw_uid)]
+        if options.review_request is not None:
+            review_args.extend(["--request-id", options.review_request])
     elif admin_group not in groups:
         raise SystemExit("This desktop cannot authorize installations.")
     else:
         # A single review already has a queued request. Its Shell needs no submission rights.
         desktop_groups.append(request_group)
+
+catalog = None
+catalog_server = None
+if options.catalog_package:
+    system = Path("/ApplicationSpace/NordOS/System")
+    sys.path[:0] = [str(system / "Libraries" / name) for name in ("thor", "kernel-api", "user-api")]
+    sys.path.insert(0, str(system / "Services/Heimdall"))
+    from nord_user_api.software_review import CatalogReview
+
+    catalog = CatalogReview(options.catalog_package)
 
 processes = []
 lock_thread = None
@@ -122,13 +139,21 @@ lock_thread = None
 def session_account(shell):
     # The launcher created this child and has not reaped it. Never select a
     # session by scanning arbitrary processes or trusting a requester.
-    if shell.poll() is not None:
-        raise RuntimeError("Desktop session exited")
-    uid = Path(f"/proc/{shell.pid}").stat().st_uid
-    account = pwd.getpwuid(uid)
-    if uid != desktop.pw_uid or account.pw_name != desktop.pw_name:
-        raise RuntimeError("Unexpected desktop identity")
-    return account
+    # The namespace bootstrap drops root before exec. NordShell and the
+    # requesting desktop account are distinct, supervisor-selected identities.
+    deadline = time.monotonic() + 5
+    while shell.poll() is None:
+        status = Path(f"/proc/{shell.pid}/status").read_text()
+        ids = next(line.split()[1:] for line in status.splitlines() if line.startswith("Uid:"))
+        if ids == [str(shell_account.pw_uid)] * 4:
+            if (pwd.getpwuid(shell_account.pw_uid) != shell_account
+                    or pwd.getpwuid(desktop.pw_uid) != desktop):
+                raise RuntimeError("Session account changed")
+            return desktop
+        if ids != ["0"] * 4 or time.monotonic() >= deadline:
+            raise RuntimeError("Unexpected shell identity")
+        time.sleep(0.02)
+    raise RuntimeError("Desktop session exited")
 
 
 def preview(channel, shell):
@@ -1087,16 +1112,25 @@ try:
                     "--shell-uid", str(shell_account.pw_uid),
                     "--shell-gid", str(shell_account.pw_gid),
                 ]
+                api_fds = [api_server.fileno(), shell_pidfd]
+                api_args = ["--channel-fd", str(api_server.fileno()), *shell_args]
+                if catalog is not None:
+                    # Only the User API worker holds this endpoint. Neither
+                    # NordShell nor an application inherits the review socket.
+                    catalog_server, catalog_client = socket.socketpair(
+                        socket.AF_UNIX, socket.SOCK_SEQPACKET
+                    )
+                    channels.enter_context(catalog_client)
+                    catalog_server.settimeout(5)
+                    catalog_server.sendall(catalog.data)
+                    api_args.extend(["--catalog-fd", str(catalog_client.fileno())])
+                    api_fds.append(catalog_client.fileno())
                 launch(
-                    [
-                        "/usr/libexec/nord-system-user-api",
-                        "--channel-fd", str(api_server.fileno()),
-                        *shell_args,
-                    ],
+                    ["/usr/libexec/nord-system-user-api", *api_args],
                     desktop,
                     desktop_env,
                     desktop_groups,
-                    pass_fds=(api_server.fileno(), shell_pidfd),
+                    pass_fds=tuple(api_fds),
                 )
                 print("PASS: Authenticated NordShell User API connected", flush=True)
 
@@ -1161,6 +1195,14 @@ try:
 
         if reviewing:
             account = session_account(shell)
+            if catalog is not None:
+                print("Open AppTorv from the Dashboard and select Install.", flush=True)
+                while not select.select([catalog_server], [], [], 0.2)[0]:
+                    if shell.poll() is not None or compositor.poll() is not None:
+                        raise RuntimeError("Catalog session ended before selection")
+                account = session_account(shell)
+                request = catalog.select(catalog_server, account)
+                review_args.extend(["--request-id", request])
             reviewer = subprocess.Popen(
                 [
                     "/usr/bin/heimdall", "review-session-installations",
@@ -1179,6 +1221,13 @@ try:
                     raise RuntimeError("Protected session ended")
                 if reviewer is not None and reviewer.poll() is not None:
                     if options.review_request is not None:
+                        raise SystemExit(reviewer.returncode)
+                    if catalog is not None:
+                        result = b"published" if reviewer.returncode == 0 else b"failed"
+                        catalog_server.sendall(result)
+                        print("Review complete. Close the Dock to end the session.", flush=True)
+                        while shell.poll() is None and compositor.poll() is None:
+                            time.sleep(0.2)
                         raise SystemExit(reviewer.returncode)
                     print("Installation review unavailable", flush=True)
                     reviewer = None
@@ -1213,7 +1262,7 @@ try:
         raise SystemExit(compositor.wait())
 
 finally:
-    for connection in (broker, endpoint):
+    for connection in (broker, endpoint, catalog_server):
         if connection is not None:
             connection.close()
 

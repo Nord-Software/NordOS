@@ -34,8 +34,9 @@ class UserAPI:
 
     def __init__(self, home=None,
                  application_space="/ApplicationSpace",
-                 authorizer=None):
+                 authorizer=None, *, software_catalog=None):
 
+        self.software_catalog = software_catalog
         self.home = Path(home) if home else Path.home()
         self.backends = create_backends(application_space)
         self.documents = Documents(self.home)

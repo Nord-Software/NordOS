@@ -14,10 +14,10 @@ projects="$(dirname "$os")"
 mkdir -p "$1"
 work="$(cd "$1" && pwd)"
 
-for source in NordOS/desktop/NordCompositor/CMakeLists.txt NordHeimdall/request_review.py \
-              NordThor/nord_thor/protected_authorization.py; do
-    if [[ ! -f "$projects/$source" ]]; then
-        echo "Missing sibling source $projects/$source" >&2
+for source in "$os/desktop/NordCompositor/CMakeLists.txt" "$projects/NordHeimdall/request_review.py" \
+              "$projects/NordThor/nord_thor/protected_authorization.py"; do
+    if [[ ! -f "$source" ]]; then
+        echo "Missing source $source" >&2
         exit 1
     fi
 done

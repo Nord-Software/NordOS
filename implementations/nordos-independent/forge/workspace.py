@@ -156,6 +156,8 @@ def main():
         help="Replace exactly this installed artifact after protected removal",
     )
     install.add_argument("--admin", help="separate PAM administrator for Install and Publish")
+    install.add_argument("--test-apptorv", action="store_true",
+                         help="choose Install in native AppTorv, verify after reboot and discard the VM copy")
     install.add_argument("--check-only", action="store_true", help="test package and guest trust on a disposable copy")
     commands.add_parser("rollback", help="swap the active and previous desktops")
     commands.add_parser("run", help="start the active desktop").add_argument("--gallery", action="store_true")
@@ -177,6 +179,8 @@ def main():
         "dev", help="run a command using the selected foundation SDK")
     dev.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.command == "install" and args.test_apptorv and args.check_only:
+        install.error("--test-apptorv cannot be combined with --check-only")
     if args.command == "install" and args.replace_sha256:
         import re
         if not re.fullmatch(r"[0-9a-f]{64}", args.replace_sha256):
@@ -185,7 +189,10 @@ def main():
             install.error("--replace-sha256 requires an installation transaction")
         if args.library:
             install.error("Dependent package replacement is not supported")
-        if args.replace_sha256 == args.sha256:
+        if args.test_apptorv:
+            if args.replace_sha256 != args.sha256:
+                install.error("A disposable AppTorv reinstall requires the exact same artifact")
+        elif args.replace_sha256 == args.sha256:
             install.error("Replacement must specify a different artifact")
     if args.command == "install" and not args.check_only and not args.admin:
         install.error("--admin is required for installation")
@@ -230,7 +237,7 @@ def main():
             env=env, check=True)
         if args.command == "test":
             subprocess.run(
-                [sdk, "bash", here.parent / "tests/desktop-sdk", PROJECTS],
+                [sdk, "bash", here.parent / "tests/desktop-sdk"],
                 env=env, check=True)
         return
     if args.command == "preview":

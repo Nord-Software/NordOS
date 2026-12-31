@@ -1,0 +1,114 @@
+"""Real Thor signatures and a private Heimdall queue. No VM or accounts needed."""
+from contextlib import ExitStack
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+OS = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(OS / "system" / name) for name in ("user-api", "kernel-api")]
+sys.path[:0] = [str(OS.parent / name) for name in ("NordThor", "NordHeimdall")]
+
+import installation_requests as heimdall
+from nord_thor.builder import build_package, sign_package
+from nord_thor.trust import PublisherTrustPolicy
+from nord_user_api import software_review as review
+from nord_user_api.software_catalog import SoftwareCatalog
+
+
+class ReviewTest(unittest.TestCase):
+    def setUp(self):
+        import plistlib
+
+        stack = self.enterContext(ExitStack())
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        self.queue = root / "queue"
+        self.queue.mkdir(mode=0o700)
+        inbox = root / "inbox"
+        inbox.mkdir()
+        key = root / "test.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", key], check=True)
+        subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", inbox / "publisher.pem"],
+                       check=True)
+        contents = root / "payload/Editor.app/Contents"
+        contents.mkdir(parents=True)
+        (contents / "Info.plist").write_bytes(plistlib.dumps(dict(
+            TypewriterID="editor", CFBundleDisplayName="Editor", TypewriterSummary="Write text.")))
+        manifest = dict(formatVersion=1, package="editor-pkg", version="1", publisher="studio",
+                        type="application", architecture="x86_64", environment="nordos",
+                        dependencies={"canvas": "2"}, applications=["editor"])
+        self.archive = inbox / "editor.npkg"
+        build_package(manifest, root / "payload", self.archive)
+        report = sign_package(self.archive, key)
+        self.digest = report["artifactSha256"]
+        self.candidate = (self.archive.name, "studio", self.digest)
+        grant = dict(keys=[report["publisherKeySha256"]], packages=["editor-pkg"], applications=["editor"])
+        policy = PublisherTrustPolicy(dict(formatVersion=1, publishers={"studio": grant}))
+        # Substitute only the guest's filesystem ownership, policy source and account boundary.
+        stack.enter_context(patch.multiple(review, INBOX=inbox, protected_input=lambda path: path,
+                                           protected_directory=lambda *a, **kw: None,
+                                           load_system_policy=lambda: policy))
+        self.server, client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        stack.callback(self.server.close)
+        stack.callback(client.close)
+        self.supervisor = review.CatalogReview([self.candidate])
+        self.server.sendall(self.supervisor.data)
+        self.client = SoftwareCatalog(client)
+        self.account = SimpleNamespace(pw_uid=1000, pw_gid=1000, pw_name="desktop", pw_dir="/unused")
+
+    def test_verified_choice_queues_only_as_requester(self):
+        offer, = self.client.list_offers()
+        self.assertEqual(offer["name"], "Editor")
+        self.assertEqual(offer["dependencies"], {"canvas": "2"})
+        self.assertNotIn(str(self.archive), json.dumps(offer))
+        self.client.request_install(self.digest)
+
+        def submit(command, **options):
+            self.assertEqual(command, ["/usr/bin/heimdall", "request-installation", "editor.npkg",
+                                       "--publisher", "studio"])
+            self.assertEqual(options["user"], 1000)
+            self.assertEqual(options["extra_groups"], [41])
+            request = dict(version=1, operation="applications.install", package=command[2], publisher=command[4])
+            return json.dumps(heimdall.enqueue(self.queue, options["user"], request)).encode()
+
+        with patch.object(review.grp, "getgrnam", return_value=SimpleNamespace(gr_gid=41)), \
+                patch.object(subprocess, "check_output", side_effect=submit), \
+                patch.object(heimdall, "pending_requests", side_effect=lambda: heimdall.read_queue(self.queue)):
+            identifier = self.supervisor.select(self.server, self.account)
+        record, = heimdall.read_queue(self.queue)
+        self.assertEqual(record["request"], identifier)
+        self.assertFalse(record["installationAuthorized"])
+        self.assertEqual(self.client.list_offers()[0]["state"], "pending")
+
+    def test_changed_package_cannot_enter_the_queue(self):
+        self.client.request_install(self.digest)
+        self.archive.write_bytes(b"changed")
+        with patch.object(review, "enqueue") as submit, self.assertRaises(ValueError):
+            self.supervisor.select(self.server, self.account)
+        submit.assert_not_called()
+
+    def test_wrong_publisher_digest_and_duplicate_are_rejected(self):
+        for candidates in ([("editor.npkg", "other", self.digest)], [("editor.npkg", "studio", "0"*64)],
+                           [self.candidate, self.candidate], [("../editor.npkg", "studio", self.digest)]):
+            with self.subTest(candidates=candidates), self.assertRaises(ValueError):
+                review.CatalogReview(candidates)
+
+    def test_untrusted_signer_is_rejected(self):
+        policy = PublisherTrustPolicy(dict(formatVersion=1, publishers={}))
+        with patch.object(review, "load_system_policy", return_value=policy), self.assertRaises(ValueError):
+            review.CatalogReview([self.candidate])
+
+    def test_unknown_selection_never_queues(self):
+        self.client.channel.sendall(b"0" * 64)
+        with patch.object(review, "enqueue") as submit, self.assertRaises(ValueError):
+            self.supervisor.select(self.server, self.account)
+        submit.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

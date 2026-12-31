@@ -22,6 +22,8 @@ from .large_requests import (
 
 ALLOWED_OPERATIONS = {
     "session.lock": {"version", "operation"},
+    "software.catalog": {"version", "operation"},
+    "software.request_install": {"version", "operation", "artifact"},
     "applications.discover": {
         "version", "operation", "response_transport"
     },
@@ -63,7 +65,7 @@ class SessionBroker:
 
     def __init__(
         self, user_api, application_id,
-        execution_identity=None, execution=None
+        execution_identity=None, execution=None, *, software_catalog=None
     ):
         if (
             not isinstance(application_id, str)
@@ -101,6 +103,7 @@ class SessionBroker:
             )
 
         self._execution = execution
+        self._software_catalog = software_catalog
 
     @property
     def execution_identity(self):
@@ -155,6 +158,22 @@ class SessionBroker:
                 )
 
             request["application"] = self._application_id
+
+            if operation in ("software.catalog", "software.request_install"):
+                from .software_catalog import STORE_ID
+
+                if self._application_id != STORE_ID or self._execution is None:
+                    return failure("Software management is not permitted.")
+                if self._software_catalog is None:
+                    return failure("No local catalog is available in this session.")
+                try:
+                    if operation == "software.catalog":
+                        result = self._software_catalog.list_offers()
+                    else:
+                        result = self._software_catalog.request_install(request.get("artifact"))
+                except (OSError, ValueError):
+                    return failure("Package unavailable for review. Reload the catalog.")
+                return {"version": API_VERSION, "ok": True, "result": result}
 
             if operation == "session.lock":
                 if self._application_id != "org.nordos.toolkit-gallery":
@@ -468,6 +487,7 @@ def run_confined_session(
     outbound=False,
     execution_identity=None,
     execution=None,
+    software_catalog=None,
     cancellation=None
 ):
     """Run an isolated application with a private API channel.
@@ -487,6 +507,7 @@ def run_confined_session(
         application_id,
         execution_identity=execution_identity,
         execution=execution,
+        software_catalog=software_catalog,
     )
 
     server, client = socket.socketpair(

@@ -126,24 +126,38 @@ print(json.dumps(matches))
 """
 
 
-def review(user, admin, name, app, publisher):
+def review(user, admin, name, app, publisher, *, catalog_digest=None):
     queue = BASE / "System/Services/Heimdall/Requests"
-    for path in queue.glob("*.json"):
+    previous = set(queue.glob("*.json"))
+    for path in previous:
         item = json.loads(path.read_bytes())
         require(item["uid"] != user.pw_uid or item["state"] not in ("pending", "processing"),
                 "Another installation request is pending for the user")
-    with inbox_files(STORE / "Inbox", SOURCE, name):
-        request = as_requester(user, "/usr/bin/heimdall", "request-installation", name,
-                               "--publisher", publisher, submit=True)
-        identifier = request["request"]
-        require(re.fullmatch("[a-f0-9]{32}", identifier) and request["state"] == "pending"
-                and request["installationAuthorized"] is False and request["uid"] == user.pw_uid
-                and request["package"] == name and request["publisher"] == publisher,
-                "Unexpected request")
+    with inbox_files(STORE / "Inbox", SOURCE, name, reuse_matching=catalog_digest is not None):
+        command = ["python3", "-IB", LAUNCHER, "--desktop-user", user.pw_name,
+                   "--no-gallery"]
+        if catalog_digest is not None:
+            require(any(row["runtime_available"] and row["status"] == "installed"
+                        for row in discover(user, "nord-software")), "Install native AppTorv first")
+            command.extend(["--catalog-package", name, publisher, catalog_digest])
+        else:
+            request = as_requester(user, "/usr/bin/heimdall", "request-installation", name,
+                                   "--publisher", publisher, submit=True)
+            identifier = request["request"]
+            require(re.fullmatch("[a-f0-9]{32}", identifier) and request["state"] == "pending"
+                    and request["installationAuthorized"] is False and request["uid"] == user.pw_uid
+                    and request["package"] == name and request["publisher"] == publisher,
+                    "Unexpected request")
+            command.extend(["--review-request", identifier])
+        command.extend(["--installation-admin", admin.pw_name])
         print(f"Review {app} for {user.pw_name}. Authenticate as {admin.pw_name} in QEMU.", flush=True)
-        subprocess.run(["python3", "-IB", LAUNCHER, "--desktop-user", user.pw_name, "--no-gallery",
-                        "--review-request", identifier, "--installation-admin", admin.pw_name],
-                       cwd="/", stdin=subprocess.DEVNULL, check=True, timeout=510)
+        subprocess.run(command, cwd="/", stdin=subprocess.DEVNULL, check=True, timeout=510)
+        if catalog_digest is not None:
+            created = set(queue.glob("*.json")) - previous
+            require(len(created) == 1, "Expected a single new AppTorv request")
+            identifier = created.pop().stem
+            require(re.fullmatch("[a-f0-9]{32}", identifier), "Unexpected request identifier")
+            request = dict(request=identifier, uid=user.pw_uid, package=name, publisher=publisher)
         record = json.loads((queue / (identifier + ".json")).read_bytes())
         require(all(record[k] == request[k] for k in ("request", "package", "publisher", "uid"))
                 and record["reviewerUid"] == admin.pw_uid and record["application"] == app
@@ -256,8 +270,14 @@ def remove_previous(plan, inventory, signed, policy, user, bundle):
 
     require(not manifest["dependencies"],
             "Replacement of dependent packages is not supported yet")
-    require(old != signed["artifactSha256"],
-            "Replacement artifact is already selected")
+    if plan.get("testAppTorv") is True:
+        require(old == signed["artifactSha256"] and app != "nord-software",
+                "Expected an exact reinstall of a different app in the disposable copy")
+        require((BASE / "System/Libraries/user-api/nord_user_api/software_catalog.py").is_file()
+                and discover(user, "nord-software"), "The AppTorv trial requires a catalog-enabled desktop")
+    else:
+        require(old != signed["artifactSha256"],
+                "Replacement artifact is already selected")
 
     rows = inventory.installed(package)
     require(len(rows) == 1 and rows[0]["artifactSha256"] == old,
@@ -382,11 +402,12 @@ def application(plan):
             return
         require(plan["phase"] == "install", "Unexpected operation")
         admin = administrator(plan["admin"])
+        catalog_digest = plan["artifact"] if plan.get("testAppTorv") else None
         if dependent:
             with transfer.inbox(STORE / "Inbox", missing):
-                review(user, admin, name, app, plan["publisher"])
+                review(user, admin, name, app, plan["publisher"], catalog_digest=catalog_digest)
         else:
-            review(user, admin, name, app, plan["publisher"])
+            review(user, admin, name, app, plan["publisher"], catalog_digest=catalog_digest)
     verify_install(user, inventory, signed, policy, bundle)
     if dependent:
         transfer.confirm(plan, inventory, bundle)

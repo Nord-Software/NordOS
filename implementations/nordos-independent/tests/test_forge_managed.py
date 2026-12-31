@@ -137,6 +137,37 @@ class ManagedDesktopTests(unittest.TestCase):
         desktop.rollback()
         self.assertEqual(desktop.CURRENT.resolve(), self.old)
 
+    def test_apptorv_verifies_reboot_without_promoting(self):
+        self.args = SimpleNamespace(command="install", admin="devadmin", test_apptorv=True)
+        with patch.object(managed, "payload", return_value=("install", {"testAppTorv": True}, [])), \
+                patch.object(managed, "promote") as promote:
+            managed.run(desktop, self.args)
+            self.assertEqual(self.phases, ["install", "verify-install"])
+            promote.assert_not_called()
+        self.unchanged()
+
+    def test_apptorv_reinstall_is_explicit_exact_and_disposable(self):
+        args = SimpleNamespace(command="install", admin="devadmin", test_apptorv=True,
+                               check_only=False, publisher="studio", sha256="1"*64,
+                               publisher_key_sha256="2"*64, replace_sha256="1"*64)
+        with patch.object(managed, "snapshot_inputs", return_value=(
+                self.root, "editor-package-1-x86_64.npkg", SIGNED)):
+            phase, plan, files = managed.payload(self.root, THOR / "thor", args)
+            self.assertEqual(phase, "install")
+            self.assertEqual(plan["replace"], plan["artifact"])
+            self.assertTrue(plan["testAppTorv"])
+            args.replace_sha256 = "3"*64
+            with self.assertRaisesRegex(ValueError, "installed artifact"):
+                managed.payload(self.root, THOR / "thor", args)
+            args.replace_sha256 = "1"*64
+        with patch.object(managed, "payload", return_value=(phase, plan, files)), \
+                patch.object(managed, "boot") as boot, patch.object(managed, "promote") as promote:
+            managed.run(desktop, args)
+            self.assertEqual([call.args[2] for call in boot.call_args_list],
+                             ["replace-remove", "install", "verify-install"])
+            promote.assert_not_called()
+        self.unchanged()
+
     def test_failed_phase_never_promotes(self):
         for reason in ("configure", "verify-configure", "alias", "source", "cleanup", "nonce"):
             self.fail = reason
@@ -334,6 +365,87 @@ class GuestTests(unittest.TestCase):
                 path.write_text(json.dumps(result | change))
                 with self.assertRaisesRegex(ValueError, "Unconfirmed"):
                     guest.review(user, admin, name, "editor", "studio")
+
+    @unittest.skipUnless(THOR.is_dir(), "needs sibling NordThor")
+    def test_catalog_reuses_only_a_complete_matching_inbox(self):
+        name = "editor-1-x86_64.npkg"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "path", [str(THOR), *sys.path]):
+            source = Path(tmp)
+            inbox = source / "Inbox"
+            inbox.mkdir(mode=0o700)
+            files = {"package.npkg": name, "package.npkg.sig": name + ".sig",
+                     "publisher.pem": "publisher.pem"}
+            for src, dst in files.items():
+                (source / src).write_bytes(src.encode())
+                (inbox / dst).write_bytes(src.encode())
+                (inbox / dst).chmod(0o600)
+
+            # Simulate guest ownership only. Keep Thor's actual type, mode and link checks.
+            lstat = Path.lstat
+            def owner(path):
+                st = lstat(path)
+                if path.parent == inbox:
+                    return SimpleNamespace(st_uid=0, st_mode=st.st_mode, st_nlink=st.st_nlink)
+                return st
+
+            def snapshot():
+                return {p.name: (p.stat().st_ino, p.stat().st_ctime_ns, p.read_bytes())
+                        for p in inbox.iterdir()}
+
+            with patch.object(Path, "lstat", owner):
+                before = snapshot()
+                with self.assertRaisesRegex(ValueError, "Refusing to overwrite"):
+                    with guest.inbox_files(inbox, source, name):
+                        self.fail("Ordinary operations must still refuse collisions")
+                with guest.inbox_files(inbox, source, name, reuse_matching=True):
+                    self.assertEqual(snapshot(), before)
+                with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                    with guest.inbox_files(inbox, source, name, reuse_matching=True):
+                        raise RuntimeError("cancelled")
+                self.assertEqual(snapshot(), before)
+                for src, dst in files.items():
+                    target = inbox / dst
+                    for data in (b"X" + src.encode()[1:], src.encode() + b"x", b""):
+                        target.write_bytes(data)
+                        unchanged = snapshot()
+                        with self.assertRaisesRegex(ValueError, "Conflicting"), \
+                                guest.inbox_files(inbox, source, name, reuse_matching=True):
+                            self.fail("Mismatched input")
+                        self.assertEqual(snapshot(), unchanged)
+                    target.unlink()
+                    with self.assertRaisesRegex(ValueError, "Incomplete"), \
+                            guest.inbox_files(inbox, source, name, reuse_matching=True):
+                        self.fail("Incomplete delivery")
+                    target.symlink_to(source / src)
+                    with self.assertRaisesRegex(ValueError, "Unprotected"), \
+                            guest.inbox_files(inbox, source, name, reuse_matching=True):
+                        self.fail("Symlink accepted")
+                    self.assertTrue(target.is_symlink())
+                    target.unlink()
+                    target.write_bytes(src.encode())
+                    target.chmod(0o600)
+
+    def test_catalog_never_prequeues_or_reuses_a_previous_receipt(self):
+        user = SimpleNamespace(pw_uid=1000, pw_name=guest.USER)
+        admin = SimpleNamespace(pw_uid=1001, pw_name="devadmin")
+        name = "editor-1-x86_64.npkg"
+        record = dict(request="a"*32, state="published", uid=1000, package=name, publisher="studio",
+                      reviewerUid=1001, application="editor", installationAuthorized=True, userProvisioned=True)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guest, "BASE", Path(tmp)), \
+                patch.object(guest, "as_requester") as enqueue, patch.object(guest, "inbox_files") as inbox, \
+                patch.object(guest, "discover", return_value=[dict(status="installed", runtime_available=True)]), \
+                patch.object(subprocess, "run") as launch:
+            queue = Path(tmp) / "System/Services/Heimdall/Requests"
+            queue.mkdir(parents=True)
+            receipt = queue / (record["request"] + ".json")
+            launch.side_effect = lambda *a, **kw: receipt.write_text(json.dumps(record))
+            guest.review(user, admin, name, "editor", "studio", catalog_digest="1"*64)
+            inbox.assert_called_once_with(guest.STORE / "Inbox", guest.SOURCE, name, reuse_matching=True)
+            self.assertIn("--catalog-package", launch.call_args.args[0])
+            self.assertNotIn("--review-request", launch.call_args.args[0])
+            enqueue.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "single new AppTorv request"):
+                guest.review(user, admin, name, "editor", "studio", catalog_digest="1"*64)
 
     def test_separate_package_application_and_publisher(self):
         def check(record):

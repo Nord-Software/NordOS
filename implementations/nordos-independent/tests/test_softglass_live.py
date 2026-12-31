@@ -23,6 +23,47 @@ def commit(repo):
     return git(repo, "rev-parse", "HEAD")
 
 
+@unittest.skipUnless(shutil.which("magick"), "SoftGlass asset checks require ImageMagick 7")
+class SoftGlassAssetsTest(unittest.TestCase):
+    def test_incomplete_readbacks(self):
+        # Substitute the EGL producer, keeping the real PNG conversion and checks.
+        script = BASE / "development/softglass-assets/render-assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            compiler = root / "g++"
+            compiler.write_text('#!/bin/bash\nln -s "$FIXTURE" "${!#}"\n')
+            compiler.chmod(0o755)
+            fixture = root / "fixture"
+            fixture.write_text("""#!/usr/bin/env python3
+import os, sys
+w, h, layer = map(int, sys.argv[1:])
+center = (h // 2 * w + w // 2) * 4 + 3
+rgba = bytearray(w * h * 4)
+if layer in (-1, 7):
+    rgba[3::4] = bytes([255]) * (w * h)
+else:
+    rgba[center] = 189
+if str(layer) == os.environ["BAD_LAYER"]:
+    if layer == 1:
+        rgba[3] = 189  # Unexpected content in the clear corner.
+    else:
+        rgba[center] = 0  # Missing pixel in the middle.
+sys.stdout.buffer.write(rgba)
+""")
+            fixture.chmod(0o755)
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", FIXTURE=str(fixture))
+            for layer, name in [("-1", "mountain"), ("7", "7"), ("0", "0"), ("1", "1"), ("", None)]:
+                with self.subTest(layer=layer):
+                    result = subprocess.run([script, root / "out"], env=dict(env, BAD_LAYER=layer),
+                                            text=True, capture_output=True)
+                    if name is None:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(len(list((root / "out").glob("*.png"))), 9)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f"SoftGlass: {name}.png", result.stderr)
+
+
 class SoftGlassLiveTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="softglass live ")

@@ -150,3 +150,53 @@ discards the candidate. Each successful mutating command advances the
 rollback pointer by one generation. `./forge rollback` swaps the active
 and previous desktops. Rolling back an installation keeps the administrator
 created in an earlier generation. It does not delete later disk images.
+
+## Test installation from AppTorv
+
+Use a development desktop with the updated session launcher, a published and
+provisioned native AppTorv package (`nord-software`), and a separate PAM
+administrator. The target app must already be covered by publisher policy.
+Running the trial does not add a trust grant. The usual managed
+installation steps above cover those prerequisites.
+
+Use a different signed application for the trial. With the `package` array
+from the guest check above and the administrator account you configured, run
+
+```bash
+./forge install "${package[@]}" --admin devadmin --test-apptorv
+```
+
+Open AppTorv from the Dashboard, choose **Catalog**, and select **Install**.
+The protected compositor asks for Install and Publish separately. After the
+Dashboard updates, try opening the app and then use **Close** on the Dock.
+Forge checks the receipt, the Thor inventory, published contents, discovery
+and the user's non-executable pointer. It repeats the installation checks after
+reboot and discards the copy. A failed or cancelled review cannot promote it.
+For a standalone app already present, add `--replace-sha256` with the
+**same** digest as `--sha256`. Forge checks the installed artifact, prompts
+for protected removal in the disposable copy, then boots the copy to test
+reinstallation through AppTorv. If the package or signature is already in
+Thor's Inbox, the trial reuses the existing files only when the package,
+signature and publisher key are protected and match the verified transfer
+byte for byte. A partial or conflicting delivery stops the trial and leaves
+those files untouched. The trial cannot replace the store itself,
+switch versions, or be combined with `--check-only`. A normal, persistent
+replacement still requires a different artifact.
+
+The isolated launcher accepts up to 16 explicit `--catalog-package FILE
+PUBLISHER SHA256` entries with `--no-gallery` and `--installation-admin`.
+Each filename must be a protected Thor inbox basename. The inbox uses one
+publisher key. The launcher validates the signatures and publisher grants,
+then rechecks the selected artifact before requesting a review. Each session
+can submit one package. A new session is needed for another review.
+
+Only a verified native launch of the published `nord-software` bundle receives
+catalog access through the confined User API. The version 1 operation
+`software.catalog` returns an array of package offers. The operation
+`software.request_install` accepts only the offer's `artifact` SHA-256.
+The session worker sends the digest to the launcher. A desktop-user process
+submits the matching request to Heimdall. The privileged reviewer only receives
+the verified queue ID, the separate administrator identity, and its protected
+compositor channel. Only a successful publication **and** user provisioning
+produce the catalog's `published` state. Ordinary sessions have no package
+offers. No public repository or automatic update service is involved.

@@ -6,8 +6,9 @@ import re
 import subprocess
 import sys
 
-PROJECTS = Path(__file__).resolve().parents[4]
-OS = PROJECTS / "NordOS"
+# A development worktree may be a sibling of the primary NordOS checkout.
+OS = Path(__file__).resolve().parents[3]
+PROJECTS = OS.parent
 LOCK = Path(__file__).with_name("desktop.lock.json")
 REQUIRED = ("NordToolkit", "Skia", "NordThor", "NordHeimdall")
 CI = ("NordIcons", "NordFramework")
@@ -23,6 +24,8 @@ def pins(data):
 
 
 def checkout(name):
+    if name == "NordOS":
+        return OS
     if name == "Skia":
         return Path(os.environ["SKIA_SOURCE_DIR"])
     return PROJECTS / name

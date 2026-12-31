@@ -137,6 +137,7 @@ def launch_isolated(
     services = authorized_services(user_api, app)
     outbound = authorized_outbound(user_api, app)
 
+    from .software_catalog import catalog_for_launch
     from .resource_grants import ExecutionIdentity
     from .linux_resource_execution import LinuxResourceExecution
 
@@ -166,6 +167,7 @@ def launch_isolated(
             outbound=outbound,
             execution_identity=identity,
             execution=execution,
+            software_catalog=catalog_for_launch(user_api, app, payload),
             **({"cancellation": cancellation}
                if cancellation is not None else {}),
         )

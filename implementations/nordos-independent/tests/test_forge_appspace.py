@@ -22,6 +22,15 @@ USER_ROW = f"UUID={USER} /UserSpace btrfs {storage.USER_OPTIONS} 0 0\n".encode()
 FSTAB = f"UUID={UUID} /ApplicationSpace btrfs defaults,compress=zstd:3 0 0\n".encode()
 
 
+# Keep simulated boots subject to the same protected shell checks as real previews.
+SHELL_READY = (
+    b"PASS: NordShell private namespace and privilege restrictions verified\n"
+    b"PASS: Authenticated NordShell User API connected\n"
+    b"PASS: Protected NordShell executable mapped read-only\n"
+    b"PASS: Protected Shell source inaccessible to desktop identity\n"
+)
+
+
 def load_desktop(root):
     spec = importlib.util.spec_from_file_location("test_appspace_desktop", FORGE / "desktop.py")
     module = importlib.util.module_from_spec(spec)
@@ -233,7 +242,7 @@ class ApplicationSpaceTest(unittest.TestCase):
                      b"===== ISOLATED SESSION STARTED =====\n"
                      b"PASS: Fixed-buffer animated Dock ready\n")
         for ready in (False, True):
-            serial = graphical + (b"PASS: Heimdall queued an unapproved desktop request\n" if ready else b"")
+            serial = graphical + SHELL_READY + (b"PASS: Heimdall queued an unapproved desktop request\n" if ready else b"")
             with self.subTest(ready=ready), patch.object(subprocess, "Popen") as boot, \
                     patch.object(desktop.time, "sleep"), patch.object(Path, "read_bytes", return_value=serial):
                 guest = boot.return_value.__enter__.return_value
@@ -259,7 +268,7 @@ class ApplicationSpaceTest(unittest.TestCase):
         for evidence in (b"", projection, marker, marker + projection):
             with self.subTest(evidence=evidence), patch.object(storage, "identify", return_value=USER), \
                     patch.object(subprocess, "Popen") as boot, patch.object(desktop.time, "sleep"), \
-                    patch.object(Path, "read_bytes", return_value=serial + evidence):
+                    patch.object(Path, "read_bytes", return_value=serial + SHELL_READY + evidence):
                 guest = boot.return_value.__enter__.return_value
                 guest.poll.side_effect = [None, 0]
                 if evidence == marker + projection:
@@ -323,6 +332,13 @@ class FoundationDeploymentTest(unittest.TestCase):
         self.smoke = self.enterContext(patch.object(self.desktop, "smoke"))
 
     def run_command(self, command, **kwargs):
+        # The fixture's synthetic revision has the recorded lock and unchanged build inputs.
+        if command[:3] == ["git", "-C", str(self.desktop.OS)]:
+            if command[3] == "show":
+                self.assertEqual(command[4], "a" * 40 + ":" + self.desktop.LOCK.relative_to(self.desktop.OS).as_posix())
+                return subprocess.CompletedProcess(command, 0, stdout=self.desktop.LOCK.read_bytes())
+            self.assertEqual(command[3:7], ["diff", "--quiet", "a" * 40, "--"])
+            return subprocess.CompletedProcess(command, 0)
         if command[0] == "qemu-img":
             return
         env = kwargs["env"]
