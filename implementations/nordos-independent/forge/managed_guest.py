@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -332,6 +333,87 @@ def remove_previous(plan, inventory, signed, policy, user, bundle):
             "Previous application remains registered")
 
 
+def deliver_offer(inbox, name):
+    """Write only missing inputs on the private copy. Never rotate the shared inbox key."""
+    from nord_thor.system_install import protected_input
+    from nord_user_api.software_review import protected_store
+    protected_store()
+    package = inbox / name
+    signature = inbox / (name + ".sig")
+    present = os.path.lexists(package)
+    require(present == os.path.lexists(signature) and
+            (not present or os.path.lexists(inbox / "publisher.pem")),
+            "Incomplete catalog delivery already in the Thor Inbox")
+    for src, target in (("publisher.pem", inbox / "publisher.pem"),
+                        ("package.npkg", package), ("package.npkg.sig", signature)):
+        with (SOURCE / src).open("rb") as incoming:
+            if os.path.lexists(target):
+                with protected_input(target).open("rb") as current:
+                    while data := incoming.read(1024 * 1024):
+                        require(data == current.read(len(data)), "Conflicting catalog delivery")
+                    require(not current.read(1), "Conflicting catalog delivery")
+            else:
+                with target.open("xb") as output:
+                    os.fchmod(output.fileno(), 0o600)
+                    shutil.copyfileobj(incoming, output)
+
+
+def catalog(plan):
+    from nord_thor.authentication import verify_package
+    from nord_thor.trust import load_system_policy
+    from nord_user_api.software_review import CATALOG_NAME, CatalogReview, read_catalog
+
+    user = requester()
+    admin = administrator(plan["admin"])
+    require(any(row["runtime_available"] and row["status"] == "installed"
+                for row in discover(user, "nord-software")), "Install native AppTorv first")
+    require(not os.path.lexists(STORE / "removal-pending"), "Pending Thor removal")
+    path = STORE / CATALOG_NAME
+    identity = dict(formatVersion=1, user=user.pw_name, uid=user.pw_uid,
+                    admin=admin.pw_name, adminUid=admin.pw_uid, key=plan["key"])
+    entry = [plan["filename"], plan["publisher"], plan["artifact"]]
+    if plan["phase"] == "catalog":
+        signed = verify_package(SOURCE / "package.npkg", SOURCE / "package.npkg.sig",
+                                SOURCE / "publisher.pem", plan["publisher"], "x86_64")
+        name = standalone(signed, plan["artifact"], plan["key"], plan["publisher"])
+        require(name == plan["filename"] and signed["manifest"] == plan["manifest"]
+                and "nord-software" not in plan["manifest"]["applications"], "Invalid catalog application")
+        load_system_policy().require(signed)
+        offers = []
+        if os.path.lexists(path):
+            old = read_catalog(user)
+            require(all(old[k] == v for k, v in identity.items()), "Catalog identities differ")
+            offers = old["offers"]
+        if entry not in offers:
+            offers.append(entry)
+        deliver_offer(STORE / "Inbox", name)
+        # Only this private VM copy can see changes before verification and promotion.
+        CatalogReview(offers, key=plan["key"])
+        with tempfile.TemporaryDirectory(dir=STORE) as tmp:
+            candidate = Path(tmp) / CATALOG_NAME
+            with candidate.open("x") as output:
+                os.fchmod(output.fileno(), 0o600)
+                json.dump(dict(identity, offers=offers), output)
+                output.flush()
+                os.fsync(output.fileno())
+            candidate.replace(path)
+    else:
+        require(plan["phase"] == "verify-catalog" and
+                not any(p.suffix in (".npkg", ".sig", ".pem") for p in SOURCE.iterdir()),
+                "Unexpected catalog verification media")
+    saved = read_catalog(user)
+    require(all(saved[k] == v for k, v in identity.items()) and entry in saved["offers"],
+            "Saved catalog does not match the selected offer")
+    verified = CatalogReview(saved["offers"], key=saved["key"])
+    offer = verified.candidates[plan["artifact"]][2]
+    require(offer["state"] in ("available", "published"), "Conflicting installed application")
+    if offer["state"] == "published":
+        require(any(row["status"] == "installed" and row["runtime_available"]
+                    and row["version"] == offer["version"] and row["environment"] == "nordos"
+                    for row in discover(user, offer["id"])), "Missing application registration")
+    print(f"Verified catalog entry {offer['id']} ({offer['state']}).", flush=True)
+
+
 def application(plan):
     from nord_thor.authentication import verify_package
     from nord_thor.inventory import PackageInventory
@@ -418,7 +500,7 @@ def main():
     phase = plan["phase"]
     boot = Path("/proc/cmdline").read_text().split()
     require(phase in ("check", "configure", "verify-configure", "install", "verify-install",
-                      "enroll", "verify-enroll", "replace-remove")
+                      "enroll", "verify-enroll", "replace-remove", "catalog", "verify-catalog")
             and [arg for arg in boot if arg.startswith("nord.forge=")] == ["nord.forge=" + phase]
             and "systemd.mask=nord-development-desktop.service" in boot
             and (
@@ -434,7 +516,10 @@ def main():
         administrator(plan["admin"])
     else:
         sys.path[:0] = [str(BASE / "System/Libraries" / name) for name in ("thor", "user-api", "kernel-api")]
-        application(plan)
+        if phase in ("catalog", "verify-catalog"):
+            catalog(plan)
+        else:
+            application(plan)
     with RESULT.open("x") as receipt:
         receipt.write(f"{phase} {plan['nonce']}\n")
     os.sync()

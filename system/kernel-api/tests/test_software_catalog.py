@@ -4,6 +4,7 @@ from pathlib import Path
 import socket
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 from nord_user_api.confined_session import SessionBroker
 from nord_user_api.resource_grants import ExecutionIdentity
@@ -73,6 +74,30 @@ class SoftwareCatalogTest(unittest.TestCase):
         self.assertEqual([row["state"] for row in self.request()["result"]], ["pending", "unavailable"])
         self.server.sendall(b"published")
         self.assertEqual(self.request()["result"][0]["state"], "published")
+
+    def test_saved_registration_uses_authorized_discovery_and_cannot_be_reinstalled(self):
+        self.catalog.entries[0].update(id="editor", version="1", state="published")
+        api = Mock()
+        api.permission_manager.authorize.return_value = False
+        identity = ExecutionIdentity.create(STORE_ID)
+        broker = SessionBroker(api, STORE_ID, identity, SimpleNamespace(identity=identity),
+                               software_catalog=self.catalog)
+        query = json.dumps(dict(version=1, operation="software.catalog")).encode()
+        self.assertFalse(broker.handle(query)["ok"])
+        api.discover_applications.assert_not_called()
+        permission = api.permission_manager.authorize.call_args.args[0]
+        self.assertEqual((permission.operation, permission.application), ("applications.discover", STORE_ID))
+        api.permission_manager.authorize.return_value = True
+        api.discover_applications.return_value = []
+        self.assertEqual(broker.handle(query)["result"][0]["state"], "unavailable")
+        api.discover_applications.return_value = [dict(
+            id="editor", version="1", status="installed", environment="nordos", runtime_available=True)]
+        self.assertEqual(broker.handle(query)["result"][0]["state"], "published")
+        self.assertFalse(self.install(artifact=ARTIFACT)["ok"])
+        with self.assertRaises(BlockingIOError):
+            self.server.recv(128)
+        self.assertTrue(self.install(artifact="b"*64)["ok"])
+        self.assertEqual([r["state"] for r in broker.handle(query)["result"]], ["published", "submitting"])
 
     def test_failed_review_stays_failed(self):
         self.install(artifact=ARTIFACT)

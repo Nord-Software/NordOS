@@ -140,7 +140,12 @@ def main():
     install = commands.add_parser("install", help="review a signed native application on a desktop copy")
     enroll = commands.add_parser("enroll-publisher", allow_abbrev=False,
                                  help="preview a scoped application signing grant on a desktop copy")
-    for command in (install, enroll):
+    catalog = commands.add_parser("catalog-add", allow_abbrev=False,
+                                  help="offer a signed standalone application on ordinary desktop boots")
+    catalog.add_argument("--admin", required=True, help="existing separate PAM administrator for later reviews")
+    catalog.add_argument("--check-only", action="store_true",
+                         help="test catalog delivery and reboot on a disposable copy")
+    for command in (install, enroll, catalog):
         command.add_argument("artifacts", help="directory containing one .npkg, its .sig and publisher.pem")
         command.add_argument("--publisher", required=True)
         command.add_argument("--sha256", required=True)
@@ -299,7 +304,7 @@ def main():
             subprocess.run([OS / "forge", "check"], check=True)
         return
     with desktop.exclusive():
-        if args.command in ("configure-admin", "install", "enroll-publisher"):
+        if args.command in ("configure-admin", "install", "enroll-publisher", "catalog-add"):
             from managed import run
             run(desktop, args)
         elif args.command == "test-dependency-pam":

@@ -111,6 +111,18 @@ class SessionBroker:
 
         return self._execution_identity
 
+    def _discover_applications(self):
+        permission = PermissionRequest(
+            application=self._application_id,
+            operation="applications.discover",
+            location="Applications",
+            folder="",
+            filename="",
+        )
+        manager = self._user_api.permission_manager
+        if manager is None or not manager.authorize(permission):
+            raise PermissionDenied("User authorization denied.")
+        return self._user_api.discover_applications()
 
     def handle(self, message, *, max_bytes=MAX_MESSAGE_BYTES):
         if len(message) > max_bytes:
@@ -168,7 +180,7 @@ class SessionBroker:
                     return failure("No local catalog is available in this session.")
                 try:
                     if operation == "software.catalog":
-                        result = self._software_catalog.list_offers()
+                        result = self._software_catalog.list_offers(self._discover_applications)
                     else:
                         result = self._software_catalog.request_install(request.get("artifact"))
                 except (OSError, ValueError):
@@ -200,23 +212,10 @@ class SessionBroker:
                 ):
                     return failure("Unsupported response transport.")
 
-                permission = PermissionRequest(
-                    application=self._application_id,
-                    operation="applications.discover",
-                    location="Applications",
-                    folder="",
-                    filename=""
-                )
-
-                manager = self._user_api.permission_manager
-
-                if manager is None or not manager.authorize(permission):
-                    return failure("User authorization denied.")
-
                 return {
                     "version": API_VERSION,
                     "ok": True,
-                    "result": self._user_api.discover_applications(),
+                    "result": self._discover_applications(),
                 }
 
             if operation == "documents.session":

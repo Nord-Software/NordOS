@@ -103,6 +103,9 @@ class ManagedDesktopTests(unittest.TestCase):
             with tarfile.open(cwd / "transfer.tar") as archive:
                 plan = json.load(archive.extractfile("plan.json"))
                 self.assertEqual(plan["phase"], phase)
+                if phase == "verify-catalog":
+                    self.assertEqual(set(archive.getnames()), {
+                        "plan.json", "managed_guest.py", "software_guest.py"})
                 if phase.endswith("configure"):
                     self.assertEqual(set(archive.getnames()), {
                         "plan.json", "managed_guest.py", "software_guest.py"})
@@ -136,6 +139,29 @@ class ManagedDesktopTests(unittest.TestCase):
         self.assertEqual(set(self.units), {"nord-development-desktop.service"})
         desktop.rollback()
         self.assertEqual(desktop.CURRENT.resolve(), self.old)
+
+    def test_catalog_delivery_verifies_without_media_before_promotion(self):
+        args = SimpleNamespace(command="catalog-add", admin="devadmin", check_only=True,
+                               publisher="studio", sha256="1"*64, publisher_key_sha256="2"*64)
+        for name in ("package.npkg", "package.npkg.sig", "publisher.pem"):
+            (self.old / name).write_bytes(b"verified")
+        with patch.object(managed, "snapshot_inputs", return_value=(
+                self.old, "editor-package-1-x86_64.npkg", SIGNED)):
+            managed.run(desktop, args)
+            self.assertEqual(self.phases, ["catalog", "verify-catalog"])
+            self.unchanged()
+            # Each private boot starts from the original service directory.
+            self.units = {"nord-development-desktop.service": b"original"}
+            args.check_only = False
+            self.fail = "verify-catalog"
+            with self.assertRaisesRegex(ValueError, "did not confirm"):
+                managed.run(desktop, args)
+            self.unchanged()
+            self.fail = None
+            self.units = {"nord-development-desktop.service": b"original"}
+            managed.run(desktop, args)
+            self.assertEqual((desktop.CURRENT / "nordos.qcow2").read_bytes(), b"modified")
+            self.assertEqual(desktop.PREVIOUS.resolve(), self.old)
 
     def test_apptorv_verifies_reboot_without_promoting(self):
         self.args = SimpleNamespace(command="install", admin="devadmin", test_apptorv=True)
@@ -367,6 +393,34 @@ class GuestTests(unittest.TestCase):
                     guest.review(user, admin, name, "editor", "studio")
 
     @unittest.skipUnless(THOR.is_dir(), "needs sibling NordThor")
+    def test_persistent_delivery_never_rotates_key_or_adopts_partial_files(self):
+        os_root = Path(__file__).resolve().parents[3]
+        self.enterContext(patch.object(sys, "path", [
+            str(THOR), str(os_root / "system/user-api"), str(os_root / "system/kernel-api"), *sys.path]))
+        from nord_thor import system_install
+        from nord_user_api import software_review
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(guest, "SOURCE", Path(directory)), \
+                patch.object(software_review, "protected_store"), \
+                patch.object(system_install, "protected_input", side_effect=lambda path: path):
+            inbox = guest.SOURCE / "Inbox"
+            inbox.mkdir()
+            name = "editor-1-x86_64.npkg"
+            for src in ("package.npkg", "package.npkg.sig", "publisher.pem"):
+                (guest.SOURCE / src).write_bytes(src.encode())
+            guest.deliver_offer(inbox, name)
+            before = {p.name: p.stat().st_ino for p in inbox.iterdir()}
+            guest.deliver_offer(inbox, name)
+            self.assertEqual({p.name: p.stat().st_ino for p in inbox.iterdir()}, before)
+            self.assertTrue(all(p.stat().st_mode & 0o777 == 0o600 for p in inbox.iterdir()))
+            (inbox / "publisher.pem").write_bytes(b"different")
+            with self.assertRaisesRegex(ValueError, "Conflicting"):
+                guest.deliver_offer(inbox, name)
+            self.assertEqual((inbox / "publisher.pem").read_bytes(), b"different")
+            (inbox / (name + ".sig")).unlink()
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                guest.deliver_offer(inbox, name)
+
     def test_catalog_reuses_only_a_complete_matching_inbox(self):
         name = "editor-1-x86_64.npkg"
         with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "path", [str(THOR), *sys.path]):
