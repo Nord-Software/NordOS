@@ -198,5 +198,46 @@ The session worker sends the digest to the launcher. A desktop-user process
 submits the matching request to Heimdall. The privileged reviewer only receives
 the verified queue ID, the separate administrator identity, and its protected
 compositor channel. Only a successful publication **and** user provisioning
-produce the catalog's `published` state. Ordinary sessions have no package
-offers. No public repository or automatic update service is involved.
+produce the catalog's `published` state. Ordinary sessions load explicitly
+registered offers as described below.
+
+## Keep a local catalog across reboots
+
+Use a stopped managed desktop with the native AppTorv build already
+installed and a separate approval account configured. Select the intended
+VM root before running these commands. On a desktop built before catalog
+support, run `./forge deploy --rebuild` once to refresh the launcher and
+User API. Use the signed package array from [Check the guest first](#check-the-guest-first).
+
+```bash
+./forge catalog-add "${package[@]}" --admin devadmin --check-only
+./forge catalog-add "${package[@]}" --admin devadmin
+./forge run
+```
+
+The first command tests both boots and discards the copy. The second
+registers the offer on a private desktop copy, verifies it again after a
+reboot without the package transfer files, then promotes the copy. Use
+`./forge rollback` to return to the previous desktop generation. Registering
+an offer grants no publisher trust, installs no app and creates no pointer.
+
+On a normal boot, open **Dashboard → AppTorv → Catalog**. An uninstalled
+app offers **Install**. Heimdall and Thor still require separate protected
+Install and Publish approvals. A matching installed artifact with a verified
+publication and a visible User API registration shows **Installed**.
+Close the Dock, run `./forge run` again and confirm the same entry is visible.
+A review can run once per session. Start another session to retry.
+
+Forge stores the private index in
+`/ApplicationSpace/NordOS/System/Installation/Thor/apptorv-catalog.json`.
+The index binds the desktop and administrator names and UIDs, one publisher
+key fingerprint and up to 16 explicit inbox filenames, publishers and
+artifact digests. Only standalone native x86_64 apps other than AppTorv
+are supported. Repeating an identical registration reuses its files.
+Conflicting keys, partial deliveries and version replacements are rejected.
+
+The launcher rechecks the saved identities, signatures, digests and publisher
+policy at startup and verifies a selected package again before queueing.
+A missing or invalid catalog leaves the desktop usable without offers.
+The launcher ignores unlisted files. Gallery startup and the live demo
+do not load the index. No network repository or update service is involved.

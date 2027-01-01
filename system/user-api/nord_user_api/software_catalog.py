@@ -55,14 +55,21 @@ class SoftwareCatalog:
         else:
             self.state = "failed"
 
-    def list_offers(self):
+    def list_offers(self, discover=None):
+        visible = set()
+        if discover is not None and any(item.get("state") == "published" for item in self.entries):
+            visible = {(app["id"], app["version"]) for app in discover()
+                       if app["environment"] == "nordos" and app["runtime_available"]
+                       and app["status"] == "installed"}
         with self.lock:
             self._refresh()
             offers = []
             for item in self.entries:
-                state = self.state
-                if self.selected and item["artifact"] != self.selected:
+                state = item.get("state", "available")
+                if state == "published" and (item["id"], item["version"]) not in visible:
                     state = "unavailable"
+                if state == "available":
+                    state = self.state if self.selected in (None, item["artifact"]) else "unavailable"
                 offers.append(dict(item, state=state))
             return offers
 
@@ -70,7 +77,9 @@ class SoftwareCatalog:
         if not isinstance(artifact, str) or not DIGEST.fullmatch(artifact):
             raise ValueError("Invalid package selection.")
         with self.lock:
-            if self.selected or not any(item["artifact"] == artifact for item in self.entries):
+            if self.selected or not any(item["artifact"] == artifact
+                                        and item.get("state", "available") == "available"
+                                        for item in self.entries):
                 raise ValueError("Package unavailable for review.")
             if self.channel.send(artifact.encode("ascii")) != 64:
                 raise OSError("Incomplete software request.")

@@ -94,11 +94,17 @@ def payload(work, thor, args):
     else:
         if args.command == "enroll-publisher":
             phase = "enroll"
+        elif args.command == "catalog-add":
+            phase = "catalog"
         else:
             require(args.command == "install", "Unknown application operation")
             phase = "check" if args.check_only else "install"
         snapshot, name, report = snapshot_inputs(work, thor, args, args.publisher)
         request, inputs = package_inputs(thor, snapshot, name, report, args)
+        if phase == "catalog":
+            require(args.admin and "nord-software" not in request["manifest"]["applications"],
+                    "Provide a separate administrator and an application other than AppTorv")
+            request["filename"] = name
         if getattr(args, "test_apptorv", False):
             require(phase == "install" and args.admin and
                     "nord-software" not in request["manifest"]["applications"],
@@ -294,6 +300,8 @@ def run(desktop, args):
         if phase == "configure":
             require(sys.stdin.isatty() and sys.stdout.isatty(), "Use an interactive terminal")
             print(f"Create {args.admin} for PAM approvals. {USER} keeps its current privileges.")
+        elif phase == "catalog":
+            print("Adding a verified catalog offer. No installation or publisher grant is requested.")
         elif request.get("testAppTorv"):
             if request.get("replace"):
                 print("First approve removal in the disposable copy. The active desktop stays unchanged.")
@@ -318,10 +326,14 @@ def run(desktop, args):
         if phase == "check":
             print("PASS: Package and guest publisher policy verified. Copy discarded.")
             return
-        if "libraries" in request:
+        if "libraries" in request or phase == "catalog":
             (work / "transfer.tar").unlink()
             files = [p for p in files if p.parent == HERE and p.suffix == ".py"]
         boot(desktop.SCRIPTS, work, "verify-" + phase, request, files)
+        if phase == "catalog" and args.check_only:
+            require(original(desktop, old) == before, "Catalog trial did not preserve its source")
+            print("PASS: Catalog verified after reboot without transfer media. Copy discarded.")
+            return
         if phase == "enroll":
             require(hashlib.sha256(read_trust(work, policy_path)).hexdigest() == request["policyAfter"],
                     "Guest policy changed after enrollment")

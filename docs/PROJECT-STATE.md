@@ -11,7 +11,7 @@ workflows tested in developer VMs cover different parts of the project.
 | Nord Toolkit | Native C++20/Skia SDK used in NordOS. SDL3 1.0 Preview 1 installers are published for Debian 13 AMD64, Windows x64, and Intel, Apple Silicon and Universal 2 macOS. The portable SDK and native Forge SDK are separate. | [Toolkit preview](https://github.com/Nord-Software/NordToolkit/releases/tag/v1.0-preview1) |
 | Nord Write | A published Debian 13 AMD64 preview and a newer native NordOS development build. The latter integrates persistent, authorized document sessions; it does not replace the published package. | [Nord Write](https://github.com/Nord-Software/NordWrite) |
 | TypewriterOS | Hardware-validated AMD64 UEFI writing-appliance preview, built around Nord Write. It has its own released image and pinned inputs, separate from the daily NordOS VM. | [TypewriterOS 0.4.2](https://github.com/Nord-Software/TypewriterOS/releases/tag/v0.4.2) |
-| Nord Software | AppTorv discovers installed apps through the User API. A [managed trial](../implementations/nordos-independent/tests/managed-install.md#test-installation-from-apptorv) offers signed local packages for protected review through Heimdall and Thor. | [Software Center](https://github.com/Nord-Software/NordSoftwareCenter) |
+| Nord Software | AppTorv discovers installed apps through the User API. Forge can [register signed local offers across reboots](../implementations/nordos-independent/tests/managed-install.md#keep-a-local-catalog-across-reboots) for protected review through Heimdall and Thor. | [Software Center](https://github.com/Nord-Software/NordSoftwareCenter) |
 
 ## NordOS: architecture and working paths
 

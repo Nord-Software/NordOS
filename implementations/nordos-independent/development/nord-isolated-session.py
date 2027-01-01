@@ -98,39 +98,58 @@ if (
 ):
     raise SystemExit("Invalid isolated session accounts.")
 
-desktop_groups = []
-review_args = []
-if reviewing:
+
+def review_identities(admin_name):
     request_group = grp.getgrnam("nord-app-request").gr_gid
     admin_group = grp.getgrnam("nord-admin").gr_gid
     groups = os.getgrouplist(desktop.pw_name, desktop.pw_gid)
     if request_group <= 0 or admin_group <= 0 or request_group == admin_group or request_group not in groups:
-        raise SystemExit("This desktop cannot submit installation requests.")
-    if delegated:
-        administrator = pwd.getpwnam(options.installation_admin)
+        raise ValueError("This desktop cannot submit installation requests.")
+    if admin_name is not None:
+        administrator = pwd.getpwnam(admin_name)
         if (administrator.pw_uid in (0, desktop.pw_uid, authority.pw_uid)
                 or administrator.pw_gid == 0 or admin_group in groups
-                or administrator.pw_name != options.installation_admin
+                or administrator.pw_name != admin_name
                 or admin_group not in os.getgrouplist(administrator.pw_name, administrator.pw_gid)):
-            raise SystemExit("Expected a separate installation administrator.")
-        review_args = ["--administrator-uid", str(administrator.pw_uid)]
-        if options.review_request is not None:
-            review_args.extend(["--request-id", options.review_request])
-    elif admin_group not in groups:
-        raise SystemExit("This desktop cannot authorize installations.")
-    else:
-        # A single review already has a queued request. Its Shell needs no submission rights.
-        desktop_groups.append(request_group)
+            raise ValueError("Expected a separate installation administrator.")
+        return [], ["--administrator-uid", str(administrator.pw_uid)]
+    if admin_group not in groups:
+        raise ValueError("This desktop cannot authorize installations.")
+    return [request_group], []
 
-catalog = None
-catalog_server = None
-if options.catalog_package:
+
+def review_module():
     system = Path("/ApplicationSpace/NordOS/System")
     sys.path[:0] = [str(system / "Libraries" / name) for name in ("thor", "kernel-api", "user-api")]
     sys.path.insert(0, str(system / "Services/Heimdall"))
-    from nord_user_api.software_review import CatalogReview
+    from nord_user_api import software_review
+    return software_review
 
-    catalog = CatalogReview(options.catalog_package)
+
+desktop_groups = []
+review_args = []
+catalog = None
+catalog_server = None
+if reviewing:
+    desktop_groups, review_args = review_identities(options.installation_admin)
+    if options.review_request is not None:
+        review_args.extend(["--request-id", options.review_request])
+    if options.catalog_package:
+        catalog = review_module().CatalogReview(options.catalog_package)
+elif options.exit_with_shell and options.no_gallery and not options.live_demo:
+    # The normal desktop can start even when the optional catalog cannot be trusted.
+    index = Path("/ApplicationSpace/NordOS/System/Installation/Thor/apptorv-catalog.json")
+    if os.path.lexists(index):
+        try:
+            module = review_module()
+            saved = module.read_catalog(desktop)
+            _, review_args = review_identities(saved["admin"])
+            candidate = module.CatalogReview(saved["offers"], key=saved["key"])
+            reviewing = candidate.has_available()
+            catalog = candidate
+            print(f"AppTorv: verified {len(catalog.candidates)} persistent offer(s).", flush=True)
+        except Exception as error:
+            print(f"AppTorv: ignoring invalid catalog ({type(error).__name__}).", flush=True)
 
 processes = []
 lock_thread = None
@@ -1194,37 +1213,64 @@ try:
             broker.close()
 
         if reviewing:
-            account = session_account(shell)
-            if catalog is not None:
-                print("Open AppTorv from the Dashboard and select Install.", flush=True)
-                while not select.select([catalog_server], [], [], 0.2)[0]:
-                    if shell.poll() is not None or compositor.poll() is not None:
-                        raise RuntimeError("Catalog session ended before selection")
+            def start_review():
                 account = session_account(shell)
-                request = catalog.select(catalog_server, account)
-                review_args.extend(["--request-id", request])
-            reviewer = subprocess.Popen(
-                [
-                    "/usr/bin/heimdall", "review-session-installations",
-                    str(account.pw_uid), str(broker.fileno()), *review_args,
-                ],
-                pass_fds=(broker.fileno(),),
-                cwd="/",
-                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
-                stdin=subprocess.DEVNULL,
-            )
-            processes.append(reviewer)
-            broker.close()
+                if catalog is not None:
+                    request = catalog.select(catalog_server, account)
+                    review_args.extend(["--request-id", request])
+                reviewer = subprocess.Popen(
+                    [
+                        "/usr/bin/heimdall", "review-session-installations",
+                        str(account.pw_uid), str(broker.fileno()), *review_args,
+                    ],
+                    pass_fds=(broker.fileno(),),
+                    cwd="/",
+                    env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
+                    stdin=subprocess.DEVNULL,
+                )
+                processes.append(reviewer)
+                broker.close()
+                return reviewer
+
+            reviewer = None
+            if catalog is None:
+                reviewer = start_review()
+            else:
+                print("Open AppTorv from the Dashboard and select Install.", flush=True)
+
             # A replacement desktop must start a fresh private channel.
             while compositor.poll() is None:
                 if shell.poll() is not None:
+                    if options.exit_with_shell:
+                        raise SystemExit(shell.returncode)
                     raise RuntimeError("Protected session ended")
+                if catalog is not None and reviewer is None:
+                    if not select.select([catalog_server], [], [], 0.2)[0]:
+                        continue
+                    try:
+                        reviewer = start_review()
+                    except Exception:
+                        if not options.exit_with_shell:
+                            raise
+                        broker.close()
+                        try:
+                            catalog_server.sendall(b"failed")
+                        except OSError:
+                            pass
+                        print("AppTorv: installation request refused.", flush=True)
+                        break
                 if reviewer is not None and reviewer.poll() is not None:
                     if options.review_request is not None:
                         raise SystemExit(reviewer.returncode)
                     if catalog is not None:
                         result = b"published" if reviewer.returncode == 0 else b"failed"
-                        catalog_server.sendall(result)
+                        try:
+                            catalog_server.sendall(result)
+                        except OSError:
+                            if not options.exit_with_shell:
+                                raise
+                        if options.exit_with_shell:
+                            break
                         print("Review complete. Close the Dock to end the session.", flush=True)
                         while shell.poll() is None and compositor.poll() is None:
                             time.sleep(0.2)
